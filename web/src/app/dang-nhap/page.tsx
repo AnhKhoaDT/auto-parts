@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -32,6 +32,16 @@ export default function DangNhapPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [redirectParam, setRedirectParam] = useState("");
+
+  useEffect(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get("redirect");
+      if (p) setRedirectParam(p);
+    } catch {
+      // Ignore
+    }
+  }, []);
 
   // Forgot password modal state
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -46,7 +56,11 @@ export default function DangNhapPage() {
     try {
       const res = await authApi.login({ email, password });
       setUser(res.user);
-      router.push("/");
+      const redirectUrl =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("redirect") || "/"
+          : "/";
+      router.push(redirectUrl);
     } catch (err: unknown) {
       const apiErr = err as { code?: string; message?: string };
       if (apiErr.code === "INVALID_CREDENTIALS") {
@@ -284,7 +298,7 @@ export default function DangNhapPage() {
           <div className="mt-8 border-t border-slate-800/80 pt-6 text-center text-xs text-slate-400">
             <span>{dict.auth.noAccount} </span>
             <Link
-              href="/dang-ky"
+              href={redirectParam ? `/dang-ky?redirect=${encodeURIComponent(redirectParam)}` : "/dang-ky"}
               className="font-bold text-sky-400 hover:text-sky-300 transition inline-block py-1 px-1"
             >
               {dict.auth.registerNow} &rarr;

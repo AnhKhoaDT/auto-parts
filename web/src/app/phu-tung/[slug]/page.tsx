@@ -327,12 +327,12 @@ export default function ProductDetailPage() {
 
       <main className="flex-1 mx-auto w-full max-w-[1560px] px-4 sm:px-8 xl:px-12 py-6">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-slate-500 mb-6">
+        <nav className="flex items-center gap-2 text-xs text-slate-500 mb-6 flex-wrap">
           <Link href="/" className="hover:text-sky-600 transition">{pd.breadcrumbHome}</Link>
-          <ChevronRight className="h-3.5 w-3.5" />
-          <Link href="/" className="hover:text-sky-600 transition">{pd.breadcrumbCatalog}</Link>
-          <ChevronRight className="h-3.5 w-3.5" />
-          <span className="font-semibold text-slate-900 truncate max-w-[200px] sm:max-w-xs">{product.name}</span>
+          <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+          <Link href="/phu-tung" className="hover:text-sky-600 transition">{pd.breadcrumbCatalog}</Link>
+          <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+          <span className="font-semibold text-slate-900 truncate max-w-[200px] sm:max-w-md">{product.name}</span>
         </nav>
 
         {/* Main 2-Column Layout */}

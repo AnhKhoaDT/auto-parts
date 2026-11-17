@@ -20,6 +20,8 @@ interface AdminTopHeaderProps {
   onToggleCollapse: () => void;
   onOpenMobile: () => void;
   pendingOrdersCount: number;
+  unreadNotificationsCount?: number;
+  onOpenNotifications?: () => void;
 }
 
 // AdminTopHeader renders enterprise warehouse telemetry, quick search, and sidebar collapse toggle.
@@ -29,8 +31,17 @@ export default function AdminTopHeader({
   onToggleCollapse,
   onOpenMobile,
   pendingOrdersCount,
+  unreadNotificationsCount = 0,
+  onOpenNotifications,
 }: AdminTopHeaderProps) {
   const [timeString, setTimeString] = useState<string>("");
+  const [storefrontUrl, setStorefrontUrl] = useState<string>("http://localhost:3000");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setStorefrontUrl(`http://${window.location.hostname}:3000`);
+    }
+  }, []);
 
   useEffect(() => {
     const updateTime = () => {
@@ -111,17 +122,18 @@ export default function AdminTopHeader({
           </div>
         )}
 
-        {/* Pending 2H notification indicator */}
+        {/* Operations notifications button */}
         <div className="relative">
           <button
             type="button"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition relative"
-            title="Đơn hàng chờ xử lý"
+            onClick={onOpenNotifications}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition relative cursor-pointer"
+            title={dict.nav.notifications || "Thông báo"}
           >
             <Bell className="h-4 w-4" />
-            {pendingOrdersCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-amber-500 text-[9px] font-black text-slate-950 flex items-center justify-center">
-                {pendingOrdersCount}
+            {(unreadNotificationsCount > 0 || pendingOrdersCount > 0) && (
+              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-amber-500 text-[9px] font-black text-slate-950 flex items-center justify-center animate-pulse">
+                {unreadNotificationsCount > 0 ? unreadNotificationsCount : pendingOrdersCount}
               </span>
             )}
           </button>
@@ -129,7 +141,7 @@ export default function AdminTopHeader({
 
         {/* Link to customer Storefront */}
         <a
-          href="http://localhost:3000"
+          href={storefrontUrl}
           target="_blank"
           rel="noreferrer"
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-sky-500 bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 font-bold transition text-xs shadow-2xs"

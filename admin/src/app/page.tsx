@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAdminAuth } from "@/features/auth/useAdminAuth";
@@ -12,9 +12,16 @@ import OrdersTable from "@/features/orders/OrdersTable";
 import PackingSlipModal, { AdminOrder } from "@/features/orders/PackingSlipModal";
 import FitmentMatrixTable, { InventoryPart } from "@/features/fitment/FitmentMatrixTable";
 import AddPartModal from "@/features/fitment/AddPartModal";
+import MaintenanceScheduleManager from "@/features/maintenance/MaintenanceScheduleManager";
+import VehiclesManager from "@/features/vehicles/VehiclesManager";
+import BrandsManager from "@/features/brands/BrandsManager";
 import InventoryTable from "@/features/inventory/InventoryTable";
 import GaragesTable from "@/features/b2b/GaragesTable";
+import BannersManager from "@/features/banners/BannersManager";
+import CategoriesManager from "@/features/categories/CategoriesManager";
 import AnalyticsView from "@/features/analytics/AnalyticsView";
+import SiteSettingsManager from "@/features/settings/SiteSettingsManager";
+import NotificationsManager, { AdminNotification } from "@/features/notifications/NotificationsManager";
 
 const DEFAULT_ORDERS: AdminOrder[] = [
   {
@@ -120,15 +127,84 @@ const INITIAL_PARTS: InventoryPart[] = [
   },
 ];
 
+const DEFAULT_NOTIFICATIONS: AdminNotification[] = [
+  {
+    id: "notif-1",
+    type: "order",
+    title: "Đơn hàng mới KV-2026-9812 cần đối soát số VIN",
+    message: "Gara AutoCare đặt bộ má phanh trước Denso cho Toyota Vios 2021 (VIN: RL4BA12E0J1234567).",
+    created_at: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
+    is_read: false,
+    link_tab: "orders",
+  },
+  {
+    id: "notif-2",
+    type: "inventory",
+    title: "Cảnh báo tồn kho: Bugi Iridium Denso SC20HR11",
+    message: "Số lượng tồn kho thực tế chỉ còn 4 chiếc, dưới ngưỡng an toàn tối thiểu (10 chiếc).",
+    created_at: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
+    is_read: false,
+    link_tab: "inventory",
+  },
+  {
+    id: "notif-3",
+    type: "b2b",
+    title: "Yêu cầu cấp hạn mức công nợ từ Gara Auto Spa Hà Nội",
+    message: "Gara gửi hồ sơ đăng ký mạng lưới B2B và xin hạn mức công nợ ban đầu 50 triệu đồng.",
+    created_at: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
+    is_read: false,
+    link_tab: "b2b",
+  },
+  {
+    id: "notif-4",
+    type: "maintenance",
+    title: "Lịch nhắc bảo dưỡng định kỳ: Toyota Fortuner 2.4L Diesel",
+    message: "Khách hàng Nguyễn Văn Khách sắp đến mốc bảo dưỡng cấp lớn 40.000 km.",
+    created_at: new Date(Date.now() - 1000 * 60 * 360).toISOString(),
+    is_read: true,
+    link_tab: "vehicles",
+  },
+  {
+    id: "notif-5",
+    type: "system",
+    title: "Đã cập nhật cấu hình website & chân trang",
+    message: "Hotline và 4 trụ cột cam kết dịch vụ đã được cập nhật thành công lên hệ thống.",
+    created_at: new Date(Date.now() - 1000 * 60 * 720).toISOString(),
+    is_read: true,
+    link_tab: "settings",
+  },
+];
+
 // AdminDashboard composes decoupled operation modules for warehouse, fitment, and orders.
 export default function AdminDashboard() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-xs">Loading Admin Portal...</div>}>
+      <DashboardContent />
+    </Suspense>
+  );
+}
+
+function DashboardContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const dict = getDictionary("vi");
   const { admin, isLoading, fetchAdmin, logout } = useAdminAuth();
 
-  const [activeTab, setActiveTab] = useState<AdminTab>("orders");
+  const urlTab = searchParams.get("tab") as AdminTab | null;
+  const urlSub = searchParams.get("sub") as
+    | "fitment"
+    | "vehicles"
+    | "brands"
+    | "maintenance"
+    | null;
+
+  const [activeTab, setActiveTab] = useState<AdminTab>(urlTab || "orders");
+  const [vehicleSubTab, setVehicleSubTab] = useState<
+    "fitment" | "vehicles" | "brands" | "maintenance"
+  >(urlSub || "fitment");
   const [orders, setOrders] = useState<AdminOrder[]>(DEFAULT_ORDERS);
   const [parts, setParts] = useState<InventoryPart[]>(INITIAL_PARTS);
+  const [notifications, setNotifications] = useState<AdminNotification[]>(DEFAULT_NOTIFICATIONS);
 
   const [printingOrder, setPrintingOrder] = useState<AdminOrder | null>(null);
   const [showAddPartModal, setShowAddPartModal] = useState(false);
@@ -136,6 +212,33 @@ export default function AdminDashboard() {
   // Collapsible sidebar state persisted in localStorage
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (urlTab && urlTab !== activeTab) {
+      setActiveTab(urlTab);
+    }
+    if (urlSub && urlSub !== vehicleSubTab) {
+      setVehicleSubTab(urlSub);
+    }
+  }, [urlTab, urlSub]);
+
+  const handleTabChange = (newTab: AdminTab) => {
+    setActiveTab(newTab);
+    const sp = new URLSearchParams(window.location.search);
+    sp.set("tab", newTab);
+    if (newTab !== "vehicles") {
+      sp.delete("sub");
+    }
+    router.replace(`/?${sp.toString()}`);
+  };
+
+  const handleSubTabChange = (newSub: "fitment" | "vehicles" | "brands" | "maintenance") => {
+    setVehicleSubTab(newSub);
+    const sp = new URLSearchParams(window.location.search);
+    sp.set("tab", "vehicles");
+    sp.set("sub", newSub);
+    router.replace(`/?${sp.toString()}`);
+  };
 
   useEffect(() => {
     try {
@@ -191,11 +294,60 @@ export default function AdminDashboard() {
     } catch {
       // Keep defaults
     }
+
+    try {
+      const rawNotifs = localStorage.getItem("kv_admin_notifications");
+      if (rawNotifs) {
+        const storedNotifs = JSON.parse(rawNotifs);
+        if (Array.isArray(storedNotifs) && storedNotifs.length > 0) {
+          setNotifications(storedNotifs);
+        }
+      }
+    } catch {
+      // Keep defaults
+    }
   }, [fetchAdmin, router]);
 
   const handleLogout = async () => {
     await logout();
     router.push("/dang-nhap");
+  };
+
+  const handleMarkAsRead = (id: string) => {
+    setNotifications((prev) => {
+      const updated = prev.map((n) => (n.id === id ? { ...n, is_read: !n.is_read } : n));
+      try {
+        localStorage.setItem("kv_admin_notifications", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const handleMarkAllAsRead = () => {
+    setNotifications((prev) => {
+      const updated = prev.map((n) => ({ ...n, is_read: true }));
+      try {
+        localStorage.setItem("kv_admin_notifications", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const handleDeleteNotification = (id: string) => {
+    setNotifications((prev) => {
+      const updated = prev.filter((n) => n.id !== id);
+      try {
+        localStorage.setItem("kv_admin_notifications", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const handleDeleteAllNotifications = () => {
+    setNotifications([]);
+    try {
+      localStorage.removeItem("kv_admin_notifications");
+    } catch {}
   };
 
   const handleUpdateOrderStatus = (orderCode: string, newStatus: AdminOrder["status"]) => {
@@ -244,14 +396,17 @@ export default function AdminDashboard() {
     );
   }
 
+  const unreadNotificationsCount = notifications.filter((n) => !n.is_read).length;
+
   return (
-    <div className="flex min-h-screen bg-slate-100 text-slate-900 overflow-x-hidden">
+    <div className="flex h-screen bg-slate-100 text-slate-900 overflow-hidden">
       <AdminSidebar
         dict={dict}
         admin={admin}
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         pendingOrdersCount={orders.filter((o) => o.status === "DANG_XU_LY").length}
+        unreadNotificationsCount={unreadNotificationsCount}
         onLogout={handleLogout}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={handleToggleSidebarCollapse}
@@ -259,13 +414,15 @@ export default function AdminDashboard() {
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
       />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         <AdminTopHeader
           dict={dict}
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={handleToggleSidebarCollapse}
           onOpenMobile={() => setIsMobileSidebarOpen(true)}
           pendingOrdersCount={orders.filter((o) => o.status === "DANG_XU_LY").length}
+          unreadNotificationsCount={unreadNotificationsCount}
+          onOpenNotifications={() => handleTabChange("notifications")}
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
@@ -278,13 +435,81 @@ export default function AdminDashboard() {
             />
           )}
 
-          {activeTab === "vehicles" && (
-            <FitmentMatrixTable
+          {activeTab === "notifications" && (
+            <NotificationsManager
               dict={dict}
-              parts={parts}
-              onOpenAddModal={() => setShowAddPartModal(true)}
+              notifications={notifications}
+              onMarkAsRead={handleMarkAsRead}
+              onMarkAllAsRead={handleMarkAllAsRead}
+              onDeleteNotification={handleDeleteNotification}
+              onDeleteAll={handleDeleteAllNotifications}
+              onNavigateTab={handleTabChange}
             />
           )}
+
+          {activeTab === "vehicles" && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+                <button
+                  type="button"
+                  onClick={() => handleSubTabChange("fitment")}
+                  className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+                    vehicleSubTab === "fitment"
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
+                  }`}
+                >
+                  {dict.fitment.tabFitment}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSubTabChange("vehicles")}
+                  className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+                    vehicleSubTab === "vehicles"
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
+                  }`}
+                >
+                  {dict.fitment.tabVehicles}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSubTabChange("brands")}
+                  className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+                    vehicleSubTab === "brands"
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
+                  }`}
+                >
+                  {dict.fitment.tabBrands}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSubTabChange("maintenance")}
+                  className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+                    vehicleSubTab === "maintenance"
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
+                  }`}
+                >
+                  {dict.fitment.tabMaintenance}
+                </button>
+              </div>
+
+              {vehicleSubTab === "fitment" && (
+                <FitmentMatrixTable
+                  dict={dict}
+                  parts={parts}
+                  onOpenAddModal={() => setShowAddPartModal(true)}
+                />
+              )}
+              {vehicleSubTab === "vehicles" && <VehiclesManager dict={dict} />}
+              {vehicleSubTab === "brands" && <BrandsManager dict={dict} />}
+              {vehicleSubTab === "maintenance" && <MaintenanceScheduleManager dict={dict} />}
+            </div>
+          )}
+
+          {activeTab === "categories" && <CategoriesManager dict={dict} />}
 
           {activeTab === "inventory" && (
             <InventoryTable
@@ -296,7 +521,11 @@ export default function AdminDashboard() {
 
           {activeTab === "b2b" && <GaragesTable dict={dict} />}
 
+          {activeTab === "banners" && <BannersManager dict={dict} />}
+
           {activeTab === "analytics" && <AnalyticsView dict={dict} />}
+
+          {activeTab === "settings" && <SiteSettingsManager dict={dict} />}
         </main>
       </div>
 

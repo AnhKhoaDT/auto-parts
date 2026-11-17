@@ -25,7 +25,7 @@ export default function DangNhapPage() {
 
     try {
       const res = await adminAuthApi.login({ email, password });
-      if (res.user.role !== "ADMIN" && res.user.role !== "STAFF") {
+      if (res.user.role !== "ADMIN") {
         await adminAuthApi.logout();
         setErrorMsg(dict.auth.errors.unauthorizedRole);
         return;

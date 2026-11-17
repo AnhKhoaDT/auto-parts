@@ -48,7 +48,7 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 	})
 }
 
-// AdminLogin authenticates administrative and staff accounts only.
+// AdminLogin authenticates administrative accounts only.
 func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 	var in LoginInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
@@ -62,8 +62,8 @@ func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if tokens.User.Role != RoleAdmin && tokens.User.Role != RoleStaff {
-		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only ADMIN and STAFF can access admin portal")
+	if tokens.User.Role != RoleAdmin {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only ADMIN can access admin portal")
 		return
 	}
 

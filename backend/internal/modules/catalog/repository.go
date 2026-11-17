@@ -16,8 +16,18 @@ var (
 // Repository encapsulates database operations for automotive catalog and garage.
 type Repository interface {
 	ListCategories(ctx context.Context) ([]Category, error)
+	ListAllCategories(ctx context.Context) ([]Category, error)
+	CreateCategory(ctx context.Context, in CreateCategoryInput) (*Category, error)
+	UpdateCategory(ctx context.Context, id uuid.UUID, in UpdateCategoryInput) (*Category, error)
+	DeleteCategory(ctx context.Context, id uuid.UUID) error
 	ListBrands(ctx context.Context) ([]Brand, error)
+	CreateBrand(ctx context.Context, in CreateBrandInput) (*Brand, error)
+	UpdateBrand(ctx context.Context, id uuid.UUID, in UpdateBrandInput) (*Brand, error)
+	DeleteBrand(ctx context.Context, id uuid.UUID) error
 	ListVehicles(ctx context.Context, make string) ([]Vehicle, error)
+	CreateVehicle(ctx context.Context, in CreateVehicleInput) (*Vehicle, error)
+	UpdateVehicle(ctx context.Context, id uuid.UUID, in UpdateVehicleInput) (*Vehicle, error)
+	DeleteVehicle(ctx context.Context, id uuid.UUID) error
 	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error)
 	GetProductByID(ctx context.Context, id uuid.UUID) (*Product, error)
 	GetProductBySlug(ctx context.Context, slug string) (*ProductDetail, error)
@@ -26,6 +36,24 @@ type Repository interface {
 	CreateUserVehicle(ctx context.Context, uv *UserVehicle) error
 	DeleteUserVehicle(ctx context.Context, id, userID uuid.UUID) error
 	SetDefaultUserVehicle(ctx context.Context, id, userID uuid.UUID) error
+
+	// Maintenance milestones and customer service logs
+	GetMilestones(ctx context.Context, make, model string) ([]MaintenanceMilestone, error)
+	CreateMilestone(ctx context.Context, in MaintenanceMilestone) (*MaintenanceMilestone, error)
+	GetServiceLogs(ctx context.Context, userID uuid.UUID, vehicleID string) ([]VehicleServiceLog, error)
+	CreateServiceLog(ctx context.Context, userID uuid.UUID, in CreateServiceLogInput) (*VehicleServiceLog, error)
+	DeleteServiceLog(ctx context.Context, userID uuid.UUID, logID uuid.UUID) error
+
+	// Marketing promotional banners
+	ListActiveBanners(ctx context.Context) ([]MarketingBanner, error)
+	ListAllBanners(ctx context.Context) ([]MarketingBanner, error)
+	CreateBanner(ctx context.Context, in CreateBannerInput) (*MarketingBanner, error)
+	UpdateBanner(ctx context.Context, id uuid.UUID, in UpdateBannerInput) (*MarketingBanner, error)
+	DeleteBanner(ctx context.Context, id uuid.UUID) error
+
+	// Website CMS and site settings
+	GetSiteSettings(ctx context.Context) (*SiteSettings, error)
+	UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsInput) (*SiteSettings, error)
 }
 
 type pgRepo struct {

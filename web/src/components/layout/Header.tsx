@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import {
   Phone,
   MessageSquare,
@@ -16,9 +16,12 @@ import {
   ShoppingBag,
   Layers,
   Sparkles,
+  ChevronDown,
+  Droplet,
+  Wrench,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
-import type { User } from "@/lib/api";
+import { catalogApi, Category, SiteSettings, User } from "@/lib/api";
 import VinScannerModal from "@/features/vin/VinScannerModal";
 import type { DecodedVehicle } from "@/features/vin/vinDecoder";
 import FastQuoteModal from "@/features/quote/FastQuoteModal";
@@ -56,6 +59,35 @@ export default function Header({
   const [isVinScannerOpen, setIsVinScannerOpen] = useState(false);
   const [isFastQuoteOpen, setIsFastQuoteOpen] = useState(false);
   const [isAutocompleteOpen, setIsAutocompleteOpen] = useState(false);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    catalogApi
+      .getCategories()
+      .then((res) => {
+        if (isMounted && res.categories && res.categories.length > 0) {
+          setCategories(res.categories);
+        }
+      })
+      .catch(() => {
+        // Retain default static fallbacks
+      });
+
+    catalogApi
+      .getSettings()
+      .then((res) => {
+        if (isMounted && res.settings) {
+          setSiteSettings(res.settings);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const handleApplyVinVehicle = (formatted: string, decoded: DecodedVehicle) => {
     localStorage.setItem("kv_active_car_filter", formatted);
@@ -70,7 +102,7 @@ export default function Header({
         year: decoded.year,
         engine: decoded.engine,
         vin: decoded.vin,
-        nickname: "Xe tra cứu từ VIN",
+        nickname: dict.hero.searchedVehicleFromVin,
         is_default: true,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -90,19 +122,21 @@ export default function Header({
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-1.5 text-sky-400 font-bold hover:text-sky-300 transition">
               <Phone className="h-3.5 w-3.5" />
-              <span>{dict.topBar.hotline}</span>
+              <span>{siteSettings?.hotline ? `Hotline: ${siteSettings.hotline}` : dict.topBar.hotline}</span>
             </span>
             <span className="hidden md:flex items-center gap-1 text-emerald-400">
               <MessageSquare className="h-3.5 w-3.5" />
-              <span>{dict.topBar.zalo}</span>
+              <span>{siteSettings?.zalo ? `Zalo: ${siteSettings.zalo}` : dict.topBar.zalo}</span>
             </span>
           </div>
 
           <div className="flex items-center gap-4 text-[11px]">
-            <span className="hidden sm:inline text-slate-400">{dict.topBar.workingHours}</span>
+            <span className="hidden sm:inline text-slate-400">
+              {siteSettings?.working_hours || dict.topBar.workingHours}
+            </span>
             <span className="text-slate-300 flex items-center gap-1 font-medium">
               <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
-              <span>{dict.topBar.genuineGuarantee}</span>
+              <span>{siteSettings?.announcement || dict.topBar.genuineGuarantee}</span>
             </span>
           </div>
         </div>
@@ -133,23 +167,33 @@ export default function Header({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (searchQuery.trim()) {
-                window.location.href = `/phu-tung?q=${encodeURIComponent(searchQuery.trim())}`;
-              } else {
-                window.location.href = "/phu-tung";
-              }
+              const sp = new URLSearchParams();
+              if (searchQuery.trim()) sp.set("q", searchQuery.trim());
+              if (searchCategory && searchCategory !== "ALL") sp.set("category", searchCategory);
+              const query = sp.toString() ? `?${sp.toString()}` : "";
+              window.location.href = `/phu-tung${query}`;
             }}
             className="hidden lg:flex flex-1 max-w-2xl mx-6 items-center rounded-xl bg-slate-50 border-2 border-slate-200 focus-within:border-sky-600 focus-within:bg-white p-1 transition shadow-inner relative"
           >
             <select
               value={searchCategory}
               onChange={(e) => setSearchCategory(e.target.value)}
-              className="bg-white text-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1.5 border border-slate-200 outline-none cursor-pointer"
+              className="bg-white text-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1.5 border border-slate-200 outline-none cursor-pointer max-w-[150px] truncate"
             >
-              <option value="ALL">Tất cả nhóm</option>
-              <option value="ENGINE">Phụ tùng máy</option>
-              <option value="BRAKE">Gầm - Phanh</option>
-              <option value="ELECTRICAL">Điện - Lạnh</option>
+              <option value="ALL">{dict.hero.allCategories}</option>
+              {categories.length > 0 ? (
+                categories.map((c) => (
+                  <option key={c.id} value={c.slug}>
+                    {c.name}
+                  </option>
+                ))
+              ) : (
+                <>
+                  <option value="phu-tung-dong-co">{dict.hero.engineParts}</option>
+                  <option value="he-thong-phanh">{dict.hero.brakeChassis}</option>
+                  <option value="dien-dieu-hoa">{dict.hero.electricAircon}</option>
+                </>
+              )}
             </select>
             <input
               type="text"
@@ -201,7 +245,7 @@ export default function Header({
                   {dict.profileModal.garageVehicles.split(" ")[0]}
                 </span>
                 <span className="block text-xs font-bold text-slate-900 max-w-[130px] truncate leading-tight">
-                  {activeCarFilter || "Chọn xe của bạn"}
+                  {activeCarFilter || dict.hero.selectYourCar}
                 </span>
               </div>
             </Link>
@@ -217,6 +261,8 @@ export default function Header({
                     >
                       {user.role === "GARAGE" ? (
                         <Building2 className="h-4 w-4 text-amber-600 shrink-0" />
+                      ) : user.role === "ADMIN" ? (
+                        <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
                       ) : (
                         <UserIcon className="h-4 w-4 text-sky-600 shrink-0" />
                       )}
@@ -260,7 +306,7 @@ export default function Header({
             <Link
               href="/gio-hang"
               className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl border border-slate-200 bg-slate-100 hover:bg-sky-50 hover:border-sky-300 flex items-center justify-center relative text-slate-700 hover:text-sky-600 transition shrink-0"
-              title="Giỏ hàng"
+              title={dict.hero.cartTitle}
             >
               <ShoppingBag className="h-4 w-4" />
               {cartCount > 0 && (
@@ -273,45 +319,26 @@ export default function Header({
         </div>
       </header>
 
-      {/* 03. Horizontal Mega Category Bar (Sky Blue Theme) */}
-      <nav className="hidden md:block bg-slate-900 border-b border-slate-800 text-xs font-semibold text-slate-200">
-        <div className="mx-auto max-w-[1560px] flex items-center justify-between px-4 sm:px-8 xl:px-12 py-2.5">
-          <div className="flex items-center gap-6">
-            <Link href="/phu-tung" className="flex items-center gap-2 text-sky-400 font-bold hover:text-sky-300 transition">
-              <Layers className="h-4 w-4" />
-              <span>{dict.megaNav.allCategories}</span>
-            </Link>
-            <Link href="/phu-tung?category=phu-tung-dong-co" className="hover:text-white transition">
-              {dict.megaNav.engine}
-            </Link>
-            <Link href="/phu-tung?category=he-thong-phanh" className="hover:text-white transition">
-              {dict.megaNav.brake}
-            </Link>
-            <Link href="/phu-tung?category=gam-giam-xoc" className="hover:text-white transition">
-              {dict.megaNav.suspension}
-            </Link>
-            <Link href="/phu-tung?category=dien-dieu-hoa" className="hover:text-white transition">
-              {dict.megaNav.cooling}
-            </Link>
-            <Link href="/phu-tung?category=dau-nhot-phu-gia" className="hover:text-white transition">
-              {dict.megaNav.maintenance}
-            </Link>
-          </div>
-          <div className="flex items-center gap-4 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setIsFastQuoteOpen(true)}
-              className="text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 cursor-pointer transition"
-            >
-              <Sparkles className="h-3 w-3" />
-              <span>{dict.megaNav.wholesalePolicy}</span>
-            </button>
-            <Link href="/bao-hanh" className="text-slate-400 hover:text-sky-400 transition">
-              {dict.megaNav.warrantyCheck}
-            </Link>
-          </div>
-        </div>
-      </nav>
+      {/* 03. Horizontal Mega Category Bar (Dynamic active indicator with Suspense boundary) */}
+      <Suspense
+        fallback={
+          <nav className="hidden md:block bg-slate-900 border-b border-slate-800 text-xs font-semibold text-slate-200">
+            <div className="mx-auto max-w-[1560px] flex items-center justify-between px-4 sm:px-8 xl:px-12 py-2.5">
+              <div className="flex items-center gap-6">
+                <span className="flex items-center gap-2 text-sky-400 font-bold">
+                  <Layers className="h-4 w-4" />
+                  <span>{dict.megaNav.allCategories}</span>
+                </span>
+              </div>
+            </div>
+          </nav>
+        }
+      >
+        <MegaCategoryNav
+          dict={dict}
+          onOpenFastQuote={() => setIsFastQuoteOpen(true)}
+        />
+      </Suspense>
       </div>
 
       <VinScannerModal
@@ -328,6 +355,218 @@ export default function Header({
         initialCar={activeCarFilter}
       />
     </>
+  );
+}
+
+// MegaCategoryNav renders root e-commerce pillars with cascading dropdown menus.
+function MegaCategoryNav({
+  dict,
+  onOpenFastQuote,
+}: {
+  dict: ReturnType<typeof getDictionary>;
+  onOpenFastQuote: () => void;
+}) {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const currentCategory = searchParams.get("category");
+
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+
+  const popularMakes = [
+    { name: "Toyota", slug: "toyota" },
+    { name: "Honda", slug: "honda" },
+    { name: "Mazda", slug: "mazda" },
+    { name: "Hyundai", slug: "hyundai" },
+    { name: "Kia", slug: "kia" },
+    { name: "Ford", slug: "ford" },
+    { name: "Mitsubishi", slug: "mitsubishi" },
+    { name: "Mercedes-Benz", slug: "mercedes-benz" },
+  ];
+
+  const popularBrands = [
+    { name: "Denso Japan", country: "Japan", slug: "denso" },
+    { name: "Bosch Germany", country: "Germany", slug: "bosch" },
+    { name: "Brembo Italy", country: "Italy", slug: "brembo" },
+    { name: "Aisin Seiki", country: "Japan", slug: "aisin" },
+    { name: "Mobis Korea", country: "Korea", slug: "mobis" },
+    { name: "NGK Spark Plugs", country: "Japan", slug: "ngk" },
+  ];
+
+  const systems = [
+    { label: dict.megaNav.engine, href: "/phu-tung?category=phu-tung-dong-co" },
+    { label: dict.megaNav.brake, href: "/phu-tung?category=he-thong-phanh" },
+    { label: dict.megaNav.suspension, href: "/phu-tung?category=gam-giam-xoc" },
+    { label: dict.megaNav.cooling, href: "/phu-tung?category=dien-dieu-hoa" },
+    { label: dict.megaNav.maintenance, href: "/phu-tung?category=dau-nhot-phu-gia" },
+    { label: dict.megaNav.allParts, href: "/phu-tung" },
+  ];
+
+  return (
+    <nav className="hidden md:block bg-slate-900 border-b border-slate-800 text-xs font-semibold text-slate-200 relative z-30">
+      <div className="mx-auto max-w-[1560px] flex items-center justify-between px-4 sm:px-8 xl:px-12 py-2">
+        <div className="flex items-center gap-6">
+          {/* 1. Phụ Tùng Theo Hệ Thống */}
+          <div
+            className="relative"
+            onMouseEnter={() => setOpenDropdown("systems")}
+            onMouseLeave={() => setOpenDropdown(null)}
+          >
+            <Link
+              href="/phu-tung"
+              className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
+                pathname === "/phu-tung"
+                  ? "text-sky-400 font-bold border-sky-400"
+                  : "text-slate-300 hover:text-white font-medium border-transparent"
+              }`}
+            >
+              <Layers className="h-4 w-4" />
+              <span>{dict.megaNav.partsBySystem}</span>
+              <ChevronDown className="h-3 w-3 text-slate-400" />
+            </Link>
+
+            {openDropdown === "systems" && (
+              <div className="absolute top-full left-0 w-56 rounded-2xl bg-slate-950 border border-slate-800 shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                {systems.map((s, idx) => (
+                  <Link
+                    key={idx}
+                    href={s.href}
+                    className="block px-3 py-2 text-xs rounded-xl text-slate-300 hover:text-white hover:bg-sky-950/60 font-medium transition"
+                  >
+                    {s.label}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 2. Tra Cứu Theo Hãng Xe */}
+          <div
+            className="relative"
+            onMouseEnter={() => setOpenDropdown("makes")}
+            onMouseLeave={() => setOpenDropdown(null)}
+          >
+            <Link
+              href="/hang-xe"
+              className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
+                pathname.startsWith("/hang-xe")
+                  ? "text-sky-400 font-bold border-sky-400"
+                  : "text-slate-300 hover:text-white font-medium border-transparent"
+              }`}
+            >
+              <Car className="h-4 w-4" />
+              <span>{dict.megaNav.makesAndModels}</span>
+              <ChevronDown className="h-3 w-3 text-slate-400" />
+            </Link>
+
+            {openDropdown === "makes" && (
+              <div className="absolute top-full left-0 w-64 rounded-2xl bg-slate-950 border border-slate-800 shadow-xl p-3 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="grid grid-cols-2 gap-1 mb-2">
+                  {popularMakes.map((m) => (
+                    <Link
+                      key={m.slug}
+                      href={`/hang-xe/${m.slug}`}
+                      className="px-2.5 py-1.5 text-xs rounded-lg text-slate-300 hover:text-white hover:bg-sky-950/60 font-medium transition text-center"
+                    >
+                      {m.name}
+                    </Link>
+                  ))}
+                </div>
+                <Link
+                  href="/hang-xe"
+                  className="block text-center text-[11px] font-bold text-sky-400 hover:text-sky-300 pt-2 border-t border-slate-800/80 transition"
+                >
+                  {dict.megaNav.viewAllMakes}
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Thương Hiệu & OEM */}
+          <div
+            className="relative"
+            onMouseEnter={() => setOpenDropdown("brands")}
+            onMouseLeave={() => setOpenDropdown(null)}
+          >
+            <Link
+              href="/thuong-hieu"
+              className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
+                pathname.startsWith("/thuong-hieu")
+                  ? "text-sky-400 font-bold border-sky-400"
+                  : "text-slate-300 hover:text-white font-medium border-transparent"
+              }`}
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>{dict.megaNav.brandsAndOem}</span>
+              <ChevronDown className="h-3 w-3 text-slate-400" />
+            </Link>
+
+            {openDropdown === "brands" && (
+              <div className="absolute top-full left-0 w-60 rounded-2xl bg-slate-950 border border-slate-800 shadow-xl p-3 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="space-y-1 mb-2">
+                  {popularBrands.map((b) => (
+                    <Link
+                      key={b.slug}
+                      href={`/phu-tung?brand=${b.slug}`}
+                      className="flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg text-slate-300 hover:text-white hover:bg-sky-950/60 font-medium transition"
+                    >
+                      <span>{b.name}</span>
+                      <span className="text-[10px] text-slate-500 font-normal">{b.country}</span>
+                    </Link>
+                  ))}
+                </div>
+                <Link
+                  href="/thuong-hieu"
+                  className="block text-center text-[11px] font-bold text-sky-400 hover:text-sky-300 pt-2 border-t border-slate-800/80 transition"
+                >
+                  {dict.megaNav.viewAllBrands}
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* 4. Dầu Nhớt & Phụ Gia */}
+          <Link
+            href="/phu-tung?category=dau-nhot-phu-gia"
+            className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
+              currentCategory === "dau-nhot-phu-gia"
+                ? "text-sky-400 font-bold border-sky-400"
+                : "text-slate-300 hover:text-white font-medium border-transparent"
+            }`}
+          >
+            <Droplet className="h-4 w-4" />
+            <span>{dict.megaNav.oilAndFluids}</span>
+          </Link>
+
+          {/* 5. Gói Bảo Dưỡng */}
+          <Link
+            href="/bao-hanh"
+            className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
+              pathname === "/bao-hanh"
+                ? "text-sky-400 font-bold border-sky-400"
+                : "text-slate-300 hover:text-white font-medium border-transparent"
+            }`}
+          >
+            <Wrench className="h-4 w-4" />
+            <span>{dict.megaNav.maintenancePackages}</span>
+          </Link>
+        </div>
+
+        {/* Right Action Shortcuts */}
+        <div className="flex items-center gap-4 text-[11px]">
+          <button
+            type="button"
+            onClick={onOpenFastQuote}
+            className="text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 cursor-pointer transition"
+          >
+            <Sparkles className="h-3 w-3" />
+            <span>{dict.megaNav.wholesalePolicy}</span>
+          </button>
+          <Link href="/bao-hanh" className="text-slate-400 hover:text-sky-400 transition">
+            {dict.megaNav.warrantyCheck}
+          </Link>
+        </div>
+      </div>
+    </nav>
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ShieldCheck,
@@ -12,8 +13,10 @@ import {
   Zap,
   Droplet,
   Layers,
+  Info,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
+import { catalogApi, Category, MarketingBanner, Vehicle } from "@/lib/api";
 
 interface HeroWithSidebarProps {
   dict: ReturnType<typeof getDictionary>;
@@ -30,7 +33,27 @@ interface HeroWithSidebarProps {
   onResetVehicle: () => void;
 }
 
-// HeroWithSidebar eliminates empty sidebars by pairing a quick catalog drawer with the vehicle fitment hero.
+// Fallback seed vehicles if catalog API is temporarily unreachable
+const defaultVehicles: Vehicle[] = [
+  { id: "v1", make: "Toyota", model: "Vios", year_from: 2018, year_to: 2024, engine: "1.5L 2NR-FE (Xăng)", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v2", make: "Toyota", model: "Corolla Cross", year_from: 2020, year_to: 2024, engine: "1.8L 2ZR-FE / Hybrid", fuel_type: "HYBRID", created_at: "" },
+  { id: "v3", make: "Toyota", model: "Camry", year_from: 2019, year_to: 2024, engine: "2.0L / 2.5L Dynamic Force", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v4", make: "Toyota", model: "Fortuner", year_from: 2017, year_to: 2024, engine: "2.4L Diesel 2GD-FTV", fuel_type: "DIESEL", created_at: "" },
+  { id: "v5", make: "Honda", model: "City", year_from: 2020, year_to: 2024, engine: "1.5L L15B DOHC i-VTEC", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v6", make: "Honda", model: "CR-V", year_from: 2018, year_to: 2024, engine: "1.5L VTEC Turbo L15BG", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v7", make: "Honda", model: "Civic", year_from: 2019, year_to: 2024, engine: "1.5L Turbo Earth Dreams", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v8", make: "Mazda", model: "Mazda 3", year_from: 2019, year_to: 2024, engine: "1.5L SkyActiv-G", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v9", make: "Mazda", model: "CX-5", year_from: 2018, year_to: 2024, engine: "2.0L / 2.5L SkyActiv-G", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v10", make: "Hyundai", model: "Accent", year_from: 2018, year_to: 2024, engine: "1.4L Kappa MPI", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v11", make: "Hyundai", model: "Santa Fe", year_from: 2019, year_to: 2024, engine: "2.2L SmartStream Diesel", fuel_type: "DIESEL", created_at: "" },
+  { id: "v12", make: "Kia", model: "Seltos", year_from: 2020, year_to: 2024, engine: "1.4L Turbo Kappa", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v13", make: "Kia", model: "K3", year_from: 2021, year_to: 2024, engine: "1.6L Gamma MPI", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v14", make: "Ford", model: "Ranger", year_from: 2018, year_to: 2024, engine: "2.0L Single/Bi-Turbo Diesel", fuel_type: "DIESEL", created_at: "" },
+  { id: "v15", make: "Mitsubishi", model: "Xpander", year_from: 2018, year_to: 2024, engine: "1.5L MIVEC 4A91", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v16", make: "Mercedes-Benz", model: "C-Class", year_from: 2019, year_to: 2024, engine: "C200 / C300 2.0L Turbo", fuel_type: "GASOLINE", created_at: "" },
+];
+
+// HeroWithSidebar pairs the catalog category drawer with an EPC vehicle cascading filter.
 export default function HeroWithSidebar({
   dict,
   selectedYear,
@@ -45,13 +68,116 @@ export default function HeroWithSidebar({
   onApplyVehicle,
   onResetVehicle,
 }: HeroWithSidebarProps) {
+  const [activeBanner, setActiveBanner] = useState<MarketingBanner | null>(null);
+  const [apiCategories, setApiCategories] = useState<Category[]>([]);
+  const [apiVehicles, setApiVehicles] = useState<Vehicle[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    catalogApi.getBanners().then((res) => {
+      if (isMounted && res.banners && res.banners.length > 0) {
+        setActiveBanner(res.banners[0]);
+      }
+    }).catch(() => {
+      // Fallback to static localized dictionary banner
+    });
+
+    catalogApi.getCategories().then((res) => {
+      if (isMounted && res.categories && res.categories.length > 0) {
+        setApiCategories(res.categories);
+      }
+    }).catch(() => {
+      // Fallback to static localized categories
+    });
+
+    catalogApi.getVehicles().then((res) => {
+      if (isMounted && res.vehicles && res.vehicles.length > 0) {
+        setApiVehicles(res.vehicles);
+      }
+    }).catch(() => {
+      // Fallback to local default vehicles
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const quickCategories = [
-    { id: "engine", slug: "phu-tung-dong-co", icon: Cpu, name: "Phụ tùng động cơ & máy", count: "1.240 mã" },
-    { id: "brake", slug: "he-thong-phanh", icon: Disc, name: "Hệ thống phanh & má đĩa", count: "890 mã" },
-    { id: "suspension", slug: "gam-giam-xoc", icon: Wrench, name: "Gầm, càng A & giảm xóc", count: "950 mã" },
-    { id: "cooling", slug: "dien-dieu-hoa", icon: Zap, name: "Điện, lốc lạnh & điều hòa", count: "620 mã" },
-    { id: "oil", slug: "dau-nhot-phu-gia", icon: Droplet, name: "Dầu nhớt, phụ gia & nước mát", count: "340 mã" },
+    { id: "engine", slug: "phu-tung-dong-co", icon: Cpu, name: dict.hero.engineCat, count: "1.240" },
+    { id: "brake", slug: "he-thong-phanh", icon: Disc, name: dict.hero.brakeCat, count: "890" },
+    { id: "suspension", slug: "gam-giam-xoc", icon: Wrench, name: dict.hero.suspensionCat, count: "950" },
+    { id: "cooling", slug: "dien-dieu-hoa", icon: Zap, name: dict.hero.coolingCat, count: "620" },
+    { id: "oil", slug: "dau-nhot-phu-gia", icon: Droplet, name: dict.hero.oilCat, count: "340" },
   ];
+
+  const categoriesList =
+    apiCategories.length > 0
+      ? apiCategories.map((c) => ({
+          id: c.id,
+          slug: c.slug,
+          icon: Layers,
+          name: c.name,
+        }))
+      : quickCategories;
+
+  const allVehicles = apiVehicles.length > 0 ? apiVehicles : defaultVehicles;
+
+  const availableYears = [
+    "2026", "2025", "2024", "2023", "2022", "2021",
+    "2020", "2019", "2018", "2017", "2016", "2015",
+    "2014", "2013", "2012", "2011", "2010",
+  ];
+
+  const availableMakes = Array.from(new Set(allVehicles.map((v) => v.make)));
+
+  const availableModels = selectedMake
+    ? Array.from(new Set(allVehicles.filter((v) => v.make === selectedMake).map((v) => v.model)))
+    : [];
+
+  const availableEngines = selectedMake && selectedModel
+    ? Array.from(
+        new Set(
+          allVehicles
+            .filter((v) => v.make === selectedMake && v.model === selectedModel)
+            .map((v) => v.engine)
+        )
+      )
+    : [];
+
+  const handleMakeChange = (newMake: string) => {
+    setSelectedMake(newMake);
+    const matchingModels = Array.from(
+      new Set(allVehicles.filter((v) => v.make === newMake).map((v) => v.model))
+    );
+    if (matchingModels.length > 0) {
+      const nextModel = matchingModels[0];
+      setSelectedModel(nextModel);
+      const matchingEngines = Array.from(
+        new Set(
+          allVehicles
+            .filter((v) => v.make === newMake && v.model === nextModel)
+            .map((v) => v.engine)
+        )
+      );
+      setSelectedEngine(matchingEngines[0] || "");
+    } else {
+      setSelectedModel("");
+      setSelectedEngine("");
+    }
+  };
+
+  const handleModelChange = (newModel: string) => {
+    setSelectedModel(newModel);
+    const matchingEngines = Array.from(
+      new Set(
+        allVehicles
+          .filter((v) => v.make === selectedMake && v.model === newModel)
+          .map((v) => v.engine)
+      )
+    );
+    setSelectedEngine(matchingEngines[0] || "");
+  };
 
   const popularMakes = [
     "Toyota",
@@ -64,6 +190,11 @@ export default function HeroWithSidebar({
     "Mercedes-Benz",
   ];
 
+  const badgeText = activeBanner?.badge ?? dict.hero.badge;
+  const titleText = activeBanner?.title ?? dict.hero.title;
+  const subtitleText = activeBanner?.subtitle ?? dict.hero.subtitle;
+  const linkUrl = activeBanner?.link_url ?? "/phu-tung";
+
   return (
     <div className="grid grid-cols-12 gap-4 lg:gap-6 items-start">
       {/* Left Sidebar: Quick Systems & Popular Makes (Desktop) */}
@@ -73,11 +204,11 @@ export default function HeroWithSidebar({
           <div className="flex items-center gap-2 pb-3 mb-2 border-b border-slate-100">
             <Layers className="h-4 w-4 text-sky-600" />
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-              Danh Mục Phụ Tùng
+              {dict.hero.categoryDrawer}
             </h3>
           </div>
           <ul className="space-y-1">
-            {quickCategories.map((c) => {
+            {categoriesList.map((c) => {
               const Icon = c.icon;
               return (
                 <li key={c.id}>
@@ -100,7 +231,7 @@ export default function HeroWithSidebar({
         {/* Popular Car Makes Selector */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 pb-2 mb-3 border-b border-slate-100">
-            Hãng Xe Phổ Biến
+            {dict.hero.popularMakes}
           </h3>
           <div className="grid grid-cols-2 gap-2">
             {popularMakes.map((make) => {
@@ -109,7 +240,7 @@ export default function HeroWithSidebar({
                 <button
                   key={make}
                   type="button"
-                  onClick={() => setSelectedMake(make)}
+                  onClick={() => handleMakeChange(make)}
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-bold text-center border transition ${
                     isSelected
                       ? "bg-sky-600 text-white border-sky-600 shadow-xs"
@@ -127,19 +258,27 @@ export default function HeroWithSidebar({
       {/* Right Column: Hero Banner + Vehicle Fitment Selector Widget */}
       <div className="col-span-12 lg:col-span-9 space-y-4">
         {/* Editorial Hero Technical Banner */}
-        <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-sky-950 p-6 sm:p-8 text-white shadow-md relative overflow-hidden">
+        <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-sky-950 p-6 sm:p-8 text-white shadow-md relative overflow-hidden group">
           <div className="relative z-10 max-w-xl">
-            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-3 py-1 text-xs font-semibold text-sky-300">
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              <span>{dict.hero.badge}</span>
-            </div>
+            {badgeText && (
+              <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-3 py-1 text-xs font-semibold text-sky-300">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                <span>{badgeText}</span>
+              </div>
+            )}
 
             <h1 className="text-xl sm:text-3xl font-black tracking-tight text-white mb-2 leading-tight">
-              {dict.hero.title}
+              {linkUrl ? (
+                <Link href={linkUrl} className="hover:text-sky-300 transition-colors">
+                  {titleText}
+                </Link>
+              ) : (
+                titleText
+              )}
             </h1>
 
             <p className="text-xs sm:text-sm text-slate-300 mb-0 leading-relaxed">
-              {dict.hero.subtitle}
+              {subtitleText}
             </p>
           </div>
         </div>
@@ -149,7 +288,7 @@ export default function HeroWithSidebar({
           onSubmit={onApplyVehicle}
           className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
             <div className="flex items-center gap-2">
               <Filter className="h-4 w-4 text-sky-600" />
               <h3 className="text-sm font-bold text-slate-900">{dict.vehicleFilter.title}</h3>
@@ -157,82 +296,145 @@ export default function HeroWithSidebar({
             <span className="text-xs text-slate-500">{dict.vehicleFilter.subtitle}</span>
           </div>
 
+          {/* Sequential Step Guidance Bar */}
+          <div className="mb-4 flex items-center gap-2.5 rounded-xl bg-sky-50 border border-sky-100 px-3.5 py-2 text-xs text-sky-900">
+            <Info className="h-4 w-4 shrink-0 text-sky-600" />
+            <span className="font-medium leading-relaxed">
+              {dict.vehicleFilter.guideTip}
+            </span>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-            {/* Year */}
+            {/* Step 1: Year */}
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                {dict.vehicleFilter.selectYear}
-              </label>
+              <div className="flex items-center gap-1.5 mb-1.5">
+                <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-slate-900 text-[10px] font-black text-white shrink-0">
+                  1
+                </span>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                  {dict.vehicleFilter.selectYear}
+                </label>
+              </div>
               <select
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white"
+                className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white transition"
               >
-                <option value="2024">2024</option>
-                <option value="2023">2023</option>
-                <option value="2022">2022</option>
-                <option value="2021">2021</option>
-                <option value="2020">2020</option>
-                <option value="2019">2019</option>
-                <option value="2018">2018</option>
+                {availableYears.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
               </select>
             </div>
 
-            {/* Make */}
+            {/* Step 2: Make */}
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                {dict.vehicleFilter.selectMake}
-              </label>
+              <div className="flex items-center gap-1.5 mb-1.5">
+                <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-slate-900 text-[10px] font-black text-white shrink-0">
+                  2
+                </span>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                  {dict.vehicleFilter.selectMake}
+                </label>
+              </div>
               <select
                 value={selectedMake}
-                onChange={(e) => setSelectedMake(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white"
+                onChange={(e) => handleMakeChange(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white transition"
               >
-                <option value="Toyota">Toyota</option>
-                <option value="Honda">Honda</option>
-                <option value="Mazda">Mazda</option>
-                <option value="Hyundai">Hyundai</option>
-                <option value="Kia">Kia</option>
-                <option value="Ford">Ford</option>
-                <option value="Mercedes-Benz">Mercedes-Benz</option>
-                <option value="BMW">BMW</option>
+                <option value="">{dict.vehicleFilter.chooseMake}</option>
+                {availableMakes.map((make) => (
+                  <option key={make} value={make}>
+                    {make}
+                  </option>
+                ))}
               </select>
             </div>
 
-            {/* Model */}
+            {/* Step 3: Model */}
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                {dict.vehicleFilter.selectModel}
-              </label>
+              <div className="flex items-center gap-1.5 mb-1.5">
+                <span
+                  className={`inline-flex items-center justify-center h-4 w-4 rounded-full text-[10px] font-black text-white shrink-0 ${
+                    selectedMake ? "bg-slate-900" : "bg-slate-300"
+                  }`}
+                >
+                  3
+                </span>
+                <label
+                  className={`text-[11px] font-bold uppercase tracking-wider ${
+                    selectedMake ? "text-slate-700" : "text-slate-400"
+                  }`}
+                >
+                  {dict.vehicleFilter.selectModel}
+                </label>
+              </div>
               <select
+                disabled={!selectedMake}
                 value={selectedModel}
-                onChange={(e) => setSelectedModel(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white"
+                onChange={(e) => handleModelChange(e.target.value)}
+                className={`w-full min-h-[42px] rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none transition ${
+                  !selectedMake
+                    ? "bg-slate-100/70 border-slate-200 text-slate-400 cursor-not-allowed"
+                    : "bg-slate-50 border-slate-200 text-slate-800 focus:border-sky-600 focus:bg-white"
+                }`}
               >
-                <option value="Vios">Vios</option>
-                <option value="Camry">Camry</option>
-                <option value="Fortuner">Fortuner</option>
-                <option value="Corolla Cross">Corolla Cross</option>
-                <option value="Innova">Innova</option>
-                <option value="City">City</option>
-                <option value="CR-V">CR-V</option>
+                {!selectedMake ? (
+                  <option value="">{dict.vehicleFilter.selectMakeFirst}</option>
+                ) : (
+                  <>
+                    <option value="">{dict.vehicleFilter.chooseModel}</option>
+                    {availableModels.map((model) => (
+                      <option key={model} value={model}>
+                        {model}
+                      </option>
+                    ))}
+                  </>
+                )}
               </select>
             </div>
 
-            {/* Engine */}
+            {/* Step 4: Engine */}
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                {dict.vehicleFilter.selectEngine}
-              </label>
+              <div className="flex items-center gap-1.5 mb-1.5">
+                <span
+                  className={`inline-flex items-center justify-center h-4 w-4 rounded-full text-[10px] font-black text-white shrink-0 ${
+                    selectedModel ? "bg-slate-900" : "bg-slate-300"
+                  }`}
+                >
+                  4
+                </span>
+                <label
+                  className={`text-[11px] font-bold uppercase tracking-wider ${
+                    selectedModel ? "text-slate-700" : "text-slate-400"
+                  }`}
+                >
+                  {dict.vehicleFilter.selectEngine}
+                </label>
+              </div>
               <select
+                disabled={!selectedModel}
                 value={selectedEngine}
                 onChange={(e) => setSelectedEngine(e.target.value)}
-                className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white"
+                className={`w-full min-h-[42px] rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none transition ${
+                  !selectedModel
+                    ? "bg-slate-100/70 border-slate-200 text-slate-400 cursor-not-allowed"
+                    : "bg-slate-50 border-slate-200 text-slate-800 focus:border-sky-600 focus:bg-white"
+                }`}
               >
-                <option value="1.5L 2NR-FE">1.5L 2NR-FE (Xăng)</option>
-                <option value="1.5L Hybrid">1.5L Hybrid</option>
-                <option value="2.0L Dynamic Force">2.0L Dynamic Force</option>
-                <option value="2.4L Diesel 2GD">2.4L Diesel 2GD-FTV</option>
+                {!selectedModel ? (
+                  <option value="">{dict.vehicleFilter.selectModelFirst}</option>
+                ) : (
+                  <>
+                    <option value="">{dict.vehicleFilter.chooseEngine}</option>
+                    {availableEngines.map((engine) => (
+                      <option key={engine} value={engine}>
+                        {engine}
+                      </option>
+                    ))}
+                  </>
+                )}
               </select>
             </div>
           </div>
@@ -246,7 +448,7 @@ export default function HeroWithSidebar({
                 </strong>
               </div>
             ) : (
-              <span className="text-xs text-slate-400">Chưa chọn xe</span>
+              <span className="text-xs text-slate-400">{dict.vehicleFilter.notSelected}</span>
             )}
 
             <div className="flex gap-2 shrink-0 justify-end">
@@ -271,4 +473,3 @@ export default function HeroWithSidebar({
     </div>
   );
 }
-

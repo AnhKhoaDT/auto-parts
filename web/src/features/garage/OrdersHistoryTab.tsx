@@ -39,7 +39,7 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
       <div className="pb-4 border-b border-slate-100">
         <h2 className="text-base sm:text-lg font-black text-slate-900">{dict.hoSoPage.tabOrders}</h2>
         <p className="text-xs text-slate-500 mt-0.5">
-          Mỗi chi tiết phụ tùng đều tích hợp mã QR chống hàng giả và kích hoạt bảo hành điện tử.
+          {dict.hoSoPage.warrantyQrNote}
         </p>
       </div>
 
@@ -57,16 +57,16 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
               {ord.status === "DANG_GIAO_2H" ? (
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 flex items-center gap-1">
                   <Truck className="h-3 w-3 text-amber-600" />
-                  <span>Đang Giao Hỏa Tốc 2H</span>
+                  <span>{dict.hoSoPage.statusShipping2h}</span>
                 </span>
               ) : ord.status === "HOAN_THANH" ? (
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
                   <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                  <span>Đã Giao Thành Công</span>
+                  <span>{dict.hoSoPage.statusDelivered}</span>
                 </span>
               ) : (
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
-                  {ord.paymentMethod === "VIETQR" ? "Đang Xử Lý (VietQR)" : "Đang Xử Lý (COD)"}
+                  {ord.paymentMethod === "VIETQR" ? dict.hoSoPage.statusProcessingVietQr : dict.hoSoPage.statusProcessingCod}
                 </span>
               )}
             </div>
@@ -90,14 +90,14 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
 
             <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-900">
-                Tổng thanh toán: <strong className="text-sky-600 text-sm">{formatVND(ord.totalAmount)}</strong>
+                {dict.hoSoPage.totalPayment} <strong className="text-sky-600 text-sm">{formatVND(ord.totalAmount)}</strong>
               </span>
               <Link
                 href={`/bao-hanh?code=${ord.orderCode}`}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition"
               >
                 <QrCode className="h-3.5 w-3.5 text-sky-600" />
-                <span>Xem Tem Bảo Hành QR</span>
+                <span>{dict.hoSoPage.viewWarrantyQr}</span>
               </Link>
             </div>
           </div>
@@ -112,7 +112,7 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
               <span className="text-xs text-slate-500">14/11/2026</span>
             </div>
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-              Đã Giao Thành Công
+              {dict.hoSoPage.statusDelivered}
             </span>
           </div>
 
@@ -131,14 +131,14 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
 
           <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-900">
-              Tổng thanh toán: <strong className="text-sky-600 text-sm">1.780.000 đ</strong>
+              {dict.hoSoPage.totalPayment} <strong className="text-sky-600 text-sm">1.780.000 đ</strong>
             </span>
             <Link
               href="/bao-hanh?code=KV-WAR-2026-04465"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition"
             >
               <QrCode className="h-3.5 w-3.5 text-sky-600" />
-              <span>Xem Tem Bảo Hành QR</span>
+              <span>{dict.hoSoPage.viewWarrantyQr}</span>
             </Link>
           </div>
         </div>

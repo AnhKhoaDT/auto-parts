@@ -20,7 +20,7 @@ export const useAdminAuth = create<AdminAuthState>((set) => ({
   fetchAdmin: async () => {
     try {
       const res = await adminAuthApi.getMe();
-      if (res.user.role === "ADMIN" || res.user.role === "STAFF") {
+      if (res.user.role === "ADMIN") {
         set({ admin: res.user, isLoading: false });
         return res.user;
       }

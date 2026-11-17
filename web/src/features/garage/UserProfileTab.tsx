@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { User as UserIcon, Building2, CheckCircle2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { User as UserIcon, Building2, CheckCircle2, ShieldCheck } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { User } from "@/lib/api";
 
@@ -12,13 +12,25 @@ interface UserProfileTabProps {
 
 // UserProfileTab renders member contact information and wholesale tier level.
 export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
-  const [address, setAddress] = useState(
-    "Số 467 An Dương Vương, Phường Chợ Quán, Quận 5, TP. Hồ Chí Minh"
-  );
+  const [address, setAddress] = useState("");
   const [saveSuccess, setSaveSuccess] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("kv_user_address");
+      if (saved) setAddress(saved);
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    try {
+      localStorage.setItem("kv_user_address", address);
+    } catch {
+      // Ignore storage error
+    }
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 3000);
   };
@@ -44,8 +56,9 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
           <input
             type="text"
             readOnly
-            value={user?.full_name || "Nguyễn Văn Khách"}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800"
+            value={user?.full_name || ""}
+            placeholder={dict.auth.fullNamePlaceholder}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 placeholder-slate-400"
           />
         </div>
 
@@ -54,8 +67,9 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
           <input
             type="email"
             readOnly
-            value={user?.email || "khachhang@autoparts.store"}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800"
+            value={user?.email || ""}
+            placeholder={dict.auth.emailPlaceholder}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 placeholder-slate-400"
           />
         </div>
 
@@ -64,23 +78,29 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
           <input
             type="text"
             readOnly
-            value={user?.phone || "097 3333 217"}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800"
+            value={user?.phone || ""}
+            placeholder={dict.auth.phonePlaceholder}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 placeholder-slate-400"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">Cấp độ tài khoản</label>
-          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-sky-700">
-            {user?.role === "GARAGE" ? (
+          <label className="block text-xs font-bold text-slate-700 mb-1">{dict.hoSoPage.accountLevel}</label>
+          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold">
+            {user?.role === "ADMIN" ? (
               <>
-                <Building2 className="h-4 w-4 text-amber-600" />
-                <span>Gara Sửa Chữa Đối Tác (B2B) - Chiết khấu 15-25%</span>
+                <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                <span className="text-slate-900">{dict.hoSoPage.roleAdmin} - {dict.hoSoPage.roleAdminDesc}</span>
+              </>
+            ) : user?.role === "GARAGE" ? (
+              <>
+                <Building2 className="h-4 w-4 text-amber-600 shrink-0" />
+                <span className="text-amber-800">{dict.hoSoPage.roleGarage} - {dict.hoSoPage.roleGarageDesc}</span>
               </>
             ) : (
               <>
-                <UserIcon className="h-4 w-4 text-sky-600" />
-                <span>Chủ Xe Cá Nhân (B2C) - Bảo hành chính hãng 12T</span>
+                <UserIcon className="h-4 w-4 text-sky-600 shrink-0" />
+                <span className="text-sky-800">{dict.hoSoPage.roleCustomer} - {dict.hoSoPage.roleCustomerDesc}</span>
               </>
             )}
           </div>
@@ -93,7 +113,7 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
           rows={3}
           value={address}
           onChange={(e) => setAddress(e.target.value)}
-          placeholder="Nhập địa chỉ nhà riêng hoặc địa chỉ gara nhận phụ tùng hỏa tốc..."
+          placeholder={dict.hoSoPage.addressPlaceholder}
           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold focus:border-sky-600 outline-none"
         />
       </div>

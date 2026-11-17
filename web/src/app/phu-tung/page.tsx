@@ -224,6 +224,53 @@ const FALLBACK_PRODUCTS: CatalogItem[] = [
       { make: "Mazda", model: "CX-5", year_from: 2016, year_to: 2023 },
     ],
   },
+  {
+    id: "d0000000-0000-0000-0000-000000000009",
+    oem_number: "MOT-8100-5W40",
+    sku: "OIL-MOT-8100",
+    name: "Dầu Nhớt Động Cơ Tổng Hợp Motul 8100 X-cess 5W-40 4L",
+    slug: "dau-nhot-dong-co-motul-8100-5w40",
+    brand_id: "b0000000-0000-0000-0000-000000000008",
+    brand_name: "Motul France",
+    category_id: "c0000000-0000-0000-0000-000000000005",
+    category_name: "Dầu nhớt, phụ gia & nước làm mát",
+    grade: "AFTERMARKET_PREMIUM",
+    retail_price: 980000,
+    wholesale_price: 820000,
+    stock_quantity: 65,
+    warranty_months: 6,
+    is_active: true,
+    created_at: "2026-01-09T00:00:00Z",
+    updated_at: "2026-01-09T00:00:00Z",
+    compatibilities: [
+      { make: "Toyota", model: "Vios", year_from: 2014, year_to: 2023 },
+      { make: "Honda", model: "City", year_from: 2014, year_to: 2023 },
+      { make: "Mazda", model: "Mazda 3", year_from: 2015, year_to: 2023 },
+    ],
+  },
+  {
+    id: "d0000000-0000-0000-0000-000000000010",
+    oem_number: "CAS-MAG-5W30",
+    sku: "OIL-CAS-MAG",
+    name: "Dầu Nhớt Động Cơ Castrol Magnatec Stop-Start 5W-30 4L",
+    slug: "dau-nhot-castrol-magnatec-5w30",
+    brand_id: "b0000000-0000-0000-0000-000000000008",
+    brand_name: "Motul France",
+    category_id: "c0000000-0000-0000-0000-000000000005",
+    category_name: "Dầu nhớt, phụ gia & nước làm mát",
+    grade: "OEM_GENUINE",
+    retail_price: 850000,
+    wholesale_price: 710000,
+    stock_quantity: 50,
+    warranty_months: 6,
+    is_active: true,
+    created_at: "2026-01-10T00:00:00Z",
+    updated_at: "2026-01-10T00:00:00Z",
+    compatibilities: [
+      { make: "Toyota", model: "Vios", year_from: 2014, year_to: 2023 },
+      { make: "Toyota", model: "Camry", year_from: 2012, year_to: 2023 },
+    ],
+  },
 ];
 
 const CATEGORIES_LIST = [
@@ -298,6 +345,30 @@ function CatalogContent() {
     }
   }, [fetchUser]);
 
+  // Synchronize URL query params with component filter states
+  useEffect(() => {
+    const cat = searchParams.get("category") || "ALL";
+    setSelectedCategory(cat);
+    const brd = searchParams.get("brand") || "ALL";
+    setSelectedBrand(brd);
+    const mk = searchParams.get("make") || "ALL";
+    setSelectedMake(mk);
+    const q = searchParams.get("q") || "";
+    setSearchQuery(q);
+  }, [searchParams]);
+
+  // handleSelectCategory synchronizes state and updates URL cleanly
+  const handleSelectCategory = (slug: string) => {
+    setSelectedCategory(slug);
+    const params = new URLSearchParams(searchParams.toString());
+    if (slug === "ALL") {
+      params.delete("category");
+    } else {
+      params.set("category", slug);
+    }
+    router.push(`/phu-tung?${params.toString()}`, { scroll: false });
+  };
+
   // Load from API when available
   useEffect(() => {
     setLoading(true);
@@ -346,8 +417,18 @@ function CatalogContent() {
         // Category filter
         if (selectedCategory !== "ALL") {
           const catObj = CATEGORIES_LIST.find((c) => c.slug === selectedCategory);
-          if (catObj && !p.category_name?.toLowerCase().includes(catObj.name.toLowerCase().slice(0, 8))) {
-            return false;
+          if (catObj) {
+            const pCat = (p.category_name || "").toLowerCase();
+            const target = catObj.name.toLowerCase();
+            const isMatch =
+              pCat.includes(target) ||
+              target.includes(pCat) ||
+              (selectedCategory === "phu-tung-dong-co" && (pCat.includes("động cơ") || pCat.includes("máy"))) ||
+              (selectedCategory === "he-thong-phanh" && pCat.includes("phanh")) ||
+              (selectedCategory === "gam-giam-xoc" && (pCat.includes("gầm") || pCat.includes("giảm xóc") || pCat.includes("càng a"))) ||
+              (selectedCategory === "dien-dieu-hoa" && (pCat.includes("điện") || pCat.includes("điều hòa") || pCat.includes("lốc lạnh"))) ||
+              (selectedCategory === "dau-nhot-phu-gia" && (pCat.includes("dầu") || pCat.includes("nhớt") || pCat.includes("phụ gia")));
+            if (!isMatch) return false;
           }
         }
 
@@ -425,6 +506,7 @@ function CatalogContent() {
     setSelectedPriceRange("ALL");
     setOnlyCompatible(false);
     setSearchQuery("");
+    router.push("/phu-tung", { scroll: false });
   };
 
   const handleQuickAdd = (p: CatalogItem) => {
@@ -462,13 +544,25 @@ function CatalogContent() {
       />
 
       <main className="flex-1 mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6">
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-4">
+        {/* Hierarchical Breadcrumb Navigation */}
+        <div className="flex items-center gap-2 text-xs text-slate-500 mb-4 flex-wrap">
           <Link href="/" className="hover:text-sky-600 transition">
             {cp.breadcrumbHome}
           </Link>
-          <ChevronRight className="h-3.5 w-3.5" />
-          <span className="font-semibold text-slate-900">{cp.breadcrumbCatalog}</span>
+          <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+          {selectedCategory !== "ALL" ? (
+            <>
+              <Link href="/phu-tung" className="hover:text-sky-600 transition">
+                {cp.breadcrumbCatalog}
+              </Link>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+              <span className="font-semibold text-slate-900">
+                {CATEGORIES_LIST.find((c) => c.slug === selectedCategory)?.name || selectedCategory}
+              </span>
+            </>
+          ) : (
+            <span className="font-semibold text-slate-900">{cp.breadcrumbCatalog}</span>
+          )}
         </div>
 
         {/* Page Title & Active Car Bar */}
@@ -593,7 +687,7 @@ function CatalogContent() {
                   <button
                     key={cat.slug}
                     type="button"
-                    onClick={() => setSelectedCategory(cat.slug)}
+                    onClick={() => handleSelectCategory(cat.slug)}
                     className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-between ${
                       selectedCategory === cat.slug
                         ? "bg-sky-600 text-white shadow-xs"

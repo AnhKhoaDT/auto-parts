@@ -1,14 +1,41 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { getDictionary } from "@/lib/i18n";
+import { catalogApi, SiteSettings } from "@/lib/api";
 
 interface FooterProps {
   dict: ReturnType<typeof getDictionary>;
 }
 
-// Footer renders multi-column enterprise automotive contact, hub addresses, and policies.
+// Footer renders multi-column enterprise automotive contact, hub addresses, and policies from CMS.
 export default function Footer({ dict }: FooterProps) {
+  const [settings, setSettings] = useState<SiteSettings | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    catalogApi
+      .getSettings()
+      .then((res) => {
+        if (isMounted && res.settings) {
+          setSettings(res.settings);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const addressHcm = settings?.headquarters_address || dict.footer.addressHcm;
+  const addressHn = settings?.warehouse_address || dict.footer.addressHn;
+  const phoneText = settings?.hotline
+    ? `Hotline đặt hàng & Zalo: ${settings.hotline} (${settings.working_hours})`
+    : dict.footer.phone;
+  const copyrightText = settings?.copyright_text || dict.footer.copyright;
+
   return (
     <footer className="bg-slate-900 border-t border-slate-800 text-slate-400 pt-10 pb-8 px-4 sm:px-8 xl:px-12 mt-12">
       <div className="mx-auto max-w-[1560px] grid grid-cols-1 md:grid-cols-4 gap-8 mb-8 text-xs">
@@ -27,13 +54,13 @@ export default function Footer({ dict }: FooterProps) {
             {dict.footer.companyName}
           </p>
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            {dict.footer.addressHcm}
+            {addressHcm}
           </p>
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            {dict.footer.addressHn}
+            {addressHn}
           </p>
           <p className="text-xs font-bold text-sky-400">
-            {dict.footer.phone}
+            {phoneText}
           </p>
         </div>
 
@@ -90,9 +117,8 @@ export default function Footer({ dict }: FooterProps) {
       </div>
 
       <div className="mx-auto max-w-[1560px] pt-6 border-t border-slate-800 text-center text-[11px] text-slate-500">
-        {dict.footer.copyright}
+        {copyrightText}
       </div>
     </footer>
   );
 }
-

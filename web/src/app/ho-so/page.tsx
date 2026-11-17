@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Car,
   User as UserIcon,
@@ -21,20 +21,45 @@ import GarageVehicleTab from "@/features/garage/GarageVehicleTab";
 import UserProfileTab from "@/features/garage/UserProfileTab";
 import OrdersHistoryTab, { UserOrder } from "@/features/garage/OrdersHistoryTab";
 import MaintenanceBookTab from "@/features/garage/MaintenanceBookTab";
+import AuthRequiredModal from "@/features/auth/AuthRequiredModal";
 
 type TabKey = "garage" | "profile" | "orders" | "maintenance";
 
 // HoSoPage renders member profile and composes decoupled garage and operations tabs.
 export default function HoSoPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center text-xs text-slate-500">Loading Profile...</div>}>
+      <HoSoContent />
+    </Suspense>
+  );
+}
+
+function HoSoContent() {
   const dict = getDictionary("vi");
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab") as TabKey | null;
+
   const { user, fetchUser, logout, isLoading } = useAuth();
   const { cartCount } = useCart();
 
-  const [activeTab, setActiveTab] = useState<TabKey>("garage");
+  const [activeTab, setActiveTab] = useState<TabKey>(urlTab || "garage");
   const [vehicles, setVehicles] = useState<UserVehicle[]>([]);
-  const [activeCarFilter, setActiveCarFilter] = useState<string>("Toyota Vios (2018-2022) 1.5L");
+  const [activeCarFilter, setActiveCarFilter] = useState<string>("");
   const [userOrders, setUserOrders] = useState<UserOrder[]>([]);
+
+  useEffect(() => {
+    if (urlTab && urlTab !== activeTab) {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+
+  const handleTabChange = (newTab: TabKey) => {
+    setActiveTab(newTab);
+    const sp = new URLSearchParams(window.location.search);
+    sp.set("tab", newTab);
+    router.replace(`/ho-so?${sp.toString()}`);
+  };
 
   // Search states for header
   const [searchQuery, setSearchQuery] = useState("");
@@ -57,8 +82,15 @@ export default function HoSoPage() {
       const res = await catalogApi.getUserVehicles();
       if (res?.vehicles && res.vehicles.length > 0) {
         setVehicles(res.vehicles);
-        const def = res.vehicles.find((v) => v.is_default) || res.vehicles[0];
-        setActiveCarFilter(`${def.make} ${def.model} (${def.year}) ${def.engine}`);
+        const savedFilter = localStorage.getItem("kv_active_car_filter");
+        if (savedFilter) {
+          setActiveCarFilter(savedFilter);
+        } else {
+          const def = res.vehicles.find((v) => v.is_default) || res.vehicles[0];
+          const defStr = `${def.make} ${def.model} (${def.year}) ${def.engine}`;
+          setActiveCarFilter(defStr);
+          localStorage.setItem("kv_active_car_filter", defStr);
+        }
         return;
       }
     } catch {
@@ -70,28 +102,19 @@ export default function HoSoPage() {
       try {
         const parsed = JSON.parse(saved);
         setVehicles(parsed);
+        const savedFilter = localStorage.getItem("kv_active_car_filter");
+        if (savedFilter) {
+          setActiveCarFilter(savedFilter);
+        } else if (parsed.length > 0) {
+          const def = parsed.find((v: UserVehicle) => v.is_default) || parsed[0];
+          const defStr = `${def.make} ${def.model} (${def.year}) ${def.engine}`;
+          setActiveCarFilter(defStr);
+        } else {
+          setActiveCarFilter("");
+        }
       } catch {
         // Ignore JSON error
       }
-    } else {
-      const initial: UserVehicle[] = [
-        {
-          id: "local-1",
-          user_id: "guest",
-          make: "Toyota",
-          model: "Vios",
-          year: 2021,
-          engine: "1.5L 2NR-FE (Xăng)",
-          license_plate: "51K-886.92",
-          vin: "RL4BA12E0J1234567",
-          nickname: "Xe cá nhân đi làm",
-          is_default: true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      ];
-      setVehicles(initial);
-      localStorage.setItem("kv_garage_vehicles", JSON.stringify(initial));
     }
   };
 
@@ -134,6 +157,10 @@ export default function HoSoPage() {
       const updated = vehicles.filter((v) => v.id !== id);
       setVehicles(updated);
       localStorage.setItem("kv_garage_vehicles", JSON.stringify(updated));
+      if (updated.length === 0) {
+        setActiveCarFilter("");
+        localStorage.removeItem("kv_active_car_filter");
+      }
     } catch {
       // Ignore deletion failure
     }
@@ -144,6 +171,51 @@ export default function HoSoPage() {
     localStorage.setItem("kv_active_car_filter", carString);
   };
 
+  // Guard view while verifying authentication session
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col justify-center items-center p-6">
+        <div className="bg-white border border-slate-200 p-8 rounded-3xl shadow-sm text-center max-w-md w-full space-y-4">
+          <div className="h-12 w-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
+            <UserIcon className="h-6 w-6 animate-pulse" />
+          </div>
+          <p className="text-xs text-slate-500 font-medium">{dict.auth.loading}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col pb-20 md:pb-12">
+        <Header
+          dict={dict}
+          user={null}
+          isLoading={false}
+          logout={logout}
+          activeCarFilter={activeCarFilter}
+          onOpenProfile={() => {}}
+          cartCount={cartCount}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          searchCategory={searchCategory}
+          setSearchCategory={setSearchCategory}
+        />
+        <main className="flex-1" />
+        <AuthRequiredModal
+          isOpen={true}
+          title={dict.auth.authRequiredTitle}
+          description={dict.auth.hoSoAuthDesc}
+          redirectPath="/ho-so"
+          cancelLabel={dict.auth.cancelOrLater}
+          onCancel={() => router.push("/")}
+          dict={dict}
+        />
+        <Footer dict={dict} />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col pb-20 md:pb-12">
       <Header
@@ -152,7 +224,7 @@ export default function HoSoPage() {
         isLoading={isLoading}
         logout={logout}
         activeCarFilter={activeCarFilter}
-        onOpenProfile={() => setActiveTab("profile")}
+        onOpenProfile={() => handleTabChange("profile")}
         cartCount={cartCount}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
@@ -180,14 +252,26 @@ export default function HoSoPage() {
               <div>
                 <div className="flex items-center gap-2.5">
                   <h1 className="text-xl sm:text-2xl font-black text-slate-900">
-                    {user ? user.full_name : "Khách Hàng Khách Vãng Lai"}
+                    {user ? user.full_name : dict.hoSoPage.guestUserName}
                   </h1>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-100 text-sky-800 border border-sky-200">
-                    {user?.role === "GARAGE" ? "Gara Đối Tác (B2B)" : "Chủ Xe Cá Nhân (B2C)"}
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                      user?.role === "ADMIN"
+                        ? "bg-slate-900 text-white border-slate-700"
+                        : user?.role === "GARAGE"
+                        ? "bg-amber-100 text-amber-900 border-amber-200"
+                        : "bg-sky-100 text-sky-800 border-sky-200"
+                    }`}
+                  >
+                    {user?.role === "ADMIN"
+                      ? dict.hoSoPage.roleAdmin
+                      : user?.role === "GARAGE"
+                      ? dict.hoSoPage.roleGarage
+                      : dict.hoSoPage.roleCustomer}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  {user ? user.email : "Đăng nhập tài khoản để đồng bộ xe lên đám mây và nhận giá sỉ đối tác."}
+                  {user ? user.email : dict.hoSoPage.guestUserDesc}
                 </p>
               </div>
             </div>
@@ -217,7 +301,7 @@ export default function HoSoPage() {
           <div className="lg:col-span-1 space-y-2">
             <button
               type="button"
-              onClick={() => setActiveTab("garage")}
+              onClick={() => handleTabChange("garage")}
               className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
                 activeTab === "garage"
                   ? "bg-sky-600 text-white shadow-sm"
@@ -239,7 +323,7 @@ export default function HoSoPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("profile")}
+              onClick={() => handleTabChange("profile")}
               className={`w-full flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
                 activeTab === "profile"
                   ? "bg-sky-600 text-white shadow-sm"
@@ -252,7 +336,7 @@ export default function HoSoPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("orders")}
+              onClick={() => handleTabChange("orders")}
               className={`w-full flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
                 activeTab === "orders"
                   ? "bg-sky-600 text-white shadow-sm"
@@ -265,7 +349,7 @@ export default function HoSoPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("maintenance")}
+              onClick={() => handleTabChange("maintenance")}
               className={`w-full flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
                 activeTab === "maintenance"
                   ? "bg-sky-600 text-white shadow-sm"
@@ -273,7 +357,7 @@ export default function HoSoPage() {
               }`}
             >
               <Wrench className="h-4 w-4" />
-              <span>Sổ Tay Bảo Dưỡng</span>
+              <span>{dict.hoSoPage.tabMaintenance}</span>
             </button>
           </div>
 
@@ -294,7 +378,14 @@ export default function HoSoPage() {
 
             {activeTab === "orders" && <OrdersHistoryTab dict={dict} orders={userOrders} />}
 
-            {activeTab === "maintenance" && <MaintenanceBookTab dict={dict} />}
+            {activeTab === "maintenance" && (
+              <MaintenanceBookTab
+                dict={dict}
+                vehicles={vehicles}
+                activeCarFilter={activeCarFilter}
+                user={user}
+              />
+            )}
           </div>
         </div>
       </main>

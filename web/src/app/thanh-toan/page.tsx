@@ -28,6 +28,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import OrderStatusTracker from "@/features/orders/OrderStatusTracker";
+import AuthRequiredModal from "@/features/auth/AuthRequiredModal";
 
 // CheckoutPage handles delivery information, dynamic VietQR generation, and order persistence.
 export default function CheckoutPage() {
@@ -168,6 +169,51 @@ export default function CheckoutPage() {
   const vietQrUrl = `https://img.vietqr.io/image/ICB-102876693333-compact2.png?amount=${totalAmount}&addInfo=${encodeURIComponent(
     orderCode
   )}&accountName=CONG%20TY%20TNHH%20PHU%20TUNG%20O%20TO%20KV`;
+
+  // Guard view while verifying authentication session
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col justify-center items-center p-6">
+        <div className="bg-white border border-slate-200 p-8 rounded-3xl shadow-sm text-center max-w-md w-full space-y-4">
+          <div className="h-12 w-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
+            <Package className="h-6 w-6 animate-pulse" />
+          </div>
+          <p className="text-xs text-slate-500 font-medium">{dict.auth.loading}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+        <Header
+          dict={dict}
+          user={null}
+          isLoading={false}
+          logout={logout}
+          activeCarFilter={activeCarFilter}
+          onOpenProfile={() => {}}
+          cartCount={cartCount}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          searchCategory={searchCategory}
+          setSearchCategory={setSearchCategory}
+        />
+        <main className="flex-1" />
+        <AuthRequiredModal
+          isOpen={true}
+          title={dict.auth.authRequiredTitle}
+          description={dict.auth.checkoutAuthDesc}
+          redirectPath="/thanh-toan"
+          cancelLabel={dict.auth.backToCart}
+          onCancel={() => router.push("/gio-hang")}
+          dict={dict}
+        />
+        <Footer dict={dict} />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">

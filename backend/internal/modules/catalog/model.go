@@ -19,6 +19,28 @@ type Category struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+// CreateCategoryInput holds payload for creating a new component category.
+type CreateCategoryInput struct {
+	Name        string  `json:"name"`
+	Slug        string  `json:"slug"`
+	Code        string  `json:"code"`
+	Description *string `json:"description,omitempty"`
+	IconName    string  `json:"icon_name"`
+	SortOrder   int     `json:"sort_order"`
+	IsActive    bool    `json:"is_active"`
+}
+
+// UpdateCategoryInput holds payload for updating an existing category.
+type UpdateCategoryInput struct {
+	Name        *string `json:"name,omitempty"`
+	Slug        *string `json:"slug,omitempty"`
+	Code        *string `json:"code,omitempty"`
+	Description *string `json:"description,omitempty"`
+	IconName    *string `json:"icon_name,omitempty"`
+	SortOrder   *int    `json:"sort_order,omitempty"`
+	IsActive    *bool   `json:"is_active,omitempty"`
+}
+
 // Brand represents an automotive parts manufacturer or OEM.
 type Brand struct {
 	ID        uuid.UUID `json:"id"`
@@ -28,6 +50,24 @@ type Brand struct {
 	LogoURL   *string   `json:"logo_url,omitempty"`
 	IsOEM     bool      `json:"is_oem"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// CreateBrandInput holds payload for creating a brand or OEM manufacturer.
+type CreateBrandInput struct {
+	Name    string  `json:"name"`
+	Slug    string  `json:"slug"`
+	Country *string `json:"country,omitempty"`
+	LogoURL *string `json:"logo_url,omitempty"`
+	IsOEM   bool    `json:"is_oem"`
+}
+
+// UpdateBrandInput holds payload for updating a brand or OEM manufacturer.
+type UpdateBrandInput struct {
+	Name    *string `json:"name,omitempty"`
+	Slug    *string `json:"slug,omitempty"`
+	Country *string `json:"country,omitempty"`
+	LogoURL *string `json:"logo_url,omitempty"`
+	IsOEM   *bool   `json:"is_oem,omitempty"`
 }
 
 // Vehicle defines a specific automobile model and engine specification.
@@ -40,6 +80,26 @@ type Vehicle struct {
 	Engine    string    `json:"engine"`
 	FuelType  string    `json:"fuel_type"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// CreateVehicleInput holds payload for registering an automotive model specification.
+type CreateVehicleInput struct {
+	Make     string `json:"make"`
+	Model    string `json:"model"`
+	YearFrom int    `json:"year_from"`
+	YearTo   int    `json:"year_to"`
+	Engine   string `json:"engine"`
+	FuelType string `json:"fuel_type"`
+}
+
+// UpdateVehicleInput holds payload for modifying an automotive model specification.
+type UpdateVehicleInput struct {
+	Make     *string `json:"make,omitempty"`
+	Model    *string `json:"model,omitempty"`
+	YearFrom *int    `json:"year_from,omitempty"`
+	YearTo   *int    `json:"year_to,omitempty"`
+	Engine   *string `json:"engine,omitempty"`
+	FuelType *string `json:"fuel_type,omitempty"`
 }
 
 // Product represents a sellable auto spare part with OEM and retail pricing.
@@ -124,4 +184,121 @@ type ProductDetail struct {
 	BrandCountry    *string                `json:"brand_country,omitempty"`
 	Compatibilities []VehicleCompatibility `json:"compatibilities"`
 }
+
+// MaintenanceMilestone models a scheduled service milestone for an automotive make and model.
+type MaintenanceMilestone struct {
+	ID               uuid.UUID `json:"id"`
+	Make             string    `json:"make"`
+	Model            string    `json:"model"`
+	IntervalKM       int       `json:"interval_km"`
+	Title            string    `json:"title"`
+	Description      string    `json:"description"`
+	Items            []string  `json:"items"`
+	RecommendedParts []string  `json:"recommended_parts"`
+	IsMajor          bool      `json:"is_major"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// VehicleServiceLog models a user's maintenance log entry for their car.
+type VehicleServiceLog struct {
+	ID            uuid.UUID `json:"id"`
+	UserID        uuid.UUID `json:"user_id"`
+	UserVehicleID string    `json:"user_vehicle_id"`
+	ServiceDate   string    `json:"service_date"`
+	Mileage       int       `json:"mileage"`
+	Title         string    `json:"title"`
+	ServiceItems  []string  `json:"service_items"`
+	GarageName    string    `json:"garage_name"`
+	Cost          int64     `json:"cost"`
+	Notes         string    `json:"notes"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// CreateServiceLogInput holds input payload for logging a vehicle service event.
+type CreateServiceLogInput struct {
+	UserVehicleID string   `json:"user_vehicle_id"`
+	ServiceDate   string   `json:"service_date"`
+	Mileage       int      `json:"mileage"`
+	Title         string   `json:"title"`
+	ServiceItems  []string `json:"service_items"`
+	GarageName    string   `json:"garage_name"`
+	Cost          int64    `json:"cost"`
+	Notes         string   `json:"notes"`
+}
+
+// MarketingBanner represents a promotional hero banner managed by administrators.
+type MarketingBanner struct {
+	ID            uuid.UUID `json:"id"`
+	Badge         string    `json:"badge"`
+	Title         string    `json:"title"`
+	Subtitle      string    `json:"subtitle"`
+	LinkURL       string    `json:"link_url"`
+	ImageURL      string    `json:"image_url"`
+	GradientStyle string    `json:"gradient_style"`
+	IsActive      bool      `json:"is_active"`
+	DisplayOrder  int       `json:"display_order"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// CreateBannerInput holds input payload for creating a new promotional banner.
+type CreateBannerInput struct {
+	Badge         string `json:"badge"`
+	Title         string `json:"title"`
+	Subtitle      string `json:"subtitle"`
+	LinkURL       string `json:"link_url"`
+	ImageURL      string `json:"image_url"`
+	GradientStyle string `json:"gradient_style"`
+	IsActive      bool   `json:"is_active"`
+	DisplayOrder  int    `json:"display_order"`
+}
+
+// UpdateBannerInput holds input payload for updating an existing promotional banner.
+type UpdateBannerInput struct {
+	Badge         *string `json:"badge,omitempty"`
+	Title         *string `json:"title,omitempty"`
+	Subtitle      *string `json:"subtitle,omitempty"`
+	LinkURL       *string `json:"link_url,omitempty"`
+	ImageURL      *string `json:"image_url,omitempty"`
+	GradientStyle *string `json:"gradient_style,omitempty"`
+	IsActive      *bool   `json:"is_active,omitempty"`
+	DisplayOrder  *int    `json:"display_order,omitempty"`
+}
+
+// ValuePropItem represents an individual service commitment card.
+type ValuePropItem struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Icon        string `json:"icon"`
+}
+
+// SiteSettings represents dynamic CMS configuration for website headers, footers, and commitments.
+type SiteSettings struct {
+	ID                  string          `json:"id"`
+	Hotline             string          `json:"hotline"`
+	Zalo                string          `json:"zalo"`
+	WorkingHours        string          `json:"working_hours"`
+	Announcement        string          `json:"announcement"`
+	HeadquartersAddress string          `json:"headquarters_address"`
+	WarehouseAddress    string          `json:"warehouse_address"`
+	CopyrightText       string          `json:"copyright_text"`
+	ValueProps          []ValuePropItem `json:"value_props"`
+	UpdatedAt           time.Time       `json:"updated_at"`
+}
+
+// UpdateSiteSettingsInput holds payload for updating website CMS configuration.
+type UpdateSiteSettingsInput struct {
+	Hotline             *string          `json:"hotline,omitempty"`
+	Zalo                *string          `json:"zalo,omitempty"`
+	WorkingHours        *string          `json:"working_hours,omitempty"`
+	Announcement        *string          `json:"announcement,omitempty"`
+	HeadquartersAddress *string          `json:"headquarters_address,omitempty"`
+	WarehouseAddress    *string          `json:"warehouse_address,omitempty"`
+	CopyrightText       *string          `json:"copyright_text,omitempty"`
+	ValueProps          *[]ValuePropItem `json:"value_props,omitempty"`
+}
+
+
 

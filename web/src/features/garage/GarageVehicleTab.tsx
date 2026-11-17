@@ -54,7 +54,7 @@ export default function GarageVehicleTab({
       nickname: nickname.trim() || undefined,
     });
 
-    setCarMessage("Đã lưu xe mới vào Garage thành công!");
+    setCarMessage(dict.hoSoPage.carSavedSuccess);
     setIsAddingCar(false);
     setTimeout(() => setCarMessage(null), 3000);
   };
@@ -173,18 +173,18 @@ export default function GarageVehicleTab({
                   value={vin}
                   onChange={(e) => setVin(e.target.value)}
                   maxLength={17}
-                  placeholder="17 ký tự số khung"
+                  placeholder={dict.hoSoPage.vinPlaceholder}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:border-sky-600 outline-none uppercase font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Gợi nhớ / Tên gọi xe</label>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">{dict.hoSoPage.nicknameLabel}</label>
                 <input
                   type="text"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
-                  placeholder="VD: Xe nhà / Xe Gara 01"
+                  placeholder={dict.hoSoPage.nicknamePlaceholder}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:border-sky-600 outline-none"
                 />
               </div>
@@ -210,7 +210,28 @@ export default function GarageVehicleTab({
 
         {/* Vehicles List */}
         <div className="mt-6 space-y-4">
-          {vehicles.map((v) => {
+          {vehicles.length === 0 ? (
+            <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/60">
+              <div className="h-12 w-12 rounded-2xl bg-slate-200/80 text-slate-500 flex items-center justify-center mx-auto mb-3">
+                <Car className="h-6 w-6" />
+              </div>
+              <h3 className="text-sm font-bold text-slate-800">
+                {dict.hoSoPage.emptyGarageTitle}
+              </h3>
+              <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-4">
+                {dict.hoSoPage.emptyGarageDesc}
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsAddingCar(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{dict.hoSoPage.addNewCar}</span>
+              </button>
+            </div>
+          ) : (
+            vehicles.map((v) => {
             const formatted = `${v.make} ${v.model} (${v.year}) ${v.engine}`;
             const isCurrentlyFiltering = activeCarFilter.includes(v.model) && activeCarFilter.includes(v.make);
 
@@ -245,7 +266,7 @@ export default function GarageVehicleTab({
                     <div className="flex flex-wrap items-center gap-4 mt-1.5 text-xs text-slate-500 font-mono">
                       {v.license_plate && (
                         <span>
-                          Biển số: <strong className="text-slate-800">{v.license_plate}</strong>
+                          {dict.hoSoPage.licensePlateLabel} <strong className="text-slate-800">{v.license_plate}</strong>
                         </span>
                       )}
                       {v.vin && (
@@ -284,7 +305,7 @@ export default function GarageVehicleTab({
                 </div>
               </div>
             );
-          })}
+          }))}
         </div>
       </div>
     </div>

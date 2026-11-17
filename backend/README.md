@@ -47,7 +47,7 @@ Cách 2: Chạy trực tiếp bằng Go toolchain của dự án:
 * `GET /health`: Kiểm tra trạng thái hoạt động server.
 
 ### 2. Xác thực & Tài khoản (`/api/v1/auth`)
-* `POST /api/v1/auth/register`: Đăng ký tài khoản (hỗ trợ phân quyền `CUSTOMER`, `GARAGE`, `ADMIN`, `STAFF`).
+* `POST /api/v1/auth/register`: Đăng ký tài khoản (hỗ trợ phân quyền `CUSTOMER`, `GARAGE`, `ADMIN`).
 * `POST /api/v1/auth/login`: Đăng nhập, cấp cặp token `access_token` và `refresh_token` vào `HttpOnly` Cookie.
 * `GET  /api/v1/auth/me`: Lấy thông tin tài khoản đang đăng nhập (yêu cầu cookie xác thực).
 * `POST /api/v1/auth/refresh`: Cấp mới access token từ refresh token.

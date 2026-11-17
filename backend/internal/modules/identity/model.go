@@ -13,7 +13,6 @@ const (
 	RoleCustomer Role = "CUSTOMER"
 	RoleGarage   Role = "GARAGE"
 	RoleAdmin    Role = "ADMIN"
-	RoleStaff    Role = "STAFF"
 )
 
 // User represents an account entity stored in the database.

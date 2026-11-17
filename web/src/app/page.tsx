@@ -8,7 +8,7 @@ import { catalogApi, Product as ApiProduct } from "@/lib/api";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
-import HeroWithSidebar from "@/components/home/HeroWithSidebar";
+import HeroBannerCarousel from "@/components/home/HeroBannerCarousel";
 import ValuePillars from "@/components/home/ValuePillars";
 import CategoriesGrid from "@/components/home/CategoriesGrid";
 import FeaturedProductTabs from "@/components/home/FeaturedProductTabs";
@@ -24,7 +24,7 @@ export default function HomePage() {
   const [selectedMake, setSelectedMake] = useState("Toyota");
   const [selectedModel, setSelectedModel] = useState("Vios");
   const [selectedEngine, setSelectedEngine] = useState("1.5L 2NR-FE");
-  const [activeCarFilter, setActiveCarFilter] = useState("Toyota Vios (2018-2022) 1.5L");
+  const [activeCarFilter, setActiveCarFilter] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const { cartCount, addToCart } = useCart();
@@ -91,8 +91,8 @@ export default function HomePage() {
 
       {/* Main Body with Balanced Margins and Zero Empty Voids */}
       <main className="mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6 space-y-8 flex-1">
-        {/* Hero Banner with Left Catalog Drawer */}
-        <HeroWithSidebar
+        {/* Full-width Hero Banner Carousel & Cascading Vehicle Fitment */}
+        <HeroBannerCarousel
           dict={dict}
           selectedYear={selectedYear}
           setSelectedYear={setSelectedYear}

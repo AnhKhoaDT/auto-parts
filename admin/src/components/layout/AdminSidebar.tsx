@@ -4,8 +4,12 @@ import {
   Car,
   Boxes,
   ClipboardCheck,
+  Bell,
   Users,
   BarChart3,
+  Megaphone,
+  Layers,
+  Sliders,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -15,7 +19,16 @@ import {
 import type { getDictionary } from "@/lib/i18n";
 import type { AdminUser } from "@/lib/api";
 
-export type AdminTab = "orders" | "vehicles" | "inventory" | "b2b" | "analytics";
+export type AdminTab =
+  | "orders"
+  | "notifications"
+  | "vehicles"
+  | "categories"
+  | "inventory"
+  | "b2b"
+  | "banners"
+  | "analytics"
+  | "settings";
 
 interface AdminSidebarProps {
   dict: ReturnType<typeof getDictionary>;
@@ -23,6 +36,7 @@ interface AdminSidebarProps {
   activeTab: AdminTab;
   onTabChange: (tab: AdminTab) => void;
   pendingOrdersCount: number;
+  unreadNotificationsCount?: number;
   onLogout: () => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
@@ -37,6 +51,7 @@ export default function AdminSidebar({
   activeTab,
   onTabChange,
   pendingOrdersCount,
+  unreadNotificationsCount = 0,
   onLogout,
   isCollapsed,
   onToggleCollapse,
@@ -51,9 +66,21 @@ export default function AdminSidebar({
       badge: pendingOrdersCount > 0 ? pendingOrdersCount : null,
     },
     {
+      key: "notifications" as AdminTab,
+      label: dict.nav.notifications || "Thông Báo",
+      icon: Bell,
+      badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : null,
+    },
+    {
       key: "vehicles" as AdminTab,
       label: dict.nav.vehicles,
       icon: Car,
+      badge: null,
+    },
+    {
+      key: "categories" as AdminTab,
+      label: dict.nav.categories,
+      icon: Layers,
       badge: null,
     },
     {
@@ -69,9 +96,21 @@ export default function AdminSidebar({
       badge: null,
     },
     {
+      key: "banners" as AdminTab,
+      label: dict.nav.banners,
+      icon: Megaphone,
+      badge: null,
+    },
+    {
       key: "analytics" as AdminTab,
       label: dict.nav.analytics,
       icon: BarChart3,
+      badge: null,
+    },
+    {
+      key: "settings" as AdminTab,
+      label: dict.nav.settings,
+      icon: Sliders,
       badge: null,
     },
   ];
@@ -93,7 +132,7 @@ export default function AdminSidebar({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed lg:static top-0 bottom-0 left-0 z-50 flex flex-col justify-between border-r border-slate-800 bg-slate-950 text-slate-300 transition-all duration-300 ease-in-out shrink-0 select-none ${
+        className={`fixed lg:sticky top-0 bottom-0 left-0 z-50 h-screen flex flex-col justify-between border-r border-slate-800 bg-slate-950 text-slate-300 transition-all duration-300 ease-in-out shrink-0 select-none overflow-y-auto ${
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         } ${isCollapsed ? "w-18" : "w-64"}`}
       >

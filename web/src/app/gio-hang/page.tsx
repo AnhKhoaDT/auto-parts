@@ -436,10 +436,10 @@ export default function CartPage() {
 
                 {/* Checkout CTA */}
                 <Link
-                  href="/thanh-toan"
+                  href={user ? "/thanh-toan" : "/dang-nhap?redirect=/thanh-toan"}
                   className="w-full min-h-[48px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-sm"
                 >
-                  <span>{cdict.checkoutBtn}</span>
+                  <span>{user ? cdict.checkoutBtn : cdict.loginToCheckout}</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
 

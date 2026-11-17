@@ -1,11 +1,20 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
+// getApiUrl resolves the backend base URL for SSR, localhost, or LAN IP access.
+export function getApiUrl(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  if (typeof window !== "undefined") {
+    return `http://${window.location.hostname}:8080/api/v1`;
+  }
+  return "http://localhost:8080/api/v1";
+}
 
 export interface User {
   id: string;
   email: string;
   full_name: string;
   phone?: string;
-  role: "CUSTOMER" | "GARAGE" | "ADMIN" | "STAFF";
+  role: "CUSTOMER" | "GARAGE" | "ADMIN";
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -99,6 +108,45 @@ export interface ProductDetail extends Product {
   compatibilities: VehicleCompatibility[];
 }
 
+export interface MaintenanceMilestone {
+  id: string;
+  make: string;
+  model: string;
+  interval_km: number;
+  title: string;
+  description: string;
+  items: string[];
+  recommended_parts: string[];
+  is_major: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VehicleServiceLog {
+  id: string;
+  user_id: string;
+  user_vehicle_id: string;
+  service_date: string;
+  mileage: number;
+  title: string;
+  service_items: string[];
+  garage_name: string;
+  cost: number;
+  notes: string;
+  created_at: string;
+}
+
+export interface CreateServiceLogInput {
+  user_vehicle_id: string;
+  service_date?: string;
+  mileage: number;
+  title: string;
+  service_items: string[];
+  garage_name?: string;
+  cost?: number;
+  notes?: string;
+}
+
 export interface ApiError {
   code: string;
   message: string;
@@ -106,7 +154,7 @@ export interface ApiError {
 
 // request wraps fetch handling credentialed requests and uniform error responses.
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const url = `${API_URL}${endpoint}`;
+  const url = `${getApiUrl()}${endpoint}`;
   const headers = {
     "Content-Type": "application/json",
     ...(options.headers || {}),
@@ -221,4 +269,70 @@ export const catalogApi = {
 
   setDefaultUserVehicle: (id: string) =>
     request<{ status: string }>(`/garage/vehicles/${id}/default`, { method: "PATCH" }),
+
+  getMaintenanceMilestones: (make?: string, model?: string) => {
+    const sp = new URLSearchParams();
+    if (make) sp.set("make", make);
+    if (model) sp.set("model", model);
+    const query = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{ milestones: MaintenanceMilestone[] }>(`/maintenance/milestones${query}`, { method: "GET" });
+  },
+
+  createMaintenanceMilestone: (payload: Partial<MaintenanceMilestone>) =>
+    request<{ milestone: MaintenanceMilestone }>("/admin/maintenance/milestones", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getServiceLogs: (vehicleId?: string) => {
+    const query = vehicleId ? `?vehicle_id=${encodeURIComponent(vehicleId)}` : "";
+    return request<{ logs: VehicleServiceLog[] }>(`/maintenance/logs${query}`, { method: "GET" });
+  },
+
+  addServiceLog: (payload: CreateServiceLogInput) =>
+    request<{ log: VehicleServiceLog }>("/maintenance/logs", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteServiceLog: (id: string) =>
+    request<{ status: string }>(`/maintenance/logs/${id}`, { method: "DELETE" }),
+
+  getBanners: () => request<{ banners: MarketingBanner[] }>("/banners", { method: "GET" }),
+
+  getSettings: () => request<{ settings: SiteSettings }>("/settings", { method: "GET" }),
 };
+
+export interface ValuePropItem {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+}
+
+export interface SiteSettings {
+  id: string;
+  hotline: string;
+  zalo: string;
+  working_hours: string;
+  announcement: string;
+  headquarters_address: string;
+  warehouse_address: string;
+  copyright_text: string;
+  value_props: ValuePropItem[];
+  updated_at: string;
+}
+
+export interface MarketingBanner {
+  id: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  link_url: string;
+  image_url: string;
+  gradient_style: string;
+  is_active: boolean;
+  display_order: number;
+  created_at: string;
+  updated_at: string;
+}
