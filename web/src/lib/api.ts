@@ -152,13 +152,52 @@ export interface ApiError {
   message: string;
 }
 
-// request wraps fetch handling credentialed requests and uniform error responses.
+interface ETagCacheEntry {
+  etag: string;
+  data: any;
+  cachedAt: number;
+}
+
+const memoryEtagCache = new Map<string, ETagCacheEntry>();
+
+let refreshPromise: Promise<boolean> | null = null;
+
+// performSilentRefresh invokes /auth/refresh ensuring single concurrent refresh attempt.
+async function performSilentRefresh(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${getApiUrl()}/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+        });
+        return res.ok;
+      } catch {
+        return false;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+  }
+  return refreshPromise;
+}
+
+// request wraps fetch with ETag conditional validation, credentials, and auto-refresh on 401.
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${getApiUrl()}${endpoint}`;
-  const headers = {
+  const method = (options.method || "GET").toUpperCase();
+  const isGet = method === "GET";
+
+  const cached = isGet ? memoryEtagCache.get(url) : null;
+  const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(options.headers || {}),
+    ...((options.headers as Record<string, string>) || {}),
   };
+
+  if (cached?.etag) {
+    headers["If-None-Match"] = cached.etag;
+  }
 
   const response = await fetch(url, {
     ...options,
@@ -166,7 +205,33 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     credentials: "include",
   });
 
+  // Re-use cached memory payload when server validates 304 Not Modified
+  if (response.status === 304 && cached) {
+    return cached.data as T;
+  }
+
   const data = await response.json().catch(() => null);
+
+  const isAuthEndpoint =
+    endpoint.startsWith("/auth/login") ||
+    endpoint.startsWith("/auth/register") ||
+    endpoint.startsWith("/auth/refresh") ||
+    endpoint.startsWith("/auth/logout");
+
+  if (response.status === 401 && !isAuthEndpoint) {
+    const refreshed = await performSilentRefresh();
+    if (refreshed) {
+      const retryResponse = await fetch(url, {
+        ...options,
+        headers,
+        credentials: "include",
+      });
+      const retryData = await retryResponse.json().catch(() => null);
+      if (retryResponse.ok) {
+        return retryData as T;
+      }
+    }
+  }
 
   if (!response.ok) {
     const error: ApiError = data?.error || {
@@ -174,6 +239,19 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       message: response.statusText,
     };
     throw error;
+  }
+
+  if (isGet && data) {
+    const etag = response.headers.get("etag");
+    if (etag) {
+      memoryEtagCache.set(url, {
+        etag,
+        data,
+        cachedAt: Date.now(),
+      });
+    }
+  } else if (!isGet) {
+    memoryEtagCache.clear();
   }
 
   return data as T;
@@ -203,6 +281,9 @@ export const authApi = {
 
   // getMe queries current authenticated user using active session cookie.
   getMe: () => request<{ user: User }>("/auth/me", { method: "GET" }),
+
+  // refreshToken triggers explicit token rotation.
+  refreshToken: () => request<{ status: string }>("/auth/refresh", { method: "POST" }),
 
   // logout terminates the current session and clears cookies.
   logout: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
@@ -301,7 +382,75 @@ export const catalogApi = {
   getBanners: () => request<{ banners: MarketingBanner[] }>("/banners", { method: "GET" }),
 
   getSettings: () => request<{ settings: SiteSettings }>("/settings", { method: "GET" }),
+
+  getHomeOverview: () => request<HomeOverview>("/home/overview", { method: "GET" }),
 };
+
+export interface HomeOverview {
+  banners: MarketingBanner[];
+  settings: SiteSettings;
+  categories: Category[];
+  featuredProducts: Product[];
+  brands: Brand[];
+  vehicles: Vehicle[];
+}
+
+export const ordersApi = {
+  createOrder: (payload: CreateOrderPayload) =>
+    request<{ order: WebOrder }>("/orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getMyOrders: () => request<{ orders: WebOrder[] }>("/orders/my", { method: "GET" }),
+
+  getOrderByCode: (code: string) =>
+    request<{ order: WebOrder }>(`/orders/${encodeURIComponent(code)}`, { method: "GET" }),
+};
+
+export const api = {
+  ...catalogApi,
+  ...ordersApi,
+};
+
+export interface WebOrderItem {
+  id?: string;
+  name: string;
+  oem: string;
+  quantity: number;
+  price: number;
+}
+
+export interface WebOrder {
+  id: string;
+  orderCode: string;
+  customerName: string;
+  phone: string;
+  address: string;
+  vinNote: string;
+  totalAmount: number;
+  paymentMethod: string;
+  status: string;
+  items: WebOrderItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateOrderPayload {
+  customerName: string;
+  phone: string;
+  address: string;
+  vinNote: string;
+  paymentMethod: string;
+  totalAmount: number;
+  items: {
+    name: string;
+    oem: string;
+    quantity: number;
+    price: number;
+  }[];
+  vatInfo?: Record<string, any> | null;
+}
 
 export interface ValuePropItem {
   id: string;
@@ -310,15 +459,26 @@ export interface ValuePropItem {
   icon: string;
 }
 
+export interface FooterLinkItem {
+  title: string;
+  url: string;
+}
+
 export interface SiteSettings {
   id: string;
   hotline: string;
   zalo: string;
   working_hours: string;
   announcement: string;
+  company_name: string;
+  support_email: string;
   headquarters_address: string;
   warehouse_address: string;
   copyright_text: string;
+  payment_desc: string;
+  payment_methods: string[];
+  customer_support_links: FooterLinkItem[];
+  about_links: FooterLinkItem[];
   value_props: ValuePropItem[];
   updated_at: string;
 }

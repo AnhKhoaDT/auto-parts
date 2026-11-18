@@ -22,6 +22,7 @@ import {
   Package,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
+import { api } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
 import Header from "@/components/layout/Header";
@@ -105,7 +106,7 @@ export default function CheckoutPage() {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const handlePlaceOrder = (e: React.FormEvent) => {
+  const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -116,23 +117,45 @@ export default function CheckoutPage() {
     }
 
     setIsSubmitting(true);
-    const newCode = `KV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const fullAddress = `${address}, ${city === "HCM" ? "TP.HCM" : city === "HN" ? "Hà Nội" : "Tỉnh thành khác"}`;
+    const orderItems = items.map((i) => ({
+      name: i.name,
+      oem: i.oem_number,
+      quantity: i.quantity,
+      price: isGarageUser ? i.wholesale_price : i.retail_price,
+    }));
+
+    let newCode = `KV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    try {
+      const res = await api.createOrder({
+        customerName: fullName,
+        phone,
+        address: fullAddress,
+        vinNote: vinNote || activeCarFilter,
+        paymentMethod,
+        totalAmount,
+        items: orderItems,
+        vatInfo: requestVat ? { companyName, taxCode, companyAddress, vatEmail } : null,
+      });
+      if (res?.order?.orderCode) {
+        newCode = res.order.orderCode;
+      }
+    } catch {
+      // Backend transaction fallback
+    }
+
     setOrderCode(newCode);
 
-    // Save order record to localStorage for garage profile tracking
+    // Save order record for fallback tracking
     const orderRecord = {
       orderCode: newCode,
       createdAt: new Date().toISOString(),
-      items: items.map((i) => ({
-        name: i.name,
-        oem: i.oem_number,
-        quantity: i.quantity,
-        price: isGarageUser ? i.wholesale_price : i.retail_price,
-      })),
+      items: orderItems,
       totalAmount,
       customerName: fullName,
       phone,
-      address: `${address}, ${city === "HCM" ? "TP.HCM" : city === "HN" ? "Hà Nội" : "Tỉnh thành khác"}`,
+      address: fullAddress,
       vinNote: vinNote || activeCarFilter,
       paymentMethod,
       status: paymentMethod === "VIETQR" ? "CHO_THANH_TOAN" : "DANG_XU_LY",

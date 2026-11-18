@@ -36,6 +36,7 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 	r.Get("/maintenance/milestones", h.GetMaintenanceMilestones)
 	r.Get("/banners", h.GetBanners)
 	r.Get("/settings", h.GetSiteSettings)
+	r.Get("/home/overview", h.GetHomeOverview)
 
 	// Authenticated garage management & vehicle service books
 	r.Group(func(garage chi.Router) {
@@ -811,5 +812,15 @@ func (h *Handler) AdminUpdateSiteSettings(w http.ResponseWriter, r *http.Request
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"settings": updated})
+}
+
+// GetHomeOverview returns aggregated metadata for the storefront homepage.
+func (h *Handler) GetHomeOverview(w http.ResponseWriter, r *http.Request) {
+	overview, err := h.service.GetHomeOverview(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve overview")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, overview)
 }
 

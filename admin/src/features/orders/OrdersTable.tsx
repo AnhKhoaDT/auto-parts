@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ClipboardCheck,
   Search,
@@ -27,8 +28,28 @@ export default function OrdersTable({
   onUpdateStatus,
   onPrintSlip,
 }: OrdersTableProps) {
-  const [orderFilter, setOrderFilter] = useState<string>("ALL");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlStatus = searchParams.get("status") || "ALL";
+
+  const [orderFilter, setOrderFilter] = useState<string>(urlStatus);
   const [orderSearch, setOrderSearch] = useState<string>("");
+
+  useEffect(() => {
+    setOrderFilter(urlStatus);
+  }, [urlStatus]);
+
+  const handleFilterChange = (newStatus: string) => {
+    setOrderFilter(newStatus);
+    const sp = new URLSearchParams(window.location.search);
+    sp.set("tab", "orders");
+    if (newStatus === "ALL") {
+      sp.delete("status");
+    } else {
+      sp.set("status", newStatus);
+    }
+    router.replace(`/?${sp.toString()}`);
+  };
 
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
@@ -95,8 +116,8 @@ export default function OrdersTable({
             <button
               key={st.key}
               type="button"
-              onClick={() => setOrderFilter(st.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              onClick={() => handleFilterChange(st.key)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                 orderFilter === st.key
                   ? "bg-sky-600 text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-100"

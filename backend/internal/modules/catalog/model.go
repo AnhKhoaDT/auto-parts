@@ -274,30 +274,58 @@ type ValuePropItem struct {
 	Icon        string `json:"icon"`
 }
 
+// FooterLinkItem represents a navigation hyperlink in the footer.
+type FooterLinkItem struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
 // SiteSettings represents dynamic CMS configuration for website headers, footers, and commitments.
 type SiteSettings struct {
-	ID                  string          `json:"id"`
-	Hotline             string          `json:"hotline"`
-	Zalo                string          `json:"zalo"`
-	WorkingHours        string          `json:"working_hours"`
-	Announcement        string          `json:"announcement"`
-	HeadquartersAddress string          `json:"headquarters_address"`
-	WarehouseAddress    string          `json:"warehouse_address"`
-	CopyrightText       string          `json:"copyright_text"`
-	ValueProps          []ValuePropItem `json:"value_props"`
-	UpdatedAt           time.Time       `json:"updated_at"`
+	ID                   string           `json:"id"`
+	Hotline              string           `json:"hotline"`
+	Zalo                 string           `json:"zalo"`
+	WorkingHours         string           `json:"working_hours"`
+	Announcement         string           `json:"announcement"`
+	CompanyName          string           `json:"company_name"`
+	SupportEmail         string           `json:"support_email"`
+	HeadquartersAddress  string           `json:"headquarters_address"`
+	WarehouseAddress     string           `json:"warehouse_address"`
+	CopyrightText        string           `json:"copyright_text"`
+	PaymentDesc          string           `json:"payment_desc"`
+	PaymentMethods       []string         `json:"payment_methods"`
+	CustomerSupportLinks []FooterLinkItem `json:"customer_support_links"`
+	AboutLinks           []FooterLinkItem `json:"about_links"`
+	ValueProps           []ValuePropItem  `json:"value_props"`
+	UpdatedAt            time.Time        `json:"updated_at"`
 }
 
 // UpdateSiteSettingsInput holds payload for updating website CMS configuration.
 type UpdateSiteSettingsInput struct {
-	Hotline             *string          `json:"hotline,omitempty"`
-	Zalo                *string          `json:"zalo,omitempty"`
-	WorkingHours        *string          `json:"working_hours,omitempty"`
-	Announcement        *string          `json:"announcement,omitempty"`
-	HeadquartersAddress *string          `json:"headquarters_address,omitempty"`
-	WarehouseAddress    *string          `json:"warehouse_address,omitempty"`
-	CopyrightText       *string          `json:"copyright_text,omitempty"`
-	ValueProps          *[]ValuePropItem `json:"value_props,omitempty"`
+	Hotline              *string           `json:"hotline,omitempty"`
+	Zalo                 *string           `json:"zalo,omitempty"`
+	WorkingHours         *string           `json:"working_hours,omitempty"`
+	Announcement         *string           `json:"announcement,omitempty"`
+	CompanyName          *string           `json:"company_name,omitempty"`
+	SupportEmail         *string           `json:"support_email,omitempty"`
+	HeadquartersAddress  *string           `json:"headquarters_address,omitempty"`
+	WarehouseAddress     *string           `json:"warehouse_address,omitempty"`
+	CopyrightText        *string           `json:"copyright_text,omitempty"`
+	PaymentDesc          *string           `json:"payment_desc,omitempty"`
+	PaymentMethods       *[]string         `json:"payment_methods,omitempty"`
+	CustomerSupportLinks *[]FooterLinkItem `json:"customer_support_links,omitempty"`
+	AboutLinks           *[]FooterLinkItem `json:"about_links,omitempty"`
+	ValueProps           *[]ValuePropItem  `json:"value_props,omitempty"`
+}
+
+// HomeOverview aggregates core storefront metadata into a single cached payload.
+type HomeOverview struct {
+	Banners          []MarketingBanner `json:"banners"`
+	Settings         *SiteSettings     `json:"settings"`
+	Categories       []Category        `json:"categories"`
+	FeaturedProducts []Product         `json:"featuredProducts"`
+	Brands           []Brand           `json:"brands"`
+	Vehicles         []Vehicle         `json:"vehicles"`
 }
 
 

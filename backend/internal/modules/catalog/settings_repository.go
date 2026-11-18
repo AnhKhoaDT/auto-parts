@@ -3,34 +3,103 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
+
+// defaultFallbackSettings provides safe initial state if database record is missing.
+func defaultFallbackSettings() *SiteSettings {
+	return &SiteSettings{
+		ID:                  "default",
+		Hotline:             "097 3333 217",
+		Zalo:                "097 3333 217",
+		WorkingHours:        "T2 - T7: 8:00 - 17:30",
+		Announcement:        "100% Phụ tùng chính hãng & OEM chuẩn mã",
+		CompanyName:         "CÔNG TY TNHH PHỤ TÙNG Ô TÔ KV",
+		SupportEmail:        "hotro@phutungotokv.vn",
+		HeadquartersAddress: "467 An Dương Vương, Phường Chợ Quán, Quận 5, TP. Hồ Chí Minh",
+		WarehouseAddress:    "Chi nhánh kho Bắc: 88 Tam Trinh, Quận Hoàng Mai, Hà Nội",
+		CopyrightText:       "© 2026 AutoParts Store. Toàn bộ bản quyền được bảo hộ. Thiết kế công thái học theo tiêu chuẩn phụ tùng ô tô.",
+		PaymentDesc:         "Hỗ trợ chuyển khoản VietQR, COD nhận hàng kiểm tra, thẻ tín dụng & bảo lãnh công nợ Gara.",
+		PaymentMethods:      []string{"VietQR", "COD", "Visa / Master"},
+		CustomerSupportLinks: []FooterLinkItem{
+			{Title: "Hướng dẫn tra 17 ký tự số khung VIN", URL: "#"},
+			{Title: "Chính sách kích hoạt bảo hành QR", URL: "/bao-hanh"},
+			{Title: "Chính sách đổi trả trong 7 ngày", URL: "#"},
+			{Title: "Chính sách giao hỏa tốc 2H cho Gara", URL: "#"},
+		},
+		AboutLinks: []FooterLinkItem{
+			{Title: "Giới thiệu giải pháp số hóa phụ tùng", URL: "#"},
+			{Title: "Cam kết phân cấp chuẩn OEM 100%", URL: "#"},
+			{Title: "Mạng lưới Gara đối tác toàn quốc", URL: "#"},
+			{Title: "Tuyển dụng kỹ sư phụ tùng", URL: "#"},
+		},
+		ValueProps: []ValuePropItem{
+			{ID: "vp1", Title: "Chuẩn mã lắp vừa 100%", Description: "Đối soát chéo dữ liệu EPC hãng trước khi giao", Icon: "ShieldCheck"},
+			{ID: "vp2", Title: "Giao hỏa tốc 2H", Description: "Hỗ trợ gara nhận hàng nhanh kịp tiến độ sửa xe", Icon: "Zap"},
+			{ID: "vp3", Title: "Bảo hành QR điện tử", Description: "Kích hoạt bằng mã QR dán trên từng chi tiết", Icon: "CheckCircle2"},
+			{ID: "vp4", Title: "Đổi trả 7 ngày", Description: "Đổi mới lập tức nếu có bất kỳ sai lệch kích thước", Icon: "Clock"},
+		},
+		UpdatedAt: time.Now(),
+	}
+}
 
 // GetSiteSettings reads website CMS configuration from PostgreSQL or falls back safely.
 func (r *pgRepo) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 	r.ensureSettingsTable(ctx)
 	query := `
-		SELECT id, hotline, zalo, working_hours, announcement, headquarters_address, warehouse_address, copyright_text, value_props, updated_at
+		SELECT 
+			id, hotline, zalo, working_hours, announcement, company_name, support_email,
+			headquarters_address, warehouse_address, copyright_text, payment_desc,
+			payment_methods, customer_support_links, about_links, value_props, updated_at
 		FROM system_settings
 		WHERE id = 'default'
 		LIMIT 1`
 
 	var s SiteSettings
-	var valuePropsBytes []byte
+	var paymentMethodsBytes, supportLinksBytes, aboutLinksBytes, valuePropsBytes []byte
+
 	err := r.pool.QueryRow(ctx, query).Scan(
 		&s.ID, &s.Hotline, &s.Zalo, &s.WorkingHours, &s.Announcement,
+		&s.CompanyName, &s.SupportEmail,
 		&s.HeadquartersAddress, &s.WarehouseAddress, &s.CopyrightText,
-		&valuePropsBytes, &s.UpdatedAt,
+		&s.PaymentDesc,
+		&paymentMethodsBytes, &supportLinksBytes, &aboutLinksBytes, &valuePropsBytes,
+		&s.UpdatedAt,
 	)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return defaultFallbackSettings(), nil
+		}
 		return nil, fmt.Errorf("get site settings: %w", err)
 	}
 
+	if len(paymentMethodsBytes) > 0 {
+		_ = json.Unmarshal(paymentMethodsBytes, &s.PaymentMethods)
+	}
+	if s.PaymentMethods == nil {
+		s.PaymentMethods = []string{"VietQR", "COD", "Visa / Master"}
+	}
+
+	if len(supportLinksBytes) > 0 {
+		_ = json.Unmarshal(supportLinksBytes, &s.CustomerSupportLinks)
+	}
+	if s.CustomerSupportLinks == nil {
+		s.CustomerSupportLinks = make([]FooterLinkItem, 0)
+	}
+
+	if len(aboutLinksBytes) > 0 {
+		_ = json.Unmarshal(aboutLinksBytes, &s.AboutLinks)
+	}
+	if s.AboutLinks == nil {
+		s.AboutLinks = make([]FooterLinkItem, 0)
+	}
+
 	if len(valuePropsBytes) > 0 {
-		var items []ValuePropItem
-		if err := json.Unmarshal(valuePropsBytes, &items); err == nil {
-			s.ValueProps = items
-		}
+		_ = json.Unmarshal(valuePropsBytes, &s.ValueProps)
 	}
 	if s.ValueProps == nil {
 		s.ValueProps = make([]ValuePropItem, 0)
@@ -43,7 +112,7 @@ func (r *pgRepo) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsInput) (*SiteSettings, error) {
 	current, err := r.GetSiteSettings(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("get site settings: %w", err)
+		current = defaultFallbackSettings()
 	}
 
 	if in.Hotline != nil {
@@ -58,6 +127,12 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 	if in.Announcement != nil {
 		current.Announcement = *in.Announcement
 	}
+	if in.CompanyName != nil {
+		current.CompanyName = *in.CompanyName
+	}
+	if in.SupportEmail != nil {
+		current.SupportEmail = *in.SupportEmail
+	}
 	if in.HeadquartersAddress != nil {
 		current.HeadquartersAddress = *in.HeadquartersAddress
 	}
@@ -67,30 +142,49 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 	if in.CopyrightText != nil {
 		current.CopyrightText = *in.CopyrightText
 	}
+	if in.PaymentDesc != nil {
+		current.PaymentDesc = *in.PaymentDesc
+	}
+	if in.PaymentMethods != nil {
+		current.PaymentMethods = *in.PaymentMethods
+	}
+	if in.CustomerSupportLinks != nil {
+		current.CustomerSupportLinks = *in.CustomerSupportLinks
+	}
+	if in.AboutLinks != nil {
+		current.AboutLinks = *in.AboutLinks
+	}
 	if in.ValueProps != nil {
 		current.ValueProps = *in.ValueProps
 	}
 
-	valuePropsJSON, err := json.Marshal(current.ValueProps)
-	if err != nil {
-		return nil, fmt.Errorf("marshal value props: %w", err)
-	}
+	paymentMethodsJSON, _ := json.Marshal(current.PaymentMethods)
+	supportLinksJSON, _ := json.Marshal(current.CustomerSupportLinks)
+	aboutLinksJSON, _ := json.Marshal(current.AboutLinks)
+	valuePropsJSON, _ := json.Marshal(current.ValueProps)
 
 	query := `
 		INSERT INTO system_settings (
-			id, hotline, zalo, working_hours, announcement,
-			headquarters_address, warehouse_address, copyright_text, value_props, updated_at
+			id, hotline, zalo, working_hours, announcement, company_name, support_email,
+			headquarters_address, warehouse_address, copyright_text, payment_desc,
+			payment_methods, customer_support_links, about_links, value_props, updated_at
 		) VALUES (
-			'default', $1, $2, $3, $4, $5, $6, $7, $8, NOW()
+			'default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW()
 		)
 		ON CONFLICT (id) DO UPDATE SET
 			hotline = EXCLUDED.hotline,
 			zalo = EXCLUDED.zalo,
 			working_hours = EXCLUDED.working_hours,
 			announcement = EXCLUDED.announcement,
+			company_name = EXCLUDED.company_name,
+			support_email = EXCLUDED.support_email,
 			headquarters_address = EXCLUDED.headquarters_address,
 			warehouse_address = EXCLUDED.warehouse_address,
 			copyright_text = EXCLUDED.copyright_text,
+			payment_desc = EXCLUDED.payment_desc,
+			payment_methods = EXCLUDED.payment_methods,
+			customer_support_links = EXCLUDED.customer_support_links,
+			about_links = EXCLUDED.about_links,
 			value_props = EXCLUDED.value_props,
 			updated_at = NOW()
 		RETURNING updated_at`
@@ -98,7 +192,10 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 	err = r.pool.QueryRow(
 		ctx, query,
 		current.Hotline, current.Zalo, current.WorkingHours, current.Announcement,
-		current.HeadquartersAddress, current.WarehouseAddress, current.CopyrightText, valuePropsJSON,
+		current.CompanyName, current.SupportEmail,
+		current.HeadquartersAddress, current.WarehouseAddress, current.CopyrightText,
+		current.PaymentDesc,
+		paymentMethodsJSON, supportLinksJSON, aboutLinksJSON, valuePropsJSON,
 	).Scan(&current.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("update site settings: %w", err)
@@ -116,12 +213,42 @@ func (r *pgRepo) ensureSettingsTable(ctx context.Context) {
 		zalo VARCHAR(50) NOT NULL DEFAULT '097 3333 217',
 		working_hours VARCHAR(100) NOT NULL DEFAULT 'T2 - T7: 8:00 - 17:30',
 		announcement VARCHAR(255) NOT NULL DEFAULT '100% Phụ tùng chính hãng & OEM chuẩn mã',
+		company_name VARCHAR(255) NOT NULL DEFAULT 'CÔNG TY TNHH PHỤ TÙNG Ô TÔ KV',
+		support_email VARCHAR(100) NOT NULL DEFAULT 'hotro@phutungotokv.vn',
 		headquarters_address TEXT NOT NULL DEFAULT '467 An Dương Vương, Phường Chợ Quán, Quận 5, TP. Hồ Chí Minh',
 		warehouse_address TEXT NOT NULL DEFAULT 'Chi nhánh kho Bắc: 88 Tam Trinh, Quận Hoàng Mai, Hà Nội',
 		copyright_text TEXT NOT NULL DEFAULT '© 2026 AutoParts Store. Toàn bộ bản quyền được bảo hộ. Thiết kế công thái học theo tiêu chuẩn phụ tùng ô tô.',
+		payment_desc TEXT NOT NULL DEFAULT 'Hỗ trợ chuyển khoản VietQR, COD nhận hàng kiểm tra, thẻ tín dụng & bảo lãnh công nợ Gara.',
+		payment_methods JSONB NOT NULL DEFAULT '["VietQR", "COD", "Visa / Master"]'::jsonb,
+		customer_support_links JSONB NOT NULL DEFAULT '[]'::jsonb,
+		about_links JSONB NOT NULL DEFAULT '[]'::jsonb,
 		value_props JSONB NOT NULL DEFAULT '[]'::jsonb,
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-	);`
+	);
+
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS company_name VARCHAR(255) NOT NULL DEFAULT 'CÔNG TY TNHH PHỤ TÙNG Ô TÔ KV';
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS support_email VARCHAR(100) NOT NULL DEFAULT 'hotro@phutungotokv.vn';
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS payment_desc TEXT NOT NULL DEFAULT 'Hỗ trợ chuyển khoản VietQR, COD nhận hàng kiểm tra, thẻ tín dụng & bảo lãnh công nợ Gara.';
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS payment_methods JSONB NOT NULL DEFAULT '["VietQR", "COD", "Visa / Master"]'::jsonb;
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS customer_support_links JSONB NOT NULL DEFAULT '[]'::jsonb;
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS about_links JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+	INSERT INTO system_settings (
+		id, hotline, zalo, working_hours, announcement, company_name, support_email,
+		headquarters_address, warehouse_address, copyright_text, payment_desc,
+		payment_methods, customer_support_links, about_links, value_props
+	) VALUES (
+		'default', '097 3333 217', '097 3333 217', 'T2 - T7: 8:00 - 17:30',
+		'100% Phụ tùng chính hãng & OEM chuẩn mã', 'CÔNG TY TNHH PHỤ TÙNG Ô TÔ KV', 'hotro@phutungotokv.vn',
+		'467 An Dương Vương, Phường Chợ Quán, Quận 5, TP. Hồ Chí Minh',
+		'Chi nhánh kho Bắc: 88 Tam Trinh, Quận Hoàng Mai, Hà Nội',
+		'© 2026 AutoParts Store. Toàn bộ bản quyền được bảo hộ. Thiết kế công thái học theo tiêu chuẩn phụ tùng ô tô.',
+		'Hỗ trợ chuyển khoản VietQR, COD nhận hàng kiểm tra, thẻ tín dụng & bảo lãnh công nợ Gara.',
+		'["VietQR", "COD", "Visa / Master"]'::jsonb,
+		'[{"title":"Hướng dẫn tra 17 ký tự số khung VIN","url":"#"},{"title":"Chính sách kích hoạt bảo hành QR","url":"/bao-hanh"},{"title":"Chính sách đổi trả trong 7 ngày","url":"#"},{"title":"Chính sách giao hỏa tốc 2H cho Gara","url":"#"}]'::jsonb,
+		'[{"title":"Giới thiệu giải pháp số hóa phụ tùng","url":"#"},{"title":"Cam kết phân cấp chuẩn OEM 100%","url":"#"},{"title":"Mạng lưới Gara đối tác toàn quốc","url":"#"},{"title":"Tuyển dụng kỹ sư phụ tùng","url":"#"}]'::jsonb,
+		'[{"id":"vp1","title":"Chuẩn mã lắp vừa 100%","description":"Đối soát chéo dữ liệu EPC hãng trước khi giao","icon":"ShieldCheck"},{"id":"vp2","title":"Giao hỏa tốc 2H","description":"Hỗ trợ gara nhận hàng nhanh kịp tiến độ sửa xe","icon":"Zap"},{"id":"vp3","title":"Bảo hành QR điện tử","description":"Kích hoạt bằng mã QR dán trên từng chi tiết","icon":"CheckCircle2"},{"id":"vp4","title":"Đổi trả 7 ngày","description":"Đổi mới lập tức nếu có bất kỳ sai lệch kích thước","icon":"Clock"}]'::jsonb
+	) ON CONFLICT (id) DO NOTHING;
+	`
 	_, _ = r.pool.Exec(ctx, ddl)
 }
-

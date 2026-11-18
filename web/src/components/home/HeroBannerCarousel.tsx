@@ -27,6 +27,8 @@ interface HeroBannerCarouselProps {
   activeCarFilter: string;
   onApplyVehicle: (e: React.FormEvent) => void;
   onResetVehicle: () => void;
+  initialBanners?: MarketingBanner[];
+  initialVehicles?: Vehicle[];
 }
 
 // Fallback seed vehicles if catalog API is temporarily unreachable
@@ -106,40 +108,36 @@ export default function HeroBannerCarousel({
   activeCarFilter,
   onApplyVehicle,
   onResetVehicle,
+  initialBanners,
+  initialVehicles,
 }: HeroBannerCarouselProps) {
-  const [banners, setBanners] = useState<MarketingBanner[]>(DEFAULT_BANNERS);
+  const initialBannerList =
+    initialBanners && initialBanners.length >= 2
+      ? initialBanners
+      : initialBanners && initialBanners.length === 1
+      ? [initialBanners[0], DEFAULT_BANNERS[1], DEFAULT_BANNERS[2]]
+      : DEFAULT_BANNERS;
+
+  const [banners, setBanners] = useState<MarketingBanner[]>(initialBannerList);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [apiVehicles, setApiVehicles] = useState<Vehicle[]>([]);
+  const [apiVehicles, setApiVehicles] = useState<Vehicle[]>(
+    initialVehicles && initialVehicles.length > 0 ? initialVehicles : defaultVehicles
+  );
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    let isMounted = true;
-    catalogApi
-      .getBanners()
-      .then((res) => {
-        if (!isMounted || !res.banners) return;
-        if (res.banners.length >= 2) {
-          setBanners(res.banners);
-        } else if (res.banners.length === 1) {
-          setBanners([res.banners[0], DEFAULT_BANNERS[1], DEFAULT_BANNERS[2]]);
-        }
-      })
-      .catch(() => {});
-
-    catalogApi
-      .getVehicles()
-      .then((res) => {
-        if (isMounted && res.vehicles && res.vehicles.length > 0) {
-          setApiVehicles(res.vehicles);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    if (initialBanners && initialBanners.length > 0) {
+      if (initialBanners.length >= 2) {
+        setBanners(initialBanners);
+      } else {
+        setBanners([initialBanners[0], DEFAULT_BANNERS[1], DEFAULT_BANNERS[2]]);
+      }
+    }
+    if (initialVehicles && initialVehicles.length > 0) {
+      setApiVehicles(initialVehicles);
+    }
+  }, [initialBanners, initialVehicles]);
 
   // Automatic carousel rotation every 5 seconds unless hovered
   useEffect(() => {
@@ -222,51 +220,65 @@ export default function HeroBannerCarousel({
     setSelectedEngine(matchingEngines[0] || "");
   };
 
-  const activeBanner = banners[currentSlide] || null;
-  const badgeText = activeBanner?.badge ?? dict.hero.badge;
-  const titleText = activeBanner?.title ?? dict.hero.title;
-  const subtitleText = activeBanner?.subtitle ?? dict.hero.subtitle;
-  const linkUrl = activeBanner?.link_url ?? "/phu-tung";
-
   return (
     <div className="space-y-4">
-      {/* 01. High-Impact Full-Width Carousel Slider (Admin Controlled) */}
+      {/* 01. High-Impact Full-Width Carousel Slider with Smooth Slide Transition */}
       <div
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
         className="relative rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-sky-950 text-white shadow-lg overflow-hidden group min-h-[220px] sm:min-h-[260px] flex items-center border border-slate-800"
       >
-        <div className="relative z-10 w-full px-6 sm:px-12 py-8 max-w-4xl">
-          {badgeText && (
-            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-3.5 py-1 text-xs font-semibold text-sky-300">
-              <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-              <span>{badgeText}</span>
-            </div>
-          )}
+        {/* Sliding Track for Smooth Horizontal Transition */}
+        <div
+          className="flex w-full transition-transform duration-500 ease-in-out"
+          style={{ transform: `translateX(-${currentSlide * 100}%)` }}
+        >
+          {banners.map((b, idx) => {
+            const badge = b.badge || dict.hero.badge;
+            const title = b.title || dict.hero.title;
+            const subtitle = b.subtitle || dict.hero.subtitle;
+            const link = b.link_url || "/phu-tung";
 
-          <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white mb-2 leading-tight">
-            {linkUrl ? (
-              <Link href={linkUrl} className="hover:text-sky-300 transition-colors">
-                {titleText}
-              </Link>
-            ) : (
-              titleText
-            )}
-          </h1>
+            return (
+              <div
+                key={b.id || idx}
+                className="w-full min-w-full shrink-0 flex items-center px-16 sm:px-20 py-8"
+              >
+                <div className="relative z-10 w-full max-w-4xl">
+                  {badge && (
+                    <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-3.5 py-1 text-xs font-semibold text-sky-300">
+                      <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+                      <span>{badge}</span>
+                    </div>
+                  )}
 
-          <p className="text-xs sm:text-sm text-slate-300 mb-0 leading-relaxed max-w-2xl">
-            {subtitleText}
-          </p>
+                  <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white mb-2 leading-tight">
+                    {link ? (
+                      <Link href={link} className="hover:text-sky-300 transition-colors">
+                        {title}
+                      </Link>
+                    ) : (
+                      title
+                    )}
+                  </h1>
+
+                  <p className="text-xs sm:text-sm text-slate-300 mb-0 leading-relaxed max-w-2xl">
+                    {subtitle}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
-        {/* Carousel Navigation Arrows */}
+        {/* Carousel Navigation Arrows with clear margin */}
         {banners.length > 1 && (
           <>
             <button
               type="button"
               onClick={handlePrevSlide}
               aria-label="Previous Slide"
-              className="absolute left-3 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full bg-slate-900/80 hover:bg-sky-600 text-white border border-slate-700/80 flex items-center justify-center transition shadow-lg z-20 cursor-pointer"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full bg-slate-900/80 hover:bg-sky-600 text-white border border-slate-700/80 flex items-center justify-center transition shadow-lg z-20 cursor-pointer"
             >
               <ChevronLeft className="h-6 w-6" />
             </button>
@@ -274,7 +286,7 @@ export default function HeroBannerCarousel({
               type="button"
               onClick={handleNextSlide}
               aria-label="Next Slide"
-              className="absolute right-3 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full bg-slate-900/80 hover:bg-sky-600 text-white border border-slate-700/80 flex items-center justify-center transition shadow-lg z-20 cursor-pointer"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full bg-slate-900/80 hover:bg-sky-600 text-white border border-slate-700/80 flex items-center justify-center transition shadow-lg z-20 cursor-pointer"
             >
               <ChevronRight className="h-6 w-6" />
             </button>

@@ -13,7 +13,7 @@ import {
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
-import { catalogApi, UserVehicle } from "@/lib/api";
+import { catalogApi, api, UserVehicle } from "@/lib/api";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -68,12 +68,20 @@ function HoSoContent() {
   useEffect(() => {
     fetchUser();
     loadGarageVehicles();
-    try {
-      const raw = localStorage.getItem("kv_user_orders");
-      if (raw) setUserOrders(JSON.parse(raw));
-    } catch {
-      // Ignore JSON error
-    }
+    api
+      .getMyOrders()
+      .then((res) => {
+        if (res?.orders && res.orders.length > 0) {
+          setUserOrders(res.orders as UserOrder[]);
+        } else {
+          const raw = localStorage.getItem("kv_user_orders");
+          if (raw) setUserOrders(JSON.parse(raw));
+        }
+      })
+      .catch(() => {
+        const raw = localStorage.getItem("kv_user_orders");
+        if (raw) setUserOrders(JSON.parse(raw));
+      });
   }, [fetchUser]);
 
   // loadGarageVehicles pulls cars from backend when authenticated or falls back to localStorage.

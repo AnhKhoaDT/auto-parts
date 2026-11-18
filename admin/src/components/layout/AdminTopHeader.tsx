@@ -13,6 +13,10 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
+import type { AdminTab } from "@/components/layout/AdminSidebar";
+import type { AdminOrder } from "@/features/orders/PackingSlipModal";
+import type { InventoryPart } from "@/features/fitment/FitmentMatrixTable";
+import AdminUniversalSearch from "@/features/search/AdminUniversalSearch";
 
 interface AdminTopHeaderProps {
   dict: ReturnType<typeof getDictionary>;
@@ -22,6 +26,10 @@ interface AdminTopHeaderProps {
   pendingOrdersCount: number;
   unreadNotificationsCount?: number;
   onOpenNotifications?: () => void;
+  orders?: AdminOrder[];
+  parts?: InventoryPart[];
+  onNavigateTab?: (tab: AdminTab, subTab?: string) => void;
+  onSelectOrder?: (order: AdminOrder) => void;
 }
 
 // AdminTopHeader renders enterprise warehouse telemetry, quick search, and sidebar collapse toggle.
@@ -33,6 +41,10 @@ export default function AdminTopHeader({
   pendingOrdersCount,
   unreadNotificationsCount = 0,
   onOpenNotifications,
+  orders = [],
+  parts = [],
+  onNavigateTab,
+  onSelectOrder,
 }: AdminTopHeaderProps) {
   const [timeString, setTimeString] = useState<string>("");
   const [storefrontUrl, setStorefrontUrl] = useState<string>("http://localhost:3000");
@@ -97,20 +109,15 @@ export default function AdminTopHeader({
         </div>
       </div>
 
-      {/* Center: Search shortcut */}
-      <div className="hidden md:flex items-center flex-1 max-w-md mx-6">
-        <div className="w-full relative">
-          <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            readOnly
-            placeholder={dict.topbar.searchShortcut}
-            className="w-full pl-8 pr-12 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 placeholder-slate-400 focus:outline-none cursor-pointer hover:border-slate-300"
-          />
-          <span className="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 border border-slate-200 bg-white">
-            ⌘K
-          </span>
-        </div>
+      {/* Center: Universal cross-domain search with inline dropdown */}
+      <div className="hidden md:flex items-center flex-1 max-w-lg mx-6 relative">
+        <AdminUniversalSearch
+          dict={dict}
+          orders={orders}
+          parts={parts}
+          onNavigateTab={onNavigateTab || (() => {})}
+          onSelectOrder={onSelectOrder}
+        />
       </div>
 
       {/* Right: Realtime Clock, Notifications & Storefront Link */}

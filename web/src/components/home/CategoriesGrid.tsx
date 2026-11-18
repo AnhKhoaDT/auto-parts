@@ -7,28 +7,18 @@ import { catalogApi, Category } from "@/lib/api";
 
 interface CategoriesGridProps {
   dict: ReturnType<typeof getDictionary>;
+  initialCategories?: Category[];
 }
 
 // CategoriesGrid renders the automotive mechanical systems in high-contrast bento cards.
-export default function CategoriesGrid({ dict }: CategoriesGridProps) {
-  const [categories, setCategories] = useState<Category[]>([]);
+export default function CategoriesGrid({ dict, initialCategories }: CategoriesGridProps) {
+  const [categories, setCategories] = useState<Category[]>(initialCategories || []);
 
   useEffect(() => {
-    let isMounted = true;
-    catalogApi
-      .getCategories()
-      .then((res) => {
-        if (isMounted && res.categories && res.categories.length > 0) {
-          setCategories(res.categories);
-        }
-      })
-      .catch(() => {
-        // Fallback gracefully to default items
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    if (initialCategories && initialCategories.length > 0) {
+      setCategories(initialCategories);
+    }
+  }, [initialCategories]);
 
   return (
     <section>

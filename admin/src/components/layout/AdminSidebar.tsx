@@ -12,7 +12,6 @@ import {
   Sliders,
   LogOut,
   ChevronLeft,
-  ChevronRight,
   X,
   Shield,
 } from "lucide-react";
@@ -60,6 +59,12 @@ export default function AdminSidebar({
 }: AdminSidebarProps) {
   const navItems = [
     {
+      key: "analytics" as AdminTab,
+      label: dict.nav.analytics,
+      icon: BarChart3,
+      badge: null,
+    },
+    {
       key: "orders" as AdminTab,
       label: dict.nav.orders,
       icon: ClipboardCheck,
@@ -102,12 +107,6 @@ export default function AdminSidebar({
       badge: null,
     },
     {
-      key: "analytics" as AdminTab,
-      label: dict.nav.analytics,
-      icon: BarChart3,
-      badge: null,
-    },
-    {
       key: "settings" as AdminTab,
       label: dict.nav.settings,
       icon: Sliders,
@@ -130,29 +129,33 @@ export default function AdminSidebar({
         />
       )}
 
-      {/* Sidebar Container */}
+      {/* Sidebar Container with smooth width and transform transitions */}
       <aside
-        className={`fixed lg:sticky top-0 bottom-0 left-0 z-50 h-screen flex flex-col justify-between border-r border-slate-800 bg-slate-950 text-slate-300 transition-all duration-300 ease-in-out shrink-0 select-none overflow-y-auto ${
+        className={`fixed lg:sticky top-0 bottom-0 left-0 z-50 h-screen flex flex-col justify-between border-r border-slate-800 bg-slate-950 text-slate-300 transition-[width,transform] duration-300 ease-in-out shrink-0 select-none overflow-x-hidden overflow-y-auto ${
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-        } ${isCollapsed ? "w-18" : "w-64"}`}
+        } ${isCollapsed ? "w-[72px]" : "w-64"}`}
       >
         <div>
-          {/* Header Brand & Toggle */}
-          <div className="flex items-center justify-between px-3.5 py-4 border-b border-slate-850 h-14">
-            <div className={`flex items-center gap-2.5 overflow-hidden ${isCollapsed ? "mx-auto" : ""}`}>
+          {/* Header Brand */}
+          <div className="flex items-center justify-between px-3.5 py-4 border-b border-slate-850 h-14 overflow-hidden">
+            <div className="flex items-center overflow-hidden">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-600 font-black text-white text-xs shrink-0 shadow-sm">
                 KV
               </span>
-              {!isCollapsed && (
-                <div className="truncate">
-                  <span className="font-black text-sm tracking-wide text-white block leading-tight truncate">
-                    {dict.brand.title}
-                  </span>
-                  <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block">
-                    {dict.sidebar.controlCenter}
-                  </span>
-                </div>
-              )}
+              <div
+                className={`ml-3 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
+                  isCollapsed
+                    ? "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
+                    : "max-w-44 opacity-100 translate-x-0"
+                }`}
+              >
+                <span className="font-black text-sm tracking-wide text-white block leading-tight truncate">
+                  {dict.brand.title}
+                </span>
+                <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block">
+                  {dict.sidebar.controlCenter}
+                </span>
+              </div>
             </div>
 
             {/* Mobile close button */}
@@ -167,11 +170,17 @@ export default function AdminSidebar({
 
           {/* Navigation Section */}
           <div className="p-2 space-y-1">
-            {!isCollapsed && (
-              <span className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+            <div
+              className={`overflow-hidden whitespace-nowrap px-3.5 transition-all duration-300 ease-in-out ${
+                isCollapsed
+                  ? "max-h-0 opacity-0 py-0 pointer-events-none"
+                  : "max-h-8 opacity-100 py-1.5"
+              }`}
+            >
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
                 {dict.sidebar.operations}
               </span>
-            )}
+            </div>
 
             <nav className="space-y-1">
               {navItems.map((item) => {
@@ -184,33 +193,39 @@ export default function AdminSidebar({
                     type="button"
                     onClick={() => handleSelectTab(item.key)}
                     title={isCollapsed ? item.label : undefined}
-                    className={`w-full flex items-center rounded-xl transition text-left group relative ${
-                      isCollapsed
-                        ? "justify-center p-3"
-                        : "gap-3 px-3 py-2.5 text-xs font-bold"
-                    } ${
+                    className={`w-full flex items-center h-10 px-3.5 rounded-xl transition-colors duration-200 text-left group relative ${
                       isActive
                         ? "bg-sky-600 text-white shadow-xs"
                         : "text-slate-400 hover:bg-slate-900 hover:text-white"
                     }`}
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
+                    <div className="flex items-center justify-center shrink-0 w-5 h-5">
+                      <Icon className="h-4 w-4" />
+                    </div>
 
-                    {!isCollapsed && (
-                      <>
-                        <span className="truncate">{item.label}</span>
-                        {item.badge !== null && (
-                          <span className="ml-auto flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-amber-500 text-[9px] font-black text-slate-950">
-                            {item.badge}
-                          </span>
-                        )}
-                      </>
-                    )}
+                    <div
+                      className={`ml-3 flex items-center justify-between flex-1 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
+                        isCollapsed
+                          ? "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
+                          : "max-w-48 opacity-100 translate-x-0"
+                      }`}
+                    >
+                      <span className="truncate text-xs font-bold">{item.label}</span>
+                      {item.badge !== null && (
+                        <span className="ml-2 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-amber-500 text-[9px] font-black text-slate-950 shrink-0">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
 
-                    {/* Dot badge on collapsed mode */}
-                    {isCollapsed && item.badge !== null && (
-                      <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-slate-950" />
-                    )}
+                    {/* Dot badge on collapsed mode with smooth opacity fade */}
+                    <span
+                      className={`absolute top-2 right-2 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-slate-950 transition-opacity duration-300 ${
+                        isCollapsed && item.badge !== null
+                          ? "opacity-100"
+                          : "opacity-0 pointer-events-none"
+                      }`}
+                    />
                   </button>
                 );
               })}
@@ -226,59 +241,59 @@ export default function AdminSidebar({
               type="button"
               onClick={onToggleCollapse}
               title={isCollapsed ? dict.sidebar.expand : dict.sidebar.collapse}
-              className={`w-full flex items-center rounded-xl p-2 text-slate-500 hover:text-slate-300 hover:bg-slate-900 transition text-xs font-semibold ${
-                isCollapsed ? "justify-center" : "gap-2"
-              }`}
+              className="w-full flex items-center rounded-xl px-3.5 py-2 text-slate-500 hover:text-slate-300 hover:bg-slate-900 transition-colors duration-200 text-xs font-semibold"
             >
-              {isCollapsed ? (
-                <ChevronRight className="h-4 w-4" />
-              ) : (
-                <>
-                  <ChevronLeft className="h-4 w-4 shrink-0" />
-                  <span>{dict.sidebar.collapse}</span>
-                </>
-              )}
+              <div className="flex items-center justify-center shrink-0 w-5 h-5">
+                <ChevronLeft
+                  className={`h-4 w-4 transition-transform duration-300 ease-in-out ${
+                    isCollapsed ? "rotate-180" : "rotate-0"
+                  }`}
+                />
+              </div>
+              <div
+                className={`ml-3 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
+                  isCollapsed
+                    ? "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
+                    : "max-w-40 opacity-100 translate-x-0"
+                }`}
+              >
+                <span>{dict.sidebar.collapse}</span>
+              </div>
             </button>
           </div>
 
-          {/* User Profile info */}
-          <div
-            className={`p-2 rounded-xl bg-slate-900/90 border border-slate-850 flex items-center ${
-              isCollapsed ? "justify-center" : "justify-between gap-2"
-            }`}
-          >
-            {isCollapsed ? (
-              <button
-                type="button"
-                onClick={onLogout}
-                title={`${admin.full_name} (${admin.role}) - ${dict.auth.logout}`}
-                className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            ) : (
-              <>
-                <div className="truncate">
-                  <span className="block text-xs font-bold text-white truncate">
-                    {admin.full_name}
+          {/* User Profile info with smooth collapse */}
+          <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-850 flex items-center justify-between overflow-hidden">
+            <div
+              className={`flex items-center min-w-0 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
+                isCollapsed
+                  ? "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
+                  : "max-w-36 opacity-100 translate-x-0"
+              }`}
+            >
+              <div className="truncate pr-2">
+                <span className="block text-xs font-bold text-white truncate">
+                  {admin.full_name}
+                </span>
+                <div className="flex items-center gap-1 mt-0.5">
+                  <Shield className="h-3 w-3 text-sky-400 shrink-0" />
+                  <span className="text-[10px] font-mono font-bold text-sky-400 uppercase">
+                    {admin.role}
                   </span>
-                  <div className="flex items-center gap-1 mt-0.5">
-                    <Shield className="h-3 w-3 text-sky-400 shrink-0" />
-                    <span className="text-[10px] font-mono font-bold text-sky-400 uppercase">
-                      {admin.role}
-                    </span>
-                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  title={dict.auth.logout}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition"
-                >
-                  <LogOut className="h-4 w-4" />
-                </button>
-              </>
-            )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onLogout}
+              title={`${admin.full_name} (${admin.role}) - ${dict.auth.logout}`}
+              className={`p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors duration-200 shrink-0 ${
+                isCollapsed ? "mx-auto" : ""
+              }`}
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </aside>

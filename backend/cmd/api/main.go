@@ -10,8 +10,10 @@ import (
 	"syscall"
 	"time"
 
+	"autoparts-backend/internal/modules/b2b"
 	"autoparts-backend/internal/modules/catalog"
 	"autoparts-backend/internal/modules/identity"
+	"autoparts-backend/internal/modules/order"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/config"
 	"autoparts-backend/internal/platform/db"
@@ -51,11 +53,20 @@ func main() {
 	catalogSvc := catalog.NewService(catalogRepo)
 	catalogHandler := catalog.NewHandler(catalogSvc)
 
+	orderRepo := order.NewRepository(pool)
+	orderSvc := order.NewService(orderRepo)
+	orderHandler := order.NewHandler(orderSvc)
+
+	b2bRepo := b2b.NewRepository(pool)
+	b2bSvc := b2b.NewService(b2bRepo)
+	b2bHandler := b2b.NewHandler(b2bSvc)
+
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
 	r.Use(httpx.Cors)
+	r.Use(httpx.ETag)
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{
@@ -68,12 +79,18 @@ func main() {
 
 	r.Route("/api/v1", func(api chi.Router) {
 		catalogHandler.RegisterRoutes(api, authMiddleware)
+		orderHandler.RegisterRoutes(api, authMiddleware)
 		api.Route("/auth", func(auth chi.Router) {
 			identityHandler.RegisterRoutes(auth, authMiddleware)
 		})
 		api.Route("/admin", func(admin chi.Router) {
 			admin.Route("/auth", func(adminAuth chi.Router) {
 				identityHandler.RegisterAdminRoutes(adminAuth, authMiddleware)
+			})
+			orderHandler.RegisterAdminRoutes(admin, authMiddleware)
+			admin.Group(func(b2bGroup chi.Router) {
+				b2bGroup.Use(authMiddleware)
+				b2bHandler.RegisterRoutes(b2bGroup)
 			})
 		})
 	})

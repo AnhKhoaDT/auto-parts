@@ -55,6 +55,9 @@ type Service interface {
 	// Website CMS settings
 	GetSiteSettings(ctx context.Context) (*SiteSettings, error)
 	UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsInput) (*SiteSettings, error)
+
+	// Homepage unified overview
+	GetHomeOverview(ctx context.Context) (*HomeOverview, error)
 }
 
 type service struct {
@@ -316,6 +319,43 @@ func (s *service) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 // UpdateSiteSettings persists updated CMS configurations.
 func (s *service) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsInput) (*SiteSettings, error) {
 	return s.repo.UpdateSiteSettings(ctx, in)
+}
+
+// GetHomeOverview aggregates banners, settings, categories, featured products, and brands.
+func (s *service) GetHomeOverview(ctx context.Context) (*HomeOverview, error) {
+	banners, err := s.repo.ListActiveBanners(ctx)
+	if err != nil {
+		banners = []MarketingBanner{}
+	}
+	settings, err := s.repo.GetSiteSettings(ctx)
+	if err != nil {
+		settings = defaultFallbackSettings()
+	}
+	categories, err := s.repo.ListCategories(ctx)
+	if err != nil {
+		categories = []Category{}
+	}
+	products, err := s.repo.ListProducts(ctx, ProductFilter{Limit: 12})
+	if err != nil {
+		products = []Product{}
+	}
+	brands, err := s.repo.ListBrands(ctx)
+	if err != nil {
+		brands = []Brand{}
+	}
+	vehicles, err := s.repo.ListVehicles(ctx, "")
+	if err != nil {
+		vehicles = []Vehicle{}
+	}
+
+	return &HomeOverview{
+		Banners:          banners,
+		Settings:         settings,
+		Categories:       categories,
+		FeaturedProducts: products,
+		Brands:           brands,
+		Vehicles:         vehicles,
+	}, nil
 }
 
 

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
-import { catalogApi, Product as ApiProduct } from "@/lib/api";
+import { catalogApi, HomeOverview, Product as ApiProduct } from "@/lib/api";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -28,6 +28,7 @@ export default function HomePage() {
   const [searchCategory, setSearchCategory] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const { cartCount, addToCart } = useCart();
+  const [overview, setOverview] = useState<HomeOverview | null>(null);
   const [apiProducts, setApiProducts] = useState<ApiProduct[]>([]);
 
   useEffect(() => {
@@ -39,16 +40,26 @@ export default function HomePage() {
       setActiveCarFilter(savedFilter);
     }
 
-    // Load real automotive products from backend catalog API
+    // Load unified home overview with ETag caching (single consolidated request)
     catalogApi
-      .getProducts({ limit: 12 })
-      .then((res) => {
-        if (res?.products && res.products.length > 0) {
-          setApiProducts(res.products);
+      .getHomeOverview()
+      .then((data) => {
+        if (data) {
+          setOverview(data);
+          if (data.featuredProducts && data.featuredProducts.length > 0) {
+            setApiProducts(data.featuredProducts);
+          }
         }
       })
       .catch(() => {
-        // Fallback gracefully to offline items
+        catalogApi
+          .getProducts({ limit: 12 })
+          .then((res) => {
+            if (res?.products && res.products.length > 0) {
+              setApiProducts(res.products);
+            }
+          })
+          .catch(() => {});
       });
   }, [fetchUser]);
 
@@ -87,6 +98,9 @@ export default function HomePage() {
         setSearchQuery={setSearchQuery}
         searchCategory={searchCategory}
         setSearchCategory={setSearchCategory}
+        initialCategories={overview?.categories}
+        initialSettings={overview?.settings}
+        skipInitialFetch={true}
       />
 
       {/* Main Body with Balanced Margins and Zero Empty Voids */}
@@ -105,13 +119,15 @@ export default function HomePage() {
           activeCarFilter={activeCarFilter}
           onApplyVehicle={handleApplyVehicle}
           onResetVehicle={handleResetVehicle}
+          initialBanners={overview?.banners}
+          initialVehicles={overview?.vehicles}
         />
 
         {/* 4 Technical Service Value Pillars */}
-        <ValuePillars dict={dict} />
+        <ValuePillars dict={dict} initialSettings={overview?.settings} />
 
         {/* Categories Bento Grid */}
-        <CategoriesGrid dict={dict} />
+        <CategoriesGrid dict={dict} initialCategories={overview?.categories} />
 
         {/* Featured Products with Tabs */}
         <FeaturedProductTabs
@@ -141,7 +157,7 @@ export default function HomePage() {
       </main>
 
       {/* Decoupled Footer */}
-      <Footer dict={dict} />
+      <Footer dict={dict} initialSettings={overview?.settings} skipInitialFetch={true} />
 
       {/* Mobile Sticky Bottom Navigation */}
       <MobileBottomNav

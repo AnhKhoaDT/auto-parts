@@ -39,6 +39,9 @@ interface HeaderProps {
   setSearchQuery: (q: string) => void;
   searchCategory: string;
   setSearchCategory: (c: string) => void;
+  initialCategories?: Category[];
+  initialSettings?: SiteSettings | null;
+  skipInitialFetch?: boolean;
 }
 
 // Header renders the utility bar, search, and navigation in light industrial theme.
@@ -54,40 +57,58 @@ export default function Header({
   setSearchQuery,
   searchCategory,
   setSearchCategory,
+  initialCategories,
+  initialSettings,
+  skipInitialFetch,
 }: HeaderProps) {
   const router = useRouter();
   const [isVinScannerOpen, setIsVinScannerOpen] = useState(false);
   const [isFastQuoteOpen, setIsFastQuoteOpen] = useState(false);
   const [isAutocompleteOpen, setIsAutocompleteOpen] = useState(false);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
+  const [categories, setCategories] = useState<Category[]>(initialCategories || []);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(initialSettings || null);
 
   useEffect(() => {
-    let isMounted = true;
-    catalogApi
-      .getCategories()
-      .then((res) => {
-        if (isMounted && res.categories && res.categories.length > 0) {
-          setCategories(res.categories);
-        }
-      })
-      .catch(() => {
-        // Retain default static fallbacks
-      });
+    if (initialCategories && initialCategories.length > 0) {
+      setCategories(initialCategories);
+    }
+    if (initialSettings) {
+      setSiteSettings(initialSettings);
+    }
+  }, [initialCategories, initialSettings]);
 
-    catalogApi
-      .getSettings()
-      .then((res) => {
-        if (isMounted && res.settings) {
-          setSiteSettings(res.settings);
-        }
-      })
-      .catch(() => {});
+  useEffect(() => {
+    // Avoid redundant calls when overview payload was supplied by parent or on homepage
+    if (skipInitialFetch || (initialCategories && initialCategories.length > 0 && initialSettings)) {
+      return;
+    }
+    let isMounted = true;
+    if (!initialCategories || initialCategories.length === 0) {
+      catalogApi
+        .getCategories()
+        .then((res) => {
+          if (isMounted && res.categories && res.categories.length > 0) {
+            setCategories(res.categories);
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (!initialSettings) {
+      catalogApi
+        .getSettings()
+        .then((res) => {
+          if (isMounted && res.settings) {
+            setSiteSettings(res.settings);
+          }
+        })
+        .catch(() => {});
+    }
 
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [initialCategories, initialSettings]);
 
   const handleApplyVinVehicle = (formatted: string, decoded: DecodedVehicle) => {
     localStorage.setItem("kv_active_car_filter", formatted);

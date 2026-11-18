@@ -3,36 +3,33 @@
 import { useEffect, useState } from "react";
 import { Shield, Zap, CheckCircle2, Clock } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
-import { catalogApi, ValuePropItem } from "@/lib/api";
+import { catalogApi, SiteSettings, ValuePropItem } from "@/lib/api";
 
 interface ValuePillarsProps {
   dict: ReturnType<typeof getDictionary>;
+  initialSettings?: SiteSettings | null;
 }
 
 // ValuePillars showcases trust guarantees using clean, white industrial cards from CMS settings.
-export default function ValuePillars({ dict }: ValuePillarsProps) {
-  const [items, setItems] = useState<ValuePropItem[]>([
+export default function ValuePillars({ dict, initialSettings }: ValuePillarsProps) {
+  const defaultItems: ValuePropItem[] = [
     { id: "vp1", title: dict.valueProps.fitmentTitle, description: dict.valueProps.fitmentDesc, icon: "ShieldCheck" },
     { id: "vp2", title: dict.valueProps.speedTitle, description: dict.valueProps.speedDesc, icon: "Zap" },
     { id: "vp3", title: dict.valueProps.warrantyTitle, description: dict.valueProps.warrantyDesc, icon: "CheckCircle2" },
     { id: "vp4", title: dict.valueProps.returnTitle, description: dict.valueProps.returnDesc, icon: "Clock" },
-  ]);
+  ];
+
+  const [items, setItems] = useState<ValuePropItem[]>(
+    initialSettings?.value_props && initialSettings.value_props.length > 0
+      ? initialSettings.value_props
+      : defaultItems
+  );
 
   useEffect(() => {
-    let isMounted = true;
-    catalogApi
-      .getSettings()
-      .then((res) => {
-        if (isMounted && res.settings?.value_props && res.settings.value_props.length > 0) {
-          setItems(res.settings.value_props);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    if (initialSettings?.value_props && initialSettings.value_props.length > 0) {
+      setItems(initialSettings.value_props);
+    }
+  }, [initialSettings]);
 
   const getCardIcon = (idx: number, iconName?: string) => {
     switch (idx) {

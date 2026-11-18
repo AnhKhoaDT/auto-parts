@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAdminAuth } from "@/features/auth/useAdminAuth";
+import { adminOrdersApi, adminOverviewApi, AdminOverview } from "@/lib/api";
 import AdminSidebar, { AdminTab } from "@/components/layout/AdminSidebar";
 import AdminTopHeader from "@/components/layout/AdminTopHeader";
 import OrdersTable from "@/features/orders/OrdersTable";
@@ -198,10 +199,11 @@ function DashboardContent() {
     | "maintenance"
     | null;
 
-  const [activeTab, setActiveTab] = useState<AdminTab>(urlTab || "orders");
+  const [activeTab, setActiveTab] = useState<AdminTab>(urlTab || "analytics");
   const [vehicleSubTab, setVehicleSubTab] = useState<
     "fitment" | "vehicles" | "brands" | "maintenance"
   >(urlSub || "fitment");
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [orders, setOrders] = useState<AdminOrder[]>(DEFAULT_ORDERS);
   const [parts, setParts] = useState<InventoryPart[]>(INITIAL_PARTS);
   const [notifications, setNotifications] = useState<AdminNotification[]>(DEFAULT_NOTIFICATIONS);
@@ -269,33 +271,6 @@ function DashboardContent() {
     });
 
     try {
-      const raw = localStorage.getItem("kv_user_orders");
-      if (raw) {
-        const storedOrders = JSON.parse(raw);
-        if (Array.isArray(storedOrders) && storedOrders.length > 0) {
-          const merged: AdminOrder[] = storedOrders.map((so: any) => ({
-            orderCode: so.orderCode,
-            createdAt: so.createdAt,
-            customerName: so.customerName || "Khách Hàng",
-            phone: so.phone || "09x xxx xxxx",
-            address: so.address || "Chưa cập nhật",
-            vinNote: so.vinNote || "Không có ghi chú VIN",
-            items: so.items || [],
-            totalAmount: so.totalAmount || 0,
-            paymentMethod: so.paymentMethod || "COD",
-            status: so.status || "DANG_XU_LY",
-          }));
-
-          const existingCodes = new Set(merged.map((m) => m.orderCode));
-          const leftovers = DEFAULT_ORDERS.filter((d) => !existingCodes.has(d.orderCode));
-          setOrders([...merged, ...leftovers]);
-        }
-      }
-    } catch {
-      // Keep defaults
-    }
-
-    try {
       const rawNotifs = localStorage.getItem("kv_admin_notifications");
       if (rawNotifs) {
         const storedNotifs = JSON.parse(rawNotifs);
@@ -307,6 +282,32 @@ function DashboardContent() {
       // Keep defaults
     }
   }, [fetchAdmin, router]);
+
+  // Fetch overview analytics data only when activeTab is analytics
+  useEffect(() => {
+    if (activeTab === "analytics") {
+      adminOverviewApi
+        .getOverview()
+        .then((res) => {
+          if (res) setOverview(res);
+        })
+        .catch(() => {});
+    }
+  }, [activeTab]);
+
+  // Fetch orders separately only when activeTab is orders
+  useEffect(() => {
+    if (activeTab === "orders") {
+      adminOrdersApi
+        .getOrders()
+        .then((res) => {
+          if (res?.orders && res.orders.length > 0) {
+            setOrders(res.orders as AdminOrder[]);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [activeTab]);
 
   const handleLogout = async () => {
     await logout();
@@ -350,14 +351,14 @@ function DashboardContent() {
     } catch {}
   };
 
-  const handleUpdateOrderStatus = (orderCode: string, newStatus: AdminOrder["status"]) => {
+  const handleUpdateOrderStatus = async (orderCode: string, newStatus: AdminOrder["status"]) => {
+    try {
+      await adminOrdersApi.updateOrderStatus(orderCode, newStatus);
+    } catch {
+      // Fallback in case of temporary network issue
+    }
     const updated = orders.map((o) => (o.orderCode === orderCode ? { ...o, status: newStatus } : o));
     setOrders(updated);
-    try {
-      localStorage.setItem("kv_user_orders", JSON.stringify(updated));
-    } catch {
-      // Ignore
-    }
   };
 
   const handleAdjustStock = (partId: string, delta: number) => {
@@ -423,6 +424,15 @@ function DashboardContent() {
           pendingOrdersCount={orders.filter((o) => o.status === "DANG_XU_LY").length}
           unreadNotificationsCount={unreadNotificationsCount}
           onOpenNotifications={() => handleTabChange("notifications")}
+          orders={orders}
+          parts={parts}
+          onNavigateTab={(tab, subTab) => {
+            handleTabChange(tab);
+            if (subTab && tab === "vehicles") {
+              handleSubTabChange(subTab as any);
+            }
+          }}
+          onSelectOrder={(ord) => setPrintingOrder(ord)}
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
@@ -523,7 +533,7 @@ function DashboardContent() {
 
           {activeTab === "banners" && <BannersManager dict={dict} />}
 
-          {activeTab === "analytics" && <AnalyticsView dict={dict} />}
+          {activeTab === "analytics" && <AnalyticsView dict={dict} initialOverview={overview} />}
 
           {activeTab === "settings" && <SiteSettingsManager dict={dict} />}
         </main>

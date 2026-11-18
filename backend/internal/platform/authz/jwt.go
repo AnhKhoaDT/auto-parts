@@ -78,15 +78,34 @@ func GetActor(ctx context.Context) (Actor, error) {
 	return actor, nil
 }
 
-// extractToken retrieves token from Bearer header or fallback HttpOnly cookie.
+// extractToken retrieves token from Bearer header or namespaced HttpOnly cookie.
 func extractToken(r *http.Request) string {
 	authHeader := r.Header.Get("Authorization")
 	if strings.HasPrefix(authHeader, "Bearer ") {
 		return strings.TrimPrefix(authHeader, "Bearer ")
 	}
 
+	isAdminRoute := strings.Contains(r.URL.Path, "/admin")
+	if isAdminRoute {
+		if cookie, err := r.Cookie("kv_admin_access_token"); err == nil && cookie.Value != "" {
+			return cookie.Value
+		}
+		if cookie, err := r.Cookie("admin_access_token"); err == nil && cookie.Value != "" {
+			return cookie.Value
+		}
+	}
+
+	if cookie, err := r.Cookie("kv_access_token"); err == nil && cookie.Value != "" {
+		return cookie.Value
+	}
 	if cookie, err := r.Cookie("access_token"); err == nil && cookie.Value != "" {
 		return cookie.Value
+	}
+
+	if !isAdminRoute {
+		if cookie, err := r.Cookie("kv_admin_access_token"); err == nil && cookie.Value != "" {
+			return cookie.Value
+		}
 	}
 
 	return ""
