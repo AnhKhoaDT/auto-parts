@@ -65,7 +65,7 @@ export default function ValuePillars({ dict, initialSettings }: ValuePillarsProp
       {items.map((item, idx) => (
         <div
           key={item.id || idx}
-          className="flex items-center gap-3 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200 shadow-xs"
+          className="flex items-center gap-3 p-3.5 sm:p-4 rounded-lg bg-white border border-slate-200"
         >
           {getCardIcon(idx, item.icon)}
           <div className="min-w-0">

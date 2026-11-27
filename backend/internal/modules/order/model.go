@@ -71,9 +71,22 @@ type DailyRevenueItem struct {
 
 // CategoryShareItem represents sales distribution per category.
 type CategoryShareItem struct {
-	Name       string `json:"name"`
-	Revenue    int64  `json:"revenue"`
-	Percentage int    `json:"percentage"`
+	CategoryID uuid.UUID `json:"categoryId"`
+	Code       string    `json:"code"`
+	Name       string    `json:"name"`
+	Revenue    int64     `json:"revenue"`
+	Percentage int       `json:"percentage"`
+	OrderCount int       `json:"orderCount"`
+	ItemsSold  int       `json:"itemsSold"`
+}
+
+// PaginatedOrders wraps paginated admin order results.
+type PaginatedOrders struct {
+	Orders     []Order `json:"orders"`
+	Total      int     `json:"total"`
+	Page       int     `json:"page"`
+	Limit      int     `json:"limit"`
+	TotalPages int     `json:"totalPages"`
 }
 
 // AdminOverview metrics and summary data for the operational dashboard.

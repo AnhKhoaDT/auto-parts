@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,6 +27,9 @@ type Repository interface {
 	CreateRefreshToken(ctx context.Context, t *RefreshToken) error
 	GetRefreshToken(ctx context.Context, tokenHash string) (*RefreshToken, error)
 	RevokeRefreshToken(ctx context.Context, id uuid.UUID) error
+	ListUsers(ctx context.Context, role, status, search string, page, limit int) (*PaginatedUsers, error)
+	AdminUpdateUser(ctx context.Context, id uuid.UUID, in AdminUpdateUserInput) (*User, error)
+	UpdatePasswordHash(ctx context.Context, id uuid.UUID, hash string) error
 }
 
 type pgRepo struct {
@@ -143,6 +148,129 @@ func (r *pgRepo) RevokeRefreshToken(ctx context.Context, id uuid.UUID) error {
 	_, err := r.pool.Exec(ctx, query, now, id)
 	if err != nil {
 		return fmt.Errorf("revoke refresh token: %w", err)
+	}
+	return nil
+}
+
+// ListUsers returns paginated user accounts filtered by role, active status, and keyword.
+func (r *pgRepo) ListUsers(ctx context.Context, role, status, search string, page, limit int) (*PaginatedUsers, error) {
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	offset := (page - 1) * limit
+
+	var (
+		total             int
+		items             = make([]User, 0)
+		countErr, listErr error
+		wg                sync.WaitGroup
+	)
+	wg.Add(2)
+
+	go func() {
+		defer wg.Done()
+		countQuery := `
+			SELECT COUNT(*)
+			FROM users
+			WHERE ($1 = '' OR role = $1)
+			  AND ($2 = '' OR ($2 = 'ACTIVE' AND is_active = TRUE) OR ($2 = 'LOCKED' AND is_active = FALSE))
+			  AND ($3 = '' OR email ILIKE '%' || $3 || '%' OR full_name ILIKE '%' || $3 || '%' OR COALESCE(phone, '') ILIKE '%' || $3 || '%')
+		`
+		if err := r.pool.QueryRow(ctx, countQuery, role, status, search).Scan(&total); err != nil {
+			countErr = fmt.Errorf("count users: %w", err)
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		dataQuery := `
+			SELECT id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at
+			FROM users
+			WHERE ($1 = '' OR role = $1)
+			  AND ($2 = '' OR ($2 = 'ACTIVE' AND is_active = TRUE) OR ($2 = 'LOCKED' AND is_active = FALSE))
+			  AND ($3 = '' OR email ILIKE '%' || $3 || '%' OR full_name ILIKE '%' || $3 || '%' OR COALESCE(phone, '') ILIKE '%' || $3 || '%')
+			ORDER BY created_at DESC
+			LIMIT $4 OFFSET $5
+		`
+		rows, err := r.pool.Query(ctx, dataQuery, role, status, search, limit, offset)
+		if err != nil {
+			listErr = fmt.Errorf("list users: %w", err)
+			return
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var u User
+			if err := rows.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt); err != nil {
+				listErr = fmt.Errorf("scan user: %w", err)
+				return
+			}
+			items = append(items, u)
+		}
+	}()
+
+	wg.Wait()
+	if countErr != nil {
+		return nil, countErr
+	}
+	if listErr != nil {
+		return nil, listErr
+	}
+
+	totalPages := int(math.Ceil(float64(total) / float64(limit)))
+	if totalPages < 1 {
+		totalPages = 1
+	}
+	return &PaginatedUsers{
+		Items:      items,
+		Total:      total,
+		Page:       page,
+		Limit:      limit,
+		TotalPages: totalPages,
+	}, nil
+}
+
+// AdminUpdateUser updates profile fields, role, or active lock status for a user.
+func (r *pgRepo) AdminUpdateUser(ctx context.Context, id uuid.UUID, in AdminUpdateUserInput) (*User, error) {
+	var roleStr *string
+	if in.Role != nil {
+		s := string(*in.Role)
+		roleStr = &s
+	}
+	query := `
+		UPDATE users
+		SET full_name  = COALESCE($2, full_name),
+		    phone      = COALESCE($3, phone),
+		    role       = COALESCE($4, role),
+		    is_active  = COALESCE($5, is_active),
+		    updated_at = $6
+		WHERE id = $1
+		RETURNING id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at
+	`
+	var u User
+	err := r.pool.QueryRow(ctx, query, id, in.FullName, in.Phone, roleStr, in.IsActive, time.Now().UTC()).Scan(
+		&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrUserNotFound
+		}
+		return nil, fmt.Errorf("admin update user: %w", err)
+	}
+	return &u, nil
+}
+
+// UpdatePasswordHash replaces a user's bcrypt password hash.
+func (r *pgRepo) UpdatePasswordHash(ctx context.Context, id uuid.UUID, hash string) error {
+	tag, err := r.pool.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1`, id, hash, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("update password hash: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserNotFound
 	}
 	return nil
 }

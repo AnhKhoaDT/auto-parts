@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Plus, Edit2, Trash2, Car, X, Filter } from "lucide-react";
+import { Plus, Edit2, Trash2, Car, X, Filter, Search } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { adminVehicleApi, AdminVehicle } from "@/lib/api";
+import { toast } from "@/components/ui/ToastProvider";
 
 interface VehiclesManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -16,6 +17,8 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
   const [editingVehicle, setEditingVehicle] = useState<AdminVehicle | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedMakeFilter, setSelectedMakeFilter] = useState("");
+  const [fuelFilter, setFuelFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
   const [isPending, startTransition] = useTransition();
 
   const [formMake, setFormMake] = useState("");
@@ -68,8 +71,9 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
     try {
       await adminVehicleApi.deleteVehicle(id);
       setVehicles((prev) => prev.filter((v) => v.id !== id));
+      toast.success(dict.toast.vehicleDeleted);
     } catch {
-      // Deletion error handled silently
+      toast.error(dict.toast.vehicleError);
     }
   };
 
@@ -102,14 +106,29 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
           });
           setVehicles((prev) => [...prev, res.vehicle]);
         }
+        toast.success(dict.toast.vehicleSaved);
         setIsModalOpen(false);
       } catch {
-        // Submission failure handled silently
+        toast.error(dict.toast.vehicleError);
       }
     });
   };
 
   const makes = Array.from(new Set(vehicles.map((v) => v.make))).sort();
+  const filteredVehicles = vehicles.filter((v) => {
+    if (fuelFilter !== "ALL" && v.fuel_type !== fuelFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      if (
+        !v.make.toLowerCase().includes(q) &&
+        !v.model.toLowerCase().includes(q) &&
+        !v.engine.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  });
 
   return (
     <div className="space-y-6">
@@ -122,13 +141,23 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
           </h2>
           <p className="text-xs text-slate-500 mt-1">{dict.vehicleManager.subtitle}</p>
         </div>
-        <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 bg-white border border-slate-300 focus-within:border-sky-600 rounded-lg px-2.5 py-1.5 text-xs transition">
+            <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={dict.filters.searchKeyword}
+              className="w-36 sm:w-44 bg-transparent border-0 outline-none focus:outline-none focus:ring-0 text-xs text-slate-800 placeholder-slate-400"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs">
             <Filter className="h-3.5 w-3.5 text-slate-400" />
             <select
               value={selectedMakeFilter}
               onChange={(e) => setSelectedMakeFilter(e.target.value)}
-              className="bg-transparent text-slate-700 font-bold outline-none cursor-pointer"
+              className="bg-transparent text-slate-700 font-semibold outline-none cursor-pointer"
             >
               <option value="">{dict.fitment.filterPlaceholder}</option>
               {makes.map((m) => (
@@ -138,9 +167,20 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
               ))}
             </select>
           </div>
+          <select
+            value={fuelFilter}
+            onChange={(e) => setFuelFilter(e.target.value)}
+            className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 font-semibold outline-none cursor-pointer"
+          >
+            <option value="ALL">{dict.filters.allFuels}</option>
+            <option value="GASOLINE">GASOLINE</option>
+            <option value="DIESEL">DIESEL</option>
+            <option value="HYBRID">HYBRID</option>
+            <option value="EV">EV</option>
+          </select>
           <button
             onClick={handleOpenCreateModal}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition shadow-xs shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shrink-0 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             {dict.vehicleManager.addVehicle}
@@ -149,17 +189,17 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
       </div>
 
       {/* Vehicles Content: Mobile Cards + Desktop Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {/* Mobile View (< 640px) */}
         <div className="block sm:hidden divide-y divide-slate-100">
           {isLoading ? (
             <div className="py-12 text-center text-slate-400">...</div>
-          ) : vehicles.length === 0 ? (
+          ) : filteredVehicles.length === 0 ? (
             <div className="py-12 text-center text-slate-400 text-xs px-4">
               {dict.vehicleManager.empty}
             </div>
           ) : (
-            vehicles.map((v) => (
+            filteredVehicles.map((v) => (
               <div key={v.id} className="p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -223,14 +263,14 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                     ...
                   </td>
                 </tr>
-              ) : vehicles.length === 0 ? (
+              ) : filteredVehicles.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
                     {dict.vehicleManager.empty}
                   </td>
                 </tr>
               ) : (
-                vehicles.map((v) => (
+                filteredVehicles.map((v) => (
                   <tr key={v.id} className="hover:bg-slate-50/60 transition">
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <span className="font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-md text-[11px]">

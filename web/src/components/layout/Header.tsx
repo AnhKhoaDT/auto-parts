@@ -19,6 +19,7 @@ import {
   ChevronDown,
   Droplet,
   Wrench,
+  BookOpen,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { catalogApi, Category, SiteSettings, User } from "@/lib/api";
@@ -194,12 +195,12 @@ export default function Header({
               const query = sp.toString() ? `?${sp.toString()}` : "";
               window.location.href = `/phu-tung${query}`;
             }}
-            className="hidden lg:flex flex-1 max-w-2xl mx-6 items-center rounded-xl bg-slate-50 border-2 border-slate-200 focus-within:border-sky-600 focus-within:bg-white p-1 transition shadow-inner relative"
+            className="hidden lg:flex flex-1 max-w-2xl mx-6 items-center rounded-xl bg-slate-50 border border-slate-300 focus-within:border-sky-600 focus-within:bg-white p-1 transition relative"
           >
             <select
               value={searchCategory}
               onChange={(e) => setSearchCategory(e.target.value)}
-              className="bg-white text-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1.5 border border-slate-200 outline-none cursor-pointer max-w-[150px] truncate"
+              className="bg-white text-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1.5 border border-slate-200 outline-none focus:outline-none cursor-pointer max-w-[150px] truncate"
             >
               <option value="ALL">{dict.hero.allCategories}</option>
               {categories.length > 0 ? (
@@ -227,7 +228,7 @@ export default function Header({
                 if (searchQuery.trim().length >= 2) setIsAutocompleteOpen(true);
               }}
               placeholder={dict.hero.searchPlaceholder}
-              className="w-full min-w-0 px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 bg-transparent outline-none"
+              className="w-full min-w-0 px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 bg-transparent border-0 outline-none focus:outline-none focus:ring-0"
             />
             <button
               type="button"
@@ -396,6 +397,7 @@ function MegaCategoryNav({
   const popularMakes = [
     { name: "Toyota", slug: "toyota" },
     { name: "Honda", slug: "honda" },
+    { name: "VinFast", slug: "vinfast" },
     { name: "Mazda", slug: "mazda" },
     { name: "Hyundai", slug: "hyundai" },
     { name: "Kia", slug: "kia" },
@@ -426,7 +428,20 @@ function MegaCategoryNav({
     <nav className="hidden md:block bg-slate-900 border-b border-slate-800 text-xs font-semibold text-slate-200 relative z-30">
       <div className="mx-auto max-w-[1560px] flex items-center justify-between px-4 sm:px-8 xl:px-12 py-2">
         <div className="flex items-center gap-6">
-          {/* 1. Phụ Tùng Theo Hệ Thống */}
+          {/* 1. Diễn Đàn */}
+          <Link
+            href="/goc-ky-thuat"
+            className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
+              pathname.startsWith("/goc-ky-thuat")
+                ? "text-sky-400 font-bold border-sky-400"
+                : "text-slate-300 hover:text-white font-medium border-transparent"
+            }`}
+          >
+            <BookOpen className="h-4 w-4" />
+            <span>{dict.megaNav.community}</span>
+          </Link>
+
+          {/* 2. Phụ Tùng Theo Hệ Thống */}
           <div
             className="relative"
             onMouseEnter={() => setOpenDropdown("systems")}
@@ -460,7 +475,7 @@ function MegaCategoryNav({
             )}
           </div>
 
-          {/* 2. Tra Cứu Theo Hãng Xe */}
+          {/* 3. Tra Cứu Theo Hãng Xe */}
           <div
             className="relative"
             onMouseEnter={() => setOpenDropdown("makes")}
@@ -545,20 +560,7 @@ function MegaCategoryNav({
             )}
           </div>
 
-          {/* 4. Dầu Nhớt & Phụ Gia */}
-          <Link
-            href="/phu-tung?category=dau-nhot-phu-gia"
-            className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
-              currentCategory === "dau-nhot-phu-gia"
-                ? "text-sky-400 font-bold border-sky-400"
-                : "text-slate-300 hover:text-white font-medium border-transparent"
-            }`}
-          >
-            <Droplet className="h-4 w-4" />
-            <span>{dict.megaNav.oilAndFluids}</span>
-          </Link>
-
-          {/* 5. Gói Bảo Dưỡng */}
+          {/* 4. Gói Bảo Dưỡng */}
           <Link
             href="/bao-hanh"
             className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${

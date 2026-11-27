@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,6 +31,14 @@ type Service interface {
 	UpdateVehicle(ctx context.Context, id uuid.UUID, in UpdateVehicleInput) (*Vehicle, error)
 	DeleteVehicle(ctx context.Context, id uuid.UUID) error
 	GetProducts(ctx context.Context, filter ProductFilter) ([]Product, error)
+	GetAdminProducts(ctx context.Context, filter AdminProductFilter) (*PaginatedProducts, error)
+	CreateProduct(ctx context.Context, in CreateProductInput) (*Product, error)
+	UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProductInput) (*Product, error)
+	AdjustProductStock(ctx context.Context, id uuid.UUID, in AdjustStockInput) (*Product, error)
+	DeleteProduct(ctx context.Context, id uuid.UUID) error
+	GetFitmentMatrix(ctx context.Context, search string, page, limit int) (*PaginatedFitment, error)
+	UpsertCompatibility(ctx context.Context, productID uuid.UUID, in UpsertCompatibilityInput) error
+	DeleteCompatibility(ctx context.Context, productID, vehicleID uuid.UUID) error
 	GetProduct(ctx context.Context, id uuid.UUID) (*Product, error)
 	GetProductDetail(ctx context.Context, slug string) (*ProductDetail, error)
 	GetRelatedProducts(ctx context.Context, categoryID uuid.UUID, excludeID uuid.UUID) ([]Product, error)
@@ -60,23 +69,52 @@ type Service interface {
 	GetHomeOverview(ctx context.Context) (*HomeOverview, error)
 }
 
-type service struct {
-	repo Repository
+// Cache defines Redis key-value caching contract for catalog services.
+type Cache interface {
+	GetJSON(ctx context.Context, key string, dest interface{}) (bool, error)
+	SetJSON(ctx context.Context, key string, val interface{}, ttl time.Duration) error
+	Del(ctx context.Context, keys ...string) error
+	FlushPattern(ctx context.Context, pattern string) error
 }
 
-// NewService instantiates a catalog domain service with repository dependency.
-func NewService(repo Repository) Service {
-	return &service{repo: repo}
+type service struct {
+	repo  Repository
+	cache Cache
+}
+
+// NewService instantiates a catalog domain service with repository and cache dependencies.
+func NewService(repo Repository, cache Cache) Service {
+	return &service{repo: repo, cache: cache}
 }
 
 // GetCategories returns active automotive product categories.
 func (s *service) GetCategories(ctx context.Context) ([]Category, error) {
-	return s.repo.ListCategories(ctx)
+	if s.cache != nil {
+		var categories []Category
+		if ok, _ := s.cache.GetJSON(ctx, "catalog:categories:active", &categories); ok {
+			return categories, nil
+		}
+	}
+	res, err := s.repo.ListCategories(ctx)
+	if err == nil && s.cache != nil {
+		_ = s.cache.SetJSON(ctx, "catalog:categories:active", res, 12*time.Hour)
+	}
+	return res, err
 }
 
 // GetAdminCategories returns all component categories for management.
 func (s *service) GetAdminCategories(ctx context.Context) ([]Category, error) {
-	return s.repo.ListAllCategories(ctx)
+	if s.cache != nil {
+		var categories []Category
+		if ok, _ := s.cache.GetJSON(ctx, "catalog:categories:all", &categories); ok {
+			return categories, nil
+		}
+	}
+	res, err := s.repo.ListAllCategories(ctx)
+	if err == nil && s.cache != nil {
+		_ = s.cache.SetJSON(ctx, "catalog:categories:all", res, 12*time.Hour)
+	}
+	return res, err
 }
 
 // CreateCategory validates and saves a new automotive parts category.
@@ -88,7 +126,12 @@ func (s *service) CreateCategory(ctx context.Context, in CreateCategoryInput) (*
 	if in.Slug == "" {
 		in.Slug = strings.ToLower(strings.ReplaceAll(in.Name, " ", "-"))
 	}
-	return s.repo.CreateCategory(ctx, in)
+	res, err := s.repo.CreateCategory(ctx, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.Del(ctx, "catalog:categories:active", "catalog:categories:all")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
 }
 
 // UpdateCategory modifies component category attributes.
@@ -100,17 +143,37 @@ func (s *service) UpdateCategory(ctx context.Context, id uuid.UUID, in UpdateCat
 		}
 		in.Name = &trimmed
 	}
-	return s.repo.UpdateCategory(ctx, id, in)
+	res, err := s.repo.UpdateCategory(ctx, id, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.Del(ctx, "catalog:categories:active", "catalog:categories:all")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
 }
 
 // DeleteCategory removes a category if no products reference it.
 func (s *service) DeleteCategory(ctx context.Context, id uuid.UUID) error {
-	return s.repo.DeleteCategory(ctx, id)
+	err := s.repo.DeleteCategory(ctx, id)
+	if err == nil && s.cache != nil {
+		_ = s.cache.Del(ctx, "catalog:categories:active", "catalog:categories:all")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return err
 }
 
-// GetBrands returns all registered brands.
+// GetBrands returns all registered brands with Redis caching.
 func (s *service) GetBrands(ctx context.Context) ([]Brand, error) {
-	return s.repo.ListBrands(ctx)
+	if s.cache != nil {
+		var brands []Brand
+		if ok, _ := s.cache.GetJSON(ctx, "catalog:brands:all", &brands); ok {
+			return brands, nil
+		}
+	}
+	res, err := s.repo.ListBrands(ctx)
+	if err == nil && s.cache != nil {
+		_ = s.cache.SetJSON(ctx, "catalog:brands:all", res, 12*time.Hour)
+	}
+	return res, err
 }
 
 // CreateBrand validates and registers an automotive manufacturer or parts brand.
@@ -122,7 +185,12 @@ func (s *service) CreateBrand(ctx context.Context, in CreateBrandInput) (*Brand,
 	if in.Slug == "" {
 		in.Slug = strings.ToLower(strings.ReplaceAll(in.Name, " ", "-"))
 	}
-	return s.repo.CreateBrand(ctx, in)
+	res, err := s.repo.CreateBrand(ctx, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.Del(ctx, "catalog:brands:all", "catalog:home:overview")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
 }
 
 // UpdateBrand modifies attributes of an existing brand.
@@ -134,17 +202,39 @@ func (s *service) UpdateBrand(ctx context.Context, id uuid.UUID, in UpdateBrandI
 		}
 		in.Name = &trimmed
 	}
-	return s.repo.UpdateBrand(ctx, id, in)
+	res, err := s.repo.UpdateBrand(ctx, id, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.Del(ctx, "catalog:brands:all", "catalog:home:overview")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
 }
 
 // DeleteBrand removes an automotive brand by identifier.
 func (s *service) DeleteBrand(ctx context.Context, id uuid.UUID) error {
-	return s.repo.DeleteBrand(ctx, id)
+	err := s.repo.DeleteBrand(ctx, id)
+	if err == nil && s.cache != nil {
+		_ = s.cache.Del(ctx, "catalog:brands:all", "catalog:home:overview")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return err
 }
 
 // GetVehicles retrieves vehicle specifications filtered by manufacturer.
 func (s *service) GetVehicles(ctx context.Context, make string) ([]Vehicle, error) {
-	return s.repo.ListVehicles(ctx, strings.TrimSpace(make))
+	trimmed := strings.TrimSpace(make)
+	cacheKey := fmt.Sprintf("catalog:vehicles:make:%s", strings.ToLower(trimmed))
+	if s.cache != nil {
+		var vehicles []Vehicle
+		if ok, _ := s.cache.GetJSON(ctx, cacheKey, &vehicles); ok {
+			return vehicles, nil
+		}
+	}
+	res, err := s.repo.ListVehicles(ctx, trimmed)
+	if err == nil && s.cache != nil {
+		_ = s.cache.SetJSON(ctx, cacheKey, res, 24*time.Hour)
+	}
+	return res, err
 }
 
 // CreateVehicle validates and registers an automotive model specification.
@@ -161,17 +251,32 @@ func (s *service) CreateVehicle(ctx context.Context, in CreateVehicleInput) (*Ve
 	if in.YearTo < in.YearFrom {
 		in.YearTo = in.YearFrom
 	}
-	return s.repo.CreateVehicle(ctx, in)
+	res, err := s.repo.CreateVehicle(ctx, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:vehicles:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
 }
 
 // UpdateVehicle modifies an existing vehicle specification.
 func (s *service) UpdateVehicle(ctx context.Context, id uuid.UUID, in UpdateVehicleInput) (*Vehicle, error) {
-	return s.repo.UpdateVehicle(ctx, id, in)
+	res, err := s.repo.UpdateVehicle(ctx, id, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:vehicles:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
 }
 
 // DeleteVehicle removes a vehicle specification by ID.
 func (s *service) DeleteVehicle(ctx context.Context, id uuid.UUID) error {
-	return s.repo.DeleteVehicle(ctx, id)
+	err := s.repo.DeleteVehicle(ctx, id)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:vehicles:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return err
 }
 
 // GetProducts searches and returns spare parts based on automotive criteria.
@@ -179,19 +284,120 @@ func (s *service) GetProducts(ctx context.Context, filter ProductFilter) ([]Prod
 	return s.repo.ListProducts(ctx, filter)
 }
 
+// GetAdminProducts returns paginated (50/page) products for warehouse and shelf management.
+func (s *service) GetAdminProducts(ctx context.Context, filter AdminProductFilter) (*PaginatedProducts, error) {
+	return s.repo.ListAdminProducts(ctx, filter)
+}
+
+// CreateProduct validates and creates a new spare part SKU in PostgreSQL.
+func (s *service) CreateProduct(ctx context.Context, in CreateProductInput) (*Product, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	in.OEMNumber = strings.TrimSpace(in.OEMNumber)
+	in.SKU = strings.TrimSpace(in.SKU)
+	if in.Name == "" || in.OEMNumber == "" || in.SKU == "" {
+		return nil, errors.New("name, oem_number, and sku are required")
+	}
+	res, err := s.repo.CreateProduct(ctx, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
+}
+
+// UpdateProduct modifies product attributes and invalidates cache.
+func (s *service) UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProductInput) (*Product, error) {
+	res, err := s.repo.UpdateProduct(ctx, id, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+		_ = s.cache.Del(ctx, "catalog:home:overview")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
+}
+
+// AdjustProductStock updates stock quantity and shelf bin location.
+func (s *service) AdjustProductStock(ctx context.Context, id uuid.UUID, in AdjustStockInput) (*Product, error) {
+	res, err := s.repo.AdjustProductStock(ctx, id, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+		_ = s.cache.Del(ctx, "catalog:home:overview")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
+}
+
+// DeleteProduct deletes a spare part record from PostgreSQL.
+func (s *service) DeleteProduct(ctx context.Context, id uuid.UUID) error {
+	err := s.repo.DeleteProduct(ctx, id)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+		_ = s.cache.Del(ctx, "catalog:home:overview")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return err
+}
+
+// GetFitmentMatrix returns paginated products with batch-loaded compatible vehicles.
+func (s *service) GetFitmentMatrix(ctx context.Context, search string, page, limit int) (*PaginatedFitment, error) {
+	return s.repo.ListFitmentMatrix(ctx, search, page, limit)
+}
+
+// UpsertCompatibility links a vehicle specification to a spare part.
+func (s *service) UpsertCompatibility(ctx context.Context, productID uuid.UUID, in UpsertCompatibilityInput) error {
+	err := s.repo.UpsertCompatibility(ctx, productID, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return err
+}
+
+// DeleteCompatibility unlinks a vehicle specification from a spare part.
+func (s *service) DeleteCompatibility(ctx context.Context, productID, vehicleID uuid.UUID) error {
+	err := s.repo.DeleteCompatibility(ctx, productID, vehicleID)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return err
+}
+
 // GetProduct retrieves complete specification of a single auto part.
 func (s *service) GetProduct(ctx context.Context, id uuid.UUID) (*Product, error) {
 	return s.repo.GetProductByID(ctx, id)
 }
 
-// GetProductDetail fetches full product specification with vehicle compatibility table.
+// GetProductDetail fetches full product specification with vehicle compatibility table and Redis caching.
 func (s *service) GetProductDetail(ctx context.Context, slug string) (*ProductDetail, error) {
-	return s.repo.GetProductBySlug(ctx, strings.TrimSpace(slug))
+	cleanSlug := strings.TrimSpace(slug)
+	cacheKey := "catalog:product:slug:" + cleanSlug
+	if s.cache != nil {
+		var cached ProductDetail
+		if ok, _ := s.cache.GetJSON(ctx, cacheKey, &cached); ok {
+			return &cached, nil
+		}
+	}
+	res, err := s.repo.GetProductBySlug(ctx, cleanSlug)
+	if err == nil && s.cache != nil {
+		_ = s.cache.SetJSON(ctx, cacheKey, res, 5*time.Minute)
+	}
+	return res, err
 }
 
-// GetRelatedProducts returns similar parts in same category for cross-selling.
+// GetRelatedProducts returns similar parts in same category for cross-selling with Redis caching.
 func (s *service) GetRelatedProducts(ctx context.Context, categoryID uuid.UUID, excludeID uuid.UUID) ([]Product, error) {
-	return s.repo.ListRelatedProducts(ctx, categoryID, excludeID, 4)
+	cacheKey := fmt.Sprintf("catalog:product:related:%s:%s", categoryID.String(), excludeID.String())
+	if s.cache != nil {
+		var cached []Product
+		if ok, _ := s.cache.GetJSON(ctx, cacheKey, &cached); ok {
+			return cached, nil
+		}
+	}
+	res, err := s.repo.ListRelatedProducts(ctx, categoryID, excludeID, 4)
+	if err == nil && s.cache != nil {
+		_ = s.cache.SetJSON(ctx, cacheKey, res, 5*time.Minute)
+	}
+	return res, err
 }
 
 // GetUserVehicles returns garage vehicles owned by the customer.
@@ -274,7 +480,17 @@ func (s *service) RemoveServiceLog(ctx context.Context, userID uuid.UUID, logID 
 
 // GetActiveBanners returns active banners sorted for frontend display.
 func (s *service) GetActiveBanners(ctx context.Context) ([]MarketingBanner, error) {
-	return s.repo.ListActiveBanners(ctx)
+	if s.cache != nil {
+		var banners []MarketingBanner
+		if ok, _ := s.cache.GetJSON(ctx, "catalog:banners:active", &banners); ok {
+			return banners, nil
+		}
+	}
+	res, err := s.repo.ListActiveBanners(ctx)
+	if err == nil && s.cache != nil {
+		_ = s.cache.SetJSON(ctx, "catalog:banners:active", res, 1*time.Hour)
+	}
+	return res, err
 }
 
 // GetAllBanners returns all banners for administrative portal.
@@ -291,7 +507,12 @@ func (s *service) CreateBanner(ctx context.Context, in CreateBannerInput) (*Mark
 	if in.GradientStyle == "" {
 		in.GradientStyle = "from-slate-900 via-slate-800 to-sky-950"
 	}
-	return s.repo.CreateBanner(ctx, in)
+	res, err := s.repo.CreateBanner(ctx, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.Del(ctx, "catalog:banners:active")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
 }
 
 // UpdateBanner modifies promotional banner parameters.
@@ -303,59 +524,138 @@ func (s *service) UpdateBanner(ctx context.Context, id uuid.UUID, in UpdateBanne
 		}
 		in.Title = &t
 	}
-	return s.repo.UpdateBanner(ctx, id, in)
+	res, err := s.repo.UpdateBanner(ctx, id, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.Del(ctx, "catalog:banners:active")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
 }
 
 // DeleteBanner deletes a promotional banner by identifier.
 func (s *service) DeleteBanner(ctx context.Context, id uuid.UUID) error {
-	return s.repo.DeleteBanner(ctx, id)
+	err := s.repo.DeleteBanner(ctx, id)
+	if err == nil && s.cache != nil {
+		_ = s.cache.Del(ctx, "catalog:banners:active")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return err
 }
 
 // GetSiteSettings retrieves dynamic CMS settings for website navigation and footers.
 func (s *service) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
-	return s.repo.GetSiteSettings(ctx)
+	if s.cache != nil {
+		var settings SiteSettings
+		if ok, _ := s.cache.GetJSON(ctx, "catalog:settings:site", &settings); ok {
+			return &settings, nil
+		}
+	}
+	res, err := s.repo.GetSiteSettings(ctx)
+	if err == nil && s.cache != nil {
+		_ = s.cache.SetJSON(ctx, "catalog:settings:site", res, 1*time.Hour)
+	}
+	return res, err
 }
 
 // UpdateSiteSettings persists updated CMS configurations.
 func (s *service) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsInput) (*SiteSettings, error) {
-	return s.repo.UpdateSiteSettings(ctx, in)
+	res, err := s.repo.UpdateSiteSettings(ctx, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.Del(ctx, "catalog:settings:site")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
 }
 
-// GetHomeOverview aggregates banners, settings, categories, featured products, and brands.
+// GetHomeOverview aggregates banners, settings, categories, featured products, and brands concurrently.
 func (s *service) GetHomeOverview(ctx context.Context) (*HomeOverview, error) {
-	banners, err := s.repo.ListActiveBanners(ctx)
-	if err != nil {
-		banners = []MarketingBanner{}
-	}
-	settings, err := s.repo.GetSiteSettings(ctx)
-	if err != nil {
-		settings = defaultFallbackSettings()
-	}
-	categories, err := s.repo.ListCategories(ctx)
-	if err != nil {
-		categories = []Category{}
-	}
-	products, err := s.repo.ListProducts(ctx, ProductFilter{Limit: 12})
-	if err != nil {
-		products = []Product{}
-	}
-	brands, err := s.repo.ListBrands(ctx)
-	if err != nil {
-		brands = []Brand{}
-	}
-	vehicles, err := s.repo.ListVehicles(ctx, "")
-	if err != nil {
-		vehicles = []Vehicle{}
+	const cacheKey = "catalog:home:overview"
+	if s.cache != nil {
+		var cached HomeOverview
+		if ok, _ := s.cache.GetJSON(ctx, cacheKey, &cached); ok {
+			return &cached, nil
+		}
 	}
 
-	return &HomeOverview{
+	var (
+		banners    []MarketingBanner
+		settings   *SiteSettings
+		categories []Category
+		products   []Product
+		brands     []Brand
+		vehicles   []Vehicle
+		wg         sync.WaitGroup
+	)
+
+	wg.Add(6)
+	go func() {
+		defer wg.Done()
+		res, err := s.repo.ListActiveBanners(ctx)
+		if err != nil {
+			banners = []MarketingBanner{}
+			return
+		}
+		banners = res
+	}()
+	go func() {
+		defer wg.Done()
+		res, err := s.repo.GetSiteSettings(ctx)
+		if err != nil {
+			settings = defaultFallbackSettings()
+			return
+		}
+		settings = res
+	}()
+	go func() {
+		defer wg.Done()
+		res, err := s.repo.ListCategories(ctx)
+		if err != nil {
+			categories = []Category{}
+			return
+		}
+		categories = res
+	}()
+	go func() {
+		defer wg.Done()
+		res, err := s.repo.ListProducts(ctx, ProductFilter{Limit: 12})
+		if err != nil {
+			products = []Product{}
+			return
+		}
+		products = res
+	}()
+	go func() {
+		defer wg.Done()
+		res, err := s.repo.ListBrands(ctx)
+		if err != nil {
+			brands = []Brand{}
+			return
+		}
+		brands = res
+	}()
+	go func() {
+		defer wg.Done()
+		res, err := s.repo.ListVehicles(ctx, "")
+		if err != nil {
+			vehicles = []Vehicle{}
+			return
+		}
+		vehicles = res
+	}()
+	wg.Wait()
+
+	overview := &HomeOverview{
 		Banners:          banners,
 		Settings:         settings,
 		Categories:       categories,
 		FeaturedProducts: products,
 		Brands:           brands,
 		Vehicles:         vehicles,
-	}, nil
+	}
+	if s.cache != nil {
+		_ = s.cache.SetJSON(ctx, cacheKey, overview, 60*time.Second)
+	}
+	return overview, nil
 }
 
 

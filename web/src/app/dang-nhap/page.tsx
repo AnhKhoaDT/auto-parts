@@ -56,12 +56,16 @@ export default function DangNhapPage() {
     try {
       const res = await authApi.login({ email, password });
       setUser(res.user);
+      const { toast } = await import("@/components/ui/ToastProvider");
+      toast.success(dict.toast.loginSuccess);
       const redirectUrl =
         typeof window !== "undefined"
           ? new URLSearchParams(window.location.search).get("redirect") || "/"
           : "/";
       router.push(redirectUrl);
     } catch (err: unknown) {
+      const { toast } = await import("@/components/ui/ToastProvider");
+      toast.error(dict.toast.loginFailed);
       const apiErr = err as { code?: string; message?: string };
       if (apiErr.code === "INVALID_CREDENTIALS") {
         setErrorMsg(dict.auth.errors.invalidCredentials);

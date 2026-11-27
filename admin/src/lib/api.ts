@@ -29,16 +29,20 @@ let adminRefreshPromise: Promise<boolean> | null = null;
 async function performAdminSilentRefresh(): Promise<boolean> {
   if (!adminRefreshPromise) {
     adminRefreshPromise = (async () => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
       try {
         const res = await fetch(`${getApiUrl()}/admin/auth/refresh`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
+          signal: controller.signal,
         });
         return res.ok;
       } catch {
         return false;
       } finally {
+        clearTimeout(timeoutId);
         adminRefreshPromise = null;
       }
     })();
@@ -70,11 +74,22 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers["If-None-Match"] = cached.etag;
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: "include",
-  });
+  // Use shorter 2.5s timeout on /admin/auth/me so unauthenticated reload redirects fast.
+  const timeoutMs = endpoint === "/admin/auth/me" ? 2500 : 6000;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: "include",
+      signal: options.signal ?? controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   // Re-use cached memory payload when server returns 304 Not Modified
   if (response.status === 304 && cached) {
@@ -403,6 +418,7 @@ export interface AdminProduct {
   stock_quantity: number;
   warranty_months: number;
   image_url?: string;
+  video_url?: string;
   description?: string;
   is_active: boolean;
   created_at: string;
@@ -435,6 +451,7 @@ export interface AdminOrder {
   phone: string;
   address: string;
   vinNote?: string;
+  vatInfo?: Record<string, unknown>;
   totalAmount: number;
   paymentMethod: "VIETQR" | "COD" | string;
   status: "CHO_THANH_TOAN" | "DANG_XU_LY" | "DANG_GIAO_2H" | "HOAN_THANH" | "DA_HUY" | string;
@@ -444,12 +461,17 @@ export interface AdminOrder {
 }
 
 export const adminOrdersApi = {
-  getOrders: (params?: { status?: string; search?: string }) => {
+  getOrders: (params?: { status?: string; search?: string; page?: number; limit?: number }) => {
     const sp = new URLSearchParams();
     if (params?.status && params.status !== "ALL") sp.set("status", params.status);
     if (params?.search) sp.set("search", params.search);
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.limit) sp.set("limit", String(params.limit));
     const query = sp.toString() ? `?${sp.toString()}` : "";
-    return request<{ orders: AdminOrder[] }>(`/admin/orders${query}`, { method: "GET" });
+    return request<{ orders: AdminOrder[]; total?: number; page?: number; limit?: number; totalPages?: number }>(
+      `/admin/orders${query}`,
+      { method: "GET" }
+    );
   },
 
   getOrder: (orderCode: string) =>
@@ -472,9 +494,13 @@ export interface DailyRevenueItem {
 }
 
 export interface CategoryShareItem {
+  categoryId?: string;
+  code?: string;
   name: string;
   revenue: number;
   percentage: number;
+  orderCount?: number;
+  itemsSold?: number;
 }
 
 export interface AdminOverview {
@@ -492,7 +518,50 @@ export interface AdminOverview {
 }
 
 export const adminOverviewApi = {
-  getOverview: () => request<AdminOverview>("/admin/overview", { method: "GET" }),
+  getOverview: (days?: number) =>
+    request<AdminOverview>(`/admin/overview${days ? `?days=${days}` : ""}`, { method: "GET" }),
+};
+
+export interface AuditLogItem {
+  id: string;
+  actorId?: string;
+  actorEmail: string;
+  actorRole: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  description: string;
+  metadata?: Record<string, unknown>;
+  ipAddress: string;
+  status: "SUCCESS" | "FAILED" | string;
+  createdAt: string;
+}
+
+export const adminAuditApi = {
+  getLogs: (params?: {
+    page?: number;
+    limit?: number;
+    action?: string;
+    role?: string;
+    entityType?: string;
+    search?: string;
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.limit) sp.set("limit", String(params.limit));
+    if (params?.action) sp.set("action", params.action);
+    if (params?.role) sp.set("role", params.role);
+    if (params?.entityType) sp.set("entityType", params.entityType);
+    if (params?.search) sp.set("search", params.search);
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{
+      items: AuditLogItem[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    }>(`/admin/audit-logs${q}`, { method: "GET" });
+  },
 };
 
 export interface B2BGarage {
@@ -502,6 +571,7 @@ export interface B2BGarage {
   manager_name: string;
   phone: string;
   address: string;
+  province: string;
   tier: "BRONZE" | "SILVER" | "GOLD" | "VIP" | string;
   discount_percent: number;
   credit_limit: number;
@@ -517,15 +587,41 @@ export interface B2BMetrics {
   totalCurrentDebt: number;
   activeGarages: number;
   garages: B2BGarage[];
+  provinces?: string[];
+  total?: number;
+  page?: number;
+  limit?: number;
+  totalPages?: number;
+}
+
+export interface GarageOrderSummary {
+  orderCode: string;
+  totalAmount: number;
+  paymentMethod: string;
+  status: string;
+  vinNote: string;
+  createdAt: string;
+}
+
+export interface B2BGarageDetail {
+  garage: B2BGarage;
+  recentOrders: GarageOrderSummary[];
 }
 
 export const adminB2bApi = {
-  getGarages: (status?: string) => {
+  getGarages: (params?: { status?: string; province?: string; search?: string; page?: number; limit?: number }) => {
     const sp = new URLSearchParams();
-    if (status && status !== "ALL") sp.set("status", status);
+    if (params?.status && params.status !== "ALL") sp.set("status", params.status);
+    if (params?.province && params.province !== "ALL") sp.set("province", params.province);
+    if (params?.search) sp.set("search", params.search);
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.limit) sp.set("limit", String(params.limit));
     const query = sp.toString() ? `?${sp.toString()}` : "";
     return request<B2BMetrics>(`/admin/b2b/garages${query}`, { method: "GET" });
   },
+
+  getGarageDetail: (id: string) =>
+    request<B2BGarageDetail>(`/admin/b2b/garages/${id}`, { method: "GET" }),
 
   getMetrics: () => request<B2BMetrics>("/admin/b2b/metrics", { method: "GET" }),
 
@@ -535,10 +631,293 @@ export const adminB2bApi = {
       body: JSON.stringify(payload),
     }),
 
+  updateGarage: (id: string, payload: Partial<B2BGarage>) =>
+    request<{ garage: B2BGarage }>(`/admin/b2b/garages/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
   updateStatus: (id: string, status: string) =>
     request<{ status: string }>(`/admin/b2b/garages/${id}/status`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
+    }),
+};
+
+export interface AdminProduct {
+  id: string;
+  oem_number: string;
+  sku: string;
+  name: string;
+  slug: string;
+  brand_id: string;
+  brand_name?: string;
+  category_id: string;
+  category_name?: string;
+  grade: string;
+  retail_price: number;
+  wholesale_price: number;
+  stock_quantity: number;
+  min_stock_threshold: number;
+  warehouse_location: string;
+  warranty_months: number;
+  image_url?: string;
+  video_url?: string;
+  description?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export const adminInventoryApi = {
+  getProducts: (params?: { categoryId?: string; stockStatus?: string; search?: string; page?: number; limit?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.categoryId) sp.set("categoryId", params.categoryId);
+    if (params?.stockStatus && params.stockStatus !== "ALL") sp.set("stockStatus", params.stockStatus);
+    if (params?.search) sp.set("search", params.search);
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.limit) sp.set("limit", String(params.limit));
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{ products: AdminProduct[]; total: number; page: number; limit: number; totalPages: number }>(
+      `/admin/products${q}`,
+      { method: "GET" }
+    );
+  },
+
+  createProduct: (payload: Partial<AdminProduct>) =>
+    request<{ product: AdminProduct }>("/admin/products", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateProduct: (id: string, payload: Partial<AdminProduct>) =>
+    request<{ product: AdminProduct }>(`/admin/products/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  adjustStock: (id: string, payload: { delta?: number; stock_quantity?: number; warehouse_location?: string; min_stock_threshold?: number }) =>
+    request<{ product: AdminProduct }>(`/admin/products/${id}/stock`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteProduct: (id: string) =>
+    request<{ status: string }>(`/admin/products/${id}`, { method: "DELETE" }),
+};
+
+export interface AdminNotificationItem {
+  id: string;
+  type: "order" | "inventory" | "b2b" | "maintenance" | "system";
+  title: string;
+  message: string;
+  is_read: boolean;
+  link_tab?: string;
+  created_at: string;
+}
+
+export const adminNotificationsApi = {
+  list: () =>
+    request<{ notifications: AdminNotificationItem[] }>("/admin/notifications", { method: "GET" }),
+  toggleRead: (id: string) =>
+    request<{ status: string }>(`/admin/notifications/${id}/read`, { method: "PATCH" }),
+  markAllRead: () =>
+    request<{ status: string }>("/admin/notifications/read-all", { method: "PATCH" }),
+  deleteOne: (id: string) =>
+    request<{ status: string }>(`/admin/notifications/${id}`, { method: "DELETE" }),
+  deleteAll: () =>
+    request<{ status: string }>("/admin/notifications", { method: "DELETE" }),
+};
+
+export interface VehicleCompatibility {
+  vehicle_id: string;
+  make: string;
+  model: string;
+  year_from: number;
+  year_to: number;
+  engine: string;
+  fuel_type: string;
+  position?: string;
+  notes?: string;
+}
+
+export interface FitmentPartItem extends AdminProduct {
+  compatibilities: VehicleCompatibility[];
+}
+
+export const adminFitmentApi = {
+  getMatrix: (params?: { search?: string; page?: number; limit?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.search) sp.set("search", params.search);
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.limit) sp.set("limit", String(params.limit));
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{ items: FitmentPartItem[]; total: number; page: number; limit: number; totalPages: number }>(
+      `/admin/fitment${q}`,
+      { method: "GET" }
+    );
+  },
+  linkVehicle: (productId: string, payload: { vehicle_id: string; position?: string; notes?: string }) =>
+    request<{ status: string }>(`/admin/products/${productId}/compatibilities`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  unlinkVehicle: (productId: string, vehicleId: string) =>
+    request<{ status: string }>(`/admin/products/${productId}/compatibilities/${vehicleId}`, {
+      method: "DELETE",
+    }),
+};
+
+export const adminMediaApi = {
+  upload: async (file: File, folder = "autoparts"): Promise<{ url: string; mediaType: string; provider: string }> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("folder", folder);
+    const res = await fetch(`${getApiUrl()}/admin/upload`, {
+      method: "POST",
+      credentials: "include",
+      body: formData,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error?.message || "Upload failed");
+    }
+    return data;
+  },
+};
+
+export interface CommunityPost {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  category: string;
+  coverImageUrl?: string;
+  videoUrl?: string;
+  recommendedProductIds: string[];
+  authorName: string;
+  viewsCount: number;
+  likesCount: number;
+  commentCount: number;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PostComment {
+  id: string;
+  postId: string;
+  userId?: string;
+  authorName: string;
+  authorRole: string;
+  content: string;
+  isHidden: boolean;
+  createdAt: string;
+}
+
+export interface PostLike {
+  id: string;
+  userId?: string;
+  userName: string;
+  userEmail: string;
+  userRole: string;
+  isGuest: boolean;
+  createdAt: string;
+}
+
+export interface AdminPostDetail {
+  post: CommunityPost;
+  recommendedProducts: {
+    id: string;
+    name: string;
+    slug: string;
+    oem_number: string;
+    retail_price: number;
+    image_url?: string;
+  }[];
+  comments: PostComment[];
+  likes: PostLike[];
+}
+
+export const adminPostsApi = {
+  list: (params?: { page?: number; limit?: number; search?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.limit) sp.set("limit", String(params.limit));
+    if (params?.search) sp.set("search", params.search);
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{ items: CommunityPost[]; total: number; page: number; limit: number; totalPages: number }>(
+      `/admin/posts${q}`,
+      { method: "GET" }
+    );
+  },
+  getDetail: (postId: string) =>
+    request<AdminPostDetail>(`/admin/posts/${postId}/detail`, { method: "GET" }),
+  create: (payload: Partial<CommunityPost>) =>
+    request<{ post: CommunityPost }>("/admin/posts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: Partial<CommunityPost>) =>
+    request<{ post: CommunityPost }>(`/admin/posts/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  delete: (id: string) =>
+    request<{ status: string }>(`/admin/posts/${id}`, { method: "DELETE" }),
+  listComments: (postId: string) =>
+    request<{ comments: PostComment[] }>(`/admin/posts/${postId}/comments`, { method: "GET" }),
+  replyAsAdmin: (slug: string, content: string) =>
+    request<{ comment: PostComment }>(`/posts/${encodeURIComponent(slug)}/comments`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    }),
+  toggleHideComment: (commentId: string) =>
+    request<{ status: string }>(`/admin/comments/${commentId}/toggle-hide`, { method: "PATCH" }),
+  deleteComment: (commentId: string) =>
+    request<{ status: string }>(`/admin/comments/${commentId}`, { method: "DELETE" }),
+};
+
+export interface AdminManagedUser {
+  id: string;
+  email: string;
+  full_name: string;
+  phone?: string;
+  role: "ADMIN" | "GARAGE" | "CUSTOMER";
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export const adminUsersApi = {
+  list: (params?: { page?: number; limit?: number; role?: string; status?: string; search?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.limit) sp.set("limit", String(params.limit));
+    if (params?.role) sp.set("role", params.role);
+    if (params?.status) sp.set("status", params.status);
+    if (params?.search) sp.set("search", params.search);
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{ items: AdminManagedUser[]; total: number; page: number; limit: number; totalPages: number }>(
+      `/admin/users${q}`,
+      { method: "GET" }
+    );
+  },
+  create: (payload: { email: string; password: string; full_name: string; phone?: string; role: string }) =>
+    request<{ user: AdminManagedUser }>("/admin/users", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: { full_name?: string; phone?: string; role?: string; is_active?: boolean }) =>
+    request<{ user: AdminManagedUser }>(`/admin/users/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  resetPassword: (id: string, newPassword: string) =>
+    request<{ status: string }>(`/admin/users/${id}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify({ new_password: newPassword }),
     }),
 };
 

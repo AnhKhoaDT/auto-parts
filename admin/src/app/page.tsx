@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAdminAuth } from "@/features/auth/useAdminAuth";
-import { adminOrdersApi, adminOverviewApi, AdminOverview } from "@/lib/api";
+import { adminOrdersApi, adminOverviewApi, adminNotificationsApi, AdminOverview } from "@/lib/api";
 import AdminSidebar, { AdminTab } from "@/components/layout/AdminSidebar";
 import AdminTopHeader from "@/components/layout/AdminTopHeader";
 import OrdersTable from "@/features/orders/OrdersTable";
@@ -18,11 +18,15 @@ import VehiclesManager from "@/features/vehicles/VehiclesManager";
 import BrandsManager from "@/features/brands/BrandsManager";
 import InventoryTable from "@/features/inventory/InventoryTable";
 import GaragesTable from "@/features/b2b/GaragesTable";
+import UsersManager from "@/features/users/UsersManager";
 import BannersManager from "@/features/banners/BannersManager";
+import CommunityPostsManager from "@/features/community/CommunityPostsManager";
 import CategoriesManager from "@/features/categories/CategoriesManager";
 import AnalyticsView from "@/features/analytics/AnalyticsView";
+import AuditLogsView from "@/features/audit/AuditLogsView";
 import SiteSettingsManager from "@/features/settings/SiteSettingsManager";
 import NotificationsManager, { AdminNotification } from "@/features/notifications/NotificationsManager";
+import { toast } from "@/components/ui/ToastProvider";
 
 const DEFAULT_ORDERS: AdminOrder[] = [
   {
@@ -178,8 +182,21 @@ const DEFAULT_NOTIFICATIONS: AdminNotification[] = [
 
 // AdminDashboard composes decoupled operation modules for warehouse, fitment, and orders.
 export default function AdminDashboard() {
+  const dict = getDictionary("vi");
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-xs">Loading Admin Portal...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-400 text-xs antialiased">
+          <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-2xl text-center max-w-xs w-full space-y-4">
+            <div className="w-8 h-8 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto" />
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-white tracking-wide">{dict.brand.title}</p>
+              <p className="text-xs text-slate-400">{dict.auth.loading}</p>
+            </div>
+          </div>
+        </div>
+      }
+    >
       <DashboardContent />
     </Suspense>
   );
@@ -189,7 +206,7 @@ function DashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const dict = getDictionary("vi");
-  const { admin, isLoading, fetchAdmin, logout } = useAdminAuth();
+  const { admin, isLoading, hydrateFromCache, fetchAdmin, logout } = useAdminAuth();
 
   const urlTab = searchParams.get("tab") as AdminTab | null;
   const urlSub = searchParams.get("sub") as
@@ -204,9 +221,13 @@ function DashboardContent() {
     "fitment" | "vehicles" | "brands" | "maintenance"
   >(urlSub || "fitment");
   const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const [orders, setOrders] = useState<AdminOrder[]>(DEFAULT_ORDERS);
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState<boolean>(false);
+  const [ordersPage, setOrdersPage] = useState<number>(1);
+  const [ordersTotal, setOrdersTotal] = useState<number>(0);
+  const [ordersTotalPages, setOrdersTotalPages] = useState<number>(1);
   const [parts, setParts] = useState<InventoryPart[]>(INITIAL_PARTS);
-  const [notifications, setNotifications] = useState<AdminNotification[]>(DEFAULT_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<AdminNotification[]>([]);
 
   const [printingOrder, setPrintingOrder] = useState<AdminOrder | null>(null);
   const [showAddPartModal, setShowAddPartModal] = useState(false);
@@ -231,7 +252,7 @@ function DashboardContent() {
     if (newTab !== "vehicles") {
       sp.delete("sub");
     }
-    router.replace(`/?${sp.toString()}`);
+    router.push(`/?${sp.toString()}`);
   };
 
   const handleSubTabChange = (newSub: "fitment" | "vehicles" | "brands" | "maintenance") => {
@@ -239,7 +260,7 @@ function DashboardContent() {
     const sp = new URLSearchParams(window.location.search);
     sp.set("tab", "vehicles");
     sp.set("sub", newSub);
-    router.replace(`/?${sp.toString()}`);
+    router.push(`/?${sp.toString()}`);
   };
 
   useEffect(() => {
@@ -266,25 +287,24 @@ function DashboardContent() {
   };
 
   useEffect(() => {
+    hydrateFromCache();
     fetchAdmin().then((res) => {
-      if (!res) router.push("/dang-nhap");
-    });
-
-    try {
-      const rawNotifs = localStorage.getItem("kv_admin_notifications");
-      if (rawNotifs) {
-        const storedNotifs = JSON.parse(rawNotifs);
-        if (Array.isArray(storedNotifs) && storedNotifs.length > 0) {
-          setNotifications(storedNotifs);
-        }
+      if (!res) {
+        window.location.replace("/dang-nhap");
+      } else {
+        adminNotificationsApi
+          .list()
+          .then((r) => {
+            if (r?.notifications) setNotifications(r.notifications as AdminNotification[]);
+          })
+          .catch(() => {});
       }
-    } catch {
-      // Keep defaults
-    }
-  }, [fetchAdmin, router]);
+    });
+  }, [fetchAdmin]);
 
-  // Fetch overview analytics data only when activeTab is analytics
+  // Fetch overview analytics data only after admin session is verified
   useEffect(() => {
+    if (!admin) return;
     if (activeTab === "analytics") {
       adminOverviewApi
         .getOverview()
@@ -293,69 +313,73 @@ function DashboardContent() {
         })
         .catch(() => {});
     }
-  }, [activeTab]);
+  }, [admin, activeTab]);
 
-  // Fetch orders separately only when activeTab is orders
+  // Fetch paginated orders (50/page) only after admin session is verified
   useEffect(() => {
+    if (!admin) return;
     if (activeTab === "orders") {
+      setOrdersLoading(true);
       adminOrdersApi
-        .getOrders()
+        .getOrders({ page: ordersPage, limit: 50 })
         .then((res) => {
-          if (res?.orders && res.orders.length > 0) {
+          if (res?.orders) {
             setOrders(res.orders as AdminOrder[]);
+            setOrdersTotal(res.total ?? res.orders.length);
+            setOrdersTotalPages(res.totalPages ?? 1);
           }
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => setOrdersLoading(false));
     }
-  }, [activeTab]);
+  }, [admin, activeTab, ordersPage]);
 
   const handleLogout = async () => {
     await logout();
+    toast.info(dict.toast.logoutInfo);
     router.push("/dang-nhap");
   };
 
-  const handleMarkAsRead = (id: string) => {
-    setNotifications((prev) => {
-      const updated = prev.map((n) => (n.id === id ? { ...n, is_read: !n.is_read } : n));
-      try {
-        localStorage.setItem("kv_admin_notifications", JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+  const handleMarkAsRead = async (id: string) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: !n.is_read } : n)));
+    try {
+      await adminNotificationsApi.toggleRead(id);
+      toast.info(dict.toast.notificationsUpdated);
+    } catch {
+      // Revert silently if failed
+    }
   };
 
-  const handleMarkAllAsRead = () => {
-    setNotifications((prev) => {
-      const updated = prev.map((n) => ({ ...n, is_read: true }));
-      try {
-        localStorage.setItem("kv_admin_notifications", JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+  const handleMarkAllAsRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    try {
+      await adminNotificationsApi.markAllRead();
+      toast.success(dict.toast.notificationsUpdated);
+    } catch {}
   };
 
-  const handleDeleteNotification = (id: string) => {
-    setNotifications((prev) => {
-      const updated = prev.filter((n) => n.id !== id);
-      try {
-        localStorage.setItem("kv_admin_notifications", JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+  const handleDeleteNotification = async (id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+    try {
+      await adminNotificationsApi.deleteOne(id);
+    } catch {}
   };
 
-  const handleDeleteAllNotifications = () => {
+  const handleDeleteAllNotifications = async () => {
     setNotifications([]);
     try {
-      localStorage.removeItem("kv_admin_notifications");
+      await adminNotificationsApi.deleteAll();
+      toast.info(dict.toast.notificationsUpdated);
     } catch {}
   };
 
   const handleUpdateOrderStatus = async (orderCode: string, newStatus: AdminOrder["status"]) => {
     try {
       await adminOrdersApi.updateOrderStatus(orderCode, newStatus);
+      toast.success(`${dict.toast.orderStatusUpdated} (#${orderCode})`);
     } catch {
-      // Fallback in case of temporary network issue
+      toast.error(dict.toast.orderStatusFailed);
+      return;
     }
     const updated = orders.map((o) => (o.orderCode === orderCode ? { ...o, status: newStatus } : o));
     setOrders(updated);
@@ -365,18 +389,23 @@ function DashboardContent() {
     setParts((prev) =>
       prev.map((p) => (p.id === partId ? { ...p, stock: Math.max(0, p.stock + delta) } : p))
     );
+    toast.info(dict.toast.stockAdjusted);
   };
 
   const handleAddPart = (newPart: InventoryPart) => {
     setParts([newPart, ...parts]);
+    toast.success(dict.toast.partAdded);
   };
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-xs">
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
-          <span>{dict.auth.loading}</span>
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-400 text-xs antialiased">
+        <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-2xl text-center max-w-xs w-full space-y-4">
+          <div className="w-8 h-8 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto" />
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-white tracking-wide">{dict.brand.title}</p>
+            <p className="text-xs text-slate-400">{dict.auth.loading}</p>
+          </div>
         </div>
       </div>
     );
@@ -440,6 +469,11 @@ function DashboardContent() {
             <OrdersTable
               dict={dict}
               orders={orders}
+              isLoading={ordersLoading}
+              page={ordersPage}
+              totalPages={ordersTotalPages}
+              total={ordersTotal}
+              onPageChange={setOrdersPage}
               onUpdateStatus={handleUpdateOrderStatus}
               onPrintSlip={(ord) => setPrintingOrder(ord)}
             />
@@ -521,19 +555,25 @@ function DashboardContent() {
 
           {activeTab === "categories" && <CategoriesManager dict={dict} />}
 
-          {activeTab === "inventory" && (
-            <InventoryTable
-              dict={dict}
-              parts={parts}
-              onAdjustStock={handleAdjustStock}
-            />
-          )}
+          {activeTab === "inventory" && <InventoryTable dict={dict} />}
 
           {activeTab === "b2b" && <GaragesTable dict={dict} />}
 
+          {activeTab === "users" && <UsersManager dict={dict} />}
+
           {activeTab === "banners" && <BannersManager dict={dict} />}
 
-          {activeTab === "analytics" && <AnalyticsView dict={dict} initialOverview={overview} />}
+          {activeTab === "community" && <CommunityPostsManager dict={dict} />}
+
+          {activeTab === "analytics" && (
+            <AnalyticsView
+              dict={dict}
+              initialOverview={overview}
+              onNavigateToOrders={() => handleTabChange("orders")}
+            />
+          )}
+
+          {activeTab === "audit" && <AuditLogsView dict={dict} />}
 
           {activeTab === "settings" && <SiteSettingsManager dict={dict} />}
         </main>

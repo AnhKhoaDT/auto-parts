@@ -6,6 +6,7 @@ import { ShieldCheck, ShieldAlert, Lock, ArrowRight, Loader2 } from "lucide-reac
 import { getDictionary } from "@/lib/i18n";
 import { adminAuthApi } from "@/lib/api";
 import { useAdminAuth } from "@/features/auth/useAdminAuth";
+import { toast } from "@/components/ui/ToastProvider";
 
 // DangNhapPage serves admin and staff authentication at /dang-nhap.
 export default function DangNhapPage() {
@@ -32,9 +33,11 @@ export default function DangNhapPage() {
       }
 
       setAdmin(res.user);
+      toast.success(dict.toast.loginSuccess);
       router.push("/");
     } catch (err: unknown) {
       const apiErr = err as { code?: string; message?: string };
+      toast.error(dict.toast.loginFailed);
       if (apiErr.code === "INVALID_CREDENTIALS") {
         setErrorMsg(dict.auth.errors.invalidCredentials);
       } else if (apiErr.code === "FORBIDDEN") {

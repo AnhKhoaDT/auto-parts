@@ -9,11 +9,21 @@ import (
 
 // Config holds runtime configuration parsed strictly from environment variables.
 type Config struct {
-	DatabaseURL   string
-	Port          string
-	JWTSecret     string
-	RefreshSecret string
-	Environment   string
+	DatabaseURL            string
+	RedisURL               string
+	Port                   string
+	JWTSecret              string
+	RefreshSecret          string
+	Environment            string
+	CloudinaryCloudName    string
+	CloudinaryAPIKey       string
+	CloudinaryAPISecret    string
+	CloudinaryUploadPreset string
+	R2AccountID            string
+	R2AccessKeyID          string
+	R2SecretAccessKey      string
+	R2BucketName           string
+	R2PublicBaseURL        string
 }
 
 // Load loads environment variables with fail-fast validation on missing keys.
@@ -45,12 +55,27 @@ func Load() (*Config, error) {
 		env = "development"
 	}
 
+	redisURL := os.Getenv("REDIS_URL")
+	if redisURL == "" {
+		redisURL = "redis://localhost:6379"
+	}
+
 	return &Config{
-		DatabaseURL:   dbURL,
-		Port:          port,
-		JWTSecret:     jwtSecret,
-		RefreshSecret: refreshSecret,
-		Environment:   env,
+		DatabaseURL:            dbURL,
+		RedisURL:               redisURL,
+		Port:                   port,
+		JWTSecret:              jwtSecret,
+		RefreshSecret:          refreshSecret,
+		Environment:            env,
+		CloudinaryCloudName:    os.Getenv("CLOUDINARY_CLOUD_NAME"),
+		CloudinaryAPIKey:       os.Getenv("CLOUDINARY_API_KEY"),
+		CloudinaryAPISecret:    os.Getenv("CLOUDINARY_API_SECRET"),
+		CloudinaryUploadPreset: os.Getenv("CLOUDINARY_UPLOAD_PRESET"),
+		R2AccountID:            os.Getenv("R2_ACCOUNT_ID"),
+		R2AccessKeyID:          os.Getenv("R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey:      os.Getenv("R2_SECRET_ACCESS_KEY"),
+		R2BucketName:           os.Getenv("R2_BUCKET_NAME"),
+		R2PublicBaseURL:        os.Getenv("R2_PUBLIC_BASE_URL"),
 	}, nil
 }
 

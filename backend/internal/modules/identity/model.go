@@ -61,3 +61,35 @@ type AuthTokens struct {
 	ExpiresAt    time.Time `json:"expires_at"`
 }
 
+// PaginatedUsers wraps paginated user accounts for admin management.
+type PaginatedUsers struct {
+	Items      []User `json:"items"`
+	Total      int    `json:"total"`
+	Page       int    `json:"page"`
+	Limit      int    `json:"limit"`
+	TotalPages int    `json:"totalPages"`
+}
+
+// AdminCreateUserInput defines payload for admin creating a user account.
+type AdminCreateUserInput struct {
+	Email    string  `json:"email"`
+	Password string  `json:"password"`
+	FullName string  `json:"full_name"`
+	Phone    *string `json:"phone,omitempty"`
+	Role     Role    `json:"role"`
+	IsActive *bool   `json:"is_active,omitempty"`
+}
+
+// AdminUpdateUserInput defines partial updates for an existing user account.
+type AdminUpdateUserInput struct {
+	FullName *string `json:"full_name,omitempty"`
+	Phone    *string `json:"phone,omitempty"`
+	Role     *Role   `json:"role,omitempty"`
+	IsActive *bool   `json:"is_active,omitempty"`
+}
+
+// AdminResetPasswordInput defines password reset payload by admin.
+type AdminResetPasswordInput struct {
+	NewPassword string `json:"new_password"`
+}
+

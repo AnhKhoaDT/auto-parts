@@ -306,14 +306,14 @@ function HoSoContent() {
         {/* Layout with Bento Tabs Sidebar and Content Panel */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Navigation Tab Buttons */}
-          <div className="lg:col-span-1 space-y-2">
+          <div className="lg:col-span-1 bg-white border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100 h-fit">
             <button
               type="button"
               onClick={() => handleTabChange("garage")}
-              className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
+              className={`w-full min-h-[44px] flex items-center justify-between px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
                 activeTab === "garage"
-                  ? "bg-sky-600 text-white shadow-sm"
-                  : "bg-white hover:bg-slate-100 border border-slate-200 text-slate-700"
+                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
               }`}
             >
               <span className="flex items-center gap-2.5">
@@ -321,8 +321,8 @@ function HoSoContent() {
                 <span>{dict.hoSoPage.tabGarage}</span>
               </span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] ${
-                  activeTab === "garage" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                className={`px-2 py-0.5 rounded text-[10px] font-mono ${
+                  activeTab === "garage" ? "bg-sky-600 text-white" : "bg-slate-100 text-slate-600"
                 }`}
               >
                 {vehicles.length}
@@ -332,10 +332,10 @@ function HoSoContent() {
             <button
               type="button"
               onClick={() => handleTabChange("profile")}
-              className={`w-full flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
+              className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
                 activeTab === "profile"
-                  ? "bg-sky-600 text-white shadow-sm"
-                  : "bg-white hover:bg-slate-100 border border-slate-200 text-slate-700"
+                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
               }`}
             >
               <UserIcon className="h-4 w-4" />
@@ -345,10 +345,10 @@ function HoSoContent() {
             <button
               type="button"
               onClick={() => handleTabChange("orders")}
-              className={`w-full flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
+              className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
                 activeTab === "orders"
-                  ? "bg-sky-600 text-white shadow-sm"
-                  : "bg-white hover:bg-slate-100 border border-slate-200 text-slate-700"
+                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
               }`}
             >
               <ShoppingBag className="h-4 w-4" />
@@ -358,10 +358,10 @@ function HoSoContent() {
             <button
               type="button"
               onClick={() => handleTabChange("maintenance")}
-              className={`w-full flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
+              className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
                 activeTab === "maintenance"
-                  ? "bg-sky-600 text-white shadow-sm"
-                  : "bg-white hover:bg-slate-100 border border-slate-200 text-slate-700"
+                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
               }`}
             >
               <Wrench className="h-4 w-4" />

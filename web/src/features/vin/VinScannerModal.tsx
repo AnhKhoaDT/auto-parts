@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { decodeVin, SAMPLE_VINS, DecodedVehicle } from "./vinDecoder";
+import { toast } from "@/components/ui/ToastProvider";
 
 interface VinScannerModalProps {
   isOpen: boolean;
@@ -62,6 +63,7 @@ export default function VinScannerModal({
   const handleApply = () => {
     if (!decoded) return;
     const formatted = `${decoded.make} ${decoded.model} (${decoded.year}) ${decoded.engine}`;
+    toast.success(`${dict.toast.vinDecoded}: ${formatted}`);
     onSelectVehicle(formatted, decoded);
     onClose();
   };

@@ -222,11 +222,11 @@ export default function HeroBannerCarousel({
 
   return (
     <div className="space-y-4">
-      {/* 01. High-Impact Full-Width Carousel Slider with Smooth Slide Transition */}
+      {/* 01. High-Impact Carousel Slider with Distinct Solid Backgrounds */}
       <div
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        className="relative rounded-3xl bg-gradient-to-r from-slate-950 via-slate-900 to-sky-950 text-white shadow-lg overflow-hidden group min-h-[220px] sm:min-h-[260px] flex items-center border border-slate-800"
+        className="relative rounded-2xl bg-slate-900 text-white shadow-sm overflow-hidden group min-h-[210px] sm:min-h-[240px] flex items-center border border-slate-800"
       >
         {/* Sliding Track for Smooth Horizontal Transition */}
         <div
@@ -238,15 +238,16 @@ export default function HeroBannerCarousel({
             const title = b.title || dict.hero.title;
             const subtitle = b.subtitle || dict.hero.subtitle;
             const link = b.link_url || "/phu-tung";
+            const slideBg = idx === 1 ? "bg-sky-900" : idx === 2 ? "bg-slate-800" : "bg-slate-900";
 
             return (
               <div
                 key={b.id || idx}
-                className="w-full min-w-full shrink-0 flex items-center px-16 sm:px-20 py-8"
+                className={`w-full min-w-full shrink-0 flex items-center px-14 sm:px-20 py-8 ${slideBg}`}
               >
-                <div className="relative z-10 w-full max-w-4xl">
+                <div className="relative z-10 w-full max-w-4xl border-l-4 border-sky-400 pl-5">
                   {badge && (
-                    <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-3.5 py-1 text-xs font-semibold text-sky-300">
+                    <div className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300">
                       <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
                       <span>{badge}</span>
                     </div>

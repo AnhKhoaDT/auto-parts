@@ -8,6 +8,8 @@ import (
 	"math/big"
 	"time"
 
+	"autoparts-backend/internal/modules/audit"
+
 	"github.com/google/uuid"
 )
 
@@ -26,14 +28,28 @@ var validStatuses = map[string]bool{
 	"DA_HUY":         true,
 }
 
-// Service coordinates business logic for checkout, status transitions, and garage orders.
-type Service struct {
-	repo *Repository
+// Cache defines Redis key-value caching contract for order operations.
+type Cache interface {
+	GetJSON(ctx context.Context, key string, dest interface{}) (bool, error)
+	SetJSON(ctx context.Context, key string, val interface{}, ttl time.Duration) error
+	Del(ctx context.Context, keys ...string) error
+	FlushPattern(ctx context.Context, pattern string) error
 }
 
-// NewService instantiates order domain service.
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+// Service coordinates business logic for checkout, status transitions, and garage orders.
+type Service struct {
+	repo  *Repository
+	cache Cache
+	audit *audit.Service
+}
+
+// NewService instantiates order domain service with repository, cache, and optional audit service.
+func NewService(repo *Repository, cache Cache, auditSvc ...*audit.Service) *Service {
+	var a *audit.Service
+	if len(auditSvc) > 0 {
+		a = auditSvc[0]
+	}
+	return &Service{repo: repo, cache: cache, audit: a}
 }
 
 // CreateOrder validates line items and assigns unique human-readable code.
@@ -50,12 +66,22 @@ func (s *Service) CreateOrder(ctx context.Context, input CreateOrderInput, userI
 		return nil, fmt.Errorf("generate code: %w", err)
 	}
 
-	return s.repo.CreateOrder(ctx, input, userID, orderCode)
+	order, err := s.repo.CreateOrder(ctx, input, userID, orderCode)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return order, err
 }
 
 // ListAdminOrders returns order list for operations with search and filter.
 func (s *Service) ListAdminOrders(ctx context.Context, status, search string) ([]Order, error) {
 	return s.repo.ListOrders(ctx, status, search)
+}
+
+// ListAdminOrdersPaginated returns paginated orders (50/page) for admin portal.
+func (s *Service) ListAdminOrdersPaginated(ctx context.Context, status, search string, page, limit int) (*PaginatedOrders, error) {
+	return s.repo.ListOrdersPaginated(ctx, status, search, page, limit)
 }
 
 // ListUserOrders returns order history for an authenticated user.
@@ -80,12 +106,31 @@ func (s *Service) UpdateOrderStatus(ctx context.Context, code, newStatus string)
 	if !validStatuses[newStatus] {
 		return ErrInvalidStatus
 	}
-	return s.repo.UpdateOrderStatus(ctx, code, newStatus)
+	err := s.repo.UpdateOrderStatus(ctx, code, newStatus)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return err
 }
 
-// GetAdminOverview aggregates operational dashboard counts and recent orders.
-func (s *Service) GetAdminOverview(ctx context.Context) (*AdminOverview, error) {
-	return s.repo.GetAdminMetrics(ctx)
+// GetAdminOverview aggregates operational dashboard counts with flexible days cache.
+func (s *Service) GetAdminOverview(ctx context.Context, days int) (*AdminOverview, error) {
+	if days <= 0 || days > 90 {
+		days = 7
+	}
+	cacheKey := fmt.Sprintf("admin:metrics:overview:days:%d", days)
+	if s.cache != nil {
+		var overview AdminOverview
+		if ok, _ := s.cache.GetJSON(ctx, cacheKey, &overview); ok {
+			return &overview, nil
+		}
+	}
+	res, err := s.repo.GetAdminMetrics(ctx, days)
+	if err == nil && s.cache != nil {
+		_ = s.cache.SetJSON(ctx, cacheKey, res, 60*time.Second)
+	}
+	return res, err
 }
 
 // generateOrderCode generates standard enterprise code: KV-<YEAR>-<RAND4>.

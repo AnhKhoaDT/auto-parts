@@ -13,10 +13,21 @@ import {
 import type { getDictionary } from "@/lib/i18n";
 import type { AdminOrder } from "./PackingSlipModal";
 import { exportToCsv } from "@/lib/exportCsv";
+import Pagination from "@/components/ui/Pagination";
+import DateRangeFilter, {
+  DateRangeValue,
+  DEFAULT_DATE_RANGE,
+  matchesDateRange,
+} from "@/components/ui/DateRangeFilter";
 
 interface OrdersTableProps {
   dict: ReturnType<typeof getDictionary>;
   orders: AdminOrder[];
+  isLoading?: boolean;
+  page?: number;
+  totalPages?: number;
+  total?: number;
+  onPageChange?: (nextPage: number) => void;
   onUpdateStatus: (orderCode: string, status: AdminOrder["status"]) => void;
   onPrintSlip: (order: AdminOrder) => void;
 }
@@ -25,6 +36,11 @@ interface OrdersTableProps {
 export default function OrdersTable({
   dict,
   orders,
+  isLoading = false,
+  page = 1,
+  totalPages = 1,
+  total = orders.length,
+  onPageChange,
   onUpdateStatus,
   onPrintSlip,
 }: OrdersTableProps) {
@@ -33,6 +49,8 @@ export default function OrdersTable({
   const urlStatus = searchParams.get("status") || "ALL";
 
   const [orderFilter, setOrderFilter] = useState<string>(urlStatus);
+  const [paymentFilter, setPaymentFilter] = useState<string>("ALL");
+  const [dateRange, setDateRange] = useState<DateRangeValue>(DEFAULT_DATE_RANGE);
   const [orderSearch, setOrderSearch] = useState<string>("");
 
   useEffect(() => {
@@ -48,7 +66,7 @@ export default function OrdersTable({
     } else {
       sp.set("status", newStatus);
     }
-    router.replace(`/?${sp.toString()}`);
+    router.push(`/?${sp.toString()}`);
   };
 
   const formatVnd = (amount: number) =>
@@ -56,6 +74,8 @@ export default function OrdersTable({
 
   const filteredOrders = orders.filter((o) => {
     if (orderFilter !== "ALL" && o.status !== orderFilter) return false;
+    if (paymentFilter !== "ALL" && o.paymentMethod !== paymentFilter) return false;
+    if (!matchesDateRange(o.createdAt, dateRange)) return false;
     if (orderSearch.trim()) {
       const q = orderSearch.toLowerCase().trim();
       const matchCode = o.orderCode.toLowerCase().includes(q);
@@ -105,8 +125,8 @@ export default function OrdersTable({
           <p className="text-xs text-slate-500 mt-0.5">{dict.orders.subtitle}</p>
         </div>
 
-        {/* Status Filter Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200">
+        {/* Status Filter Underline Tabs */}
+        <div className="flex flex-wrap items-center gap-4 border-b border-slate-200">
           {[
             { key: "ALL", label: dict.orders.allFilter },
             { key: "DANG_XU_LY", label: dict.orders.processing },
@@ -117,10 +137,10 @@ export default function OrdersTable({
               key={st.key}
               type="button"
               onClick={() => handleFilterChange(st.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`min-h-[40px] px-1 py-2 text-xs font-bold border-b-2 -mb-px transition cursor-pointer ${
                 orderFilter === st.key
-                  ? "bg-sky-600 text-white shadow-xs"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "border-sky-600 text-sky-700"
+                  : "border-transparent text-slate-500 hover:text-slate-900"
               }`}
             >
               {st.label}
@@ -129,31 +149,47 @@ export default function OrdersTable({
         </div>
       </div>
 
-      {/* Search Input and Export Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="bg-white p-2.5 px-3 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-2 max-w-md w-full">
-          <Search className="h-4 w-4 text-slate-400 shrink-0" />
-          <input
-            type="text"
-            value={orderSearch}
-            onChange={(e) => setOrderSearch(e.target.value)}
-            placeholder={dict.orders.searchPlaceholder}
-            className="w-full text-xs outline-hidden text-slate-900 placeholder-slate-400"
-          />
+      {/* Search, Payment, Date Filter and Export Action */}
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 flex-1">
+            <div className="bg-white p-2 px-3 rounded-lg border border-slate-300 focus-within:border-sky-600 flex items-center gap-2 max-w-sm w-full transition">
+              <Search className="h-4 w-4 text-slate-400 shrink-0" />
+              <input
+                type="text"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder={dict.orders.searchPlaceholder}
+                className="w-full text-xs border-0 outline-none focus:outline-none focus:ring-0 bg-transparent text-slate-900 placeholder-slate-400"
+              />
+            </div>
+
+            <select
+              value={paymentFilter}
+              onChange={(e) => setPaymentFilter(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none"
+            >
+              <option value="ALL">{dict.filters.allPayments}</option>
+              <option value="VIETQR">VIETQR</option>
+              <option value="COD">COD</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExportOrders}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-500 text-slate-700 hover:text-emerald-800 text-xs font-bold transition shrink-0 cursor-pointer"
+          >
+            <Download className="h-4 w-4 text-emerald-600" />
+            <span>{dict.orders.exportExcel}</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportOrders}
-          className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-500 text-slate-700 hover:text-emerald-800 text-xs font-bold transition shadow-2xs shrink-0"
-        >
-          <Download className="h-4 w-4 text-emerald-600" />
-          <span>{dict.orders.exportExcel}</span>
-        </button>
+        <DateRangeFilter value={dateRange} onChange={setDateRange} labels={dict.filters} />
       </div>
 
       {/* Orders Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">
@@ -168,7 +204,16 @@ export default function OrdersTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
-              {filteredOrders.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                    <div className="inline-flex items-center gap-2">
+                      <span className="w-4 h-4 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
+                      <span>{dict.auth.loading}</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredOrders.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-slate-400">
                     {dict.orders.empty}
@@ -287,6 +332,19 @@ export default function OrdersTable({
             </tbody>
           </table>
         </div>
+
+        {onPageChange && (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            total={total}
+            limit={50}
+            onPageChange={onPageChange}
+            labelShowing={dict.pagination.showing}
+            labelPrev={dict.pagination.prev}
+            labelNext={dict.pagination.next}
+          />
+        )}
       </div>
     </div>
   );

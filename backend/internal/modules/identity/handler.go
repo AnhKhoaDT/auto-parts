@@ -4,23 +4,32 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
+	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/httpx"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 // Handler exposes HTTP controllers for authentication and session management.
 type Handler struct {
 	svc         *Service
 	environment string
+	audit       *audit.Service
 }
 
 // NewHandler constructs a Handler instance with environment awareness for cookie flags.
-func NewHandler(svc *Service, env string) *Handler {
-	return &Handler{svc: svc, environment: env}
+func NewHandler(svc *Service, env string, auditSvc ...*audit.Service) *Handler {
+	var a *audit.Service
+	if len(auditSvc) > 0 {
+		a = auditSvc[0]
+	}
+	return &Handler{svc: svc, environment: env, audit: a}
 }
 
 // RegisterRoutes binds authentication endpoints to the chi sub-router.
@@ -48,6 +57,129 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 	})
 }
 
+// RegisterAdminUserRoutes mounts user account management endpoints under /api/v1/admin.
+func (h *Handler) RegisterAdminUserRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler) {
+	r.Group(func(admin chi.Router) {
+		admin.Use(authMiddleware)
+		admin.Get("/users", h.AdminListUsers)
+		admin.Post("/users", h.AdminCreateUser)
+		admin.Patch("/users/{id}", h.AdminUpdateUser)
+		admin.Post("/users/{id}/reset-password", h.AdminResetPassword)
+	})
+}
+
+// AdminListUsers returns paginated user accounts for admin management.
+func (h *Handler) AdminListUsers(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("page"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	res, err := h.svc.ListUsers(r.Context(), q.Get("role"), q.Get("status"), q.Get("search"), page, limit)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load users")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, res)
+}
+
+// AdminCreateUser creates a new user account with specified role.
+func (h *Handler) AdminCreateUser(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	var in AdminCreateUserInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON payload")
+		return
+	}
+	user, err := h.svc.AdminCreateUser(r.Context(), in)
+	if err != nil {
+		if errors.Is(err, ErrDuplicateEmail) {
+			httpx.Error(w, http.StatusConflict, "EMAIL_EXISTS", "Email already exists")
+			return
+		}
+		httpx.Error(w, http.StatusBadRequest, "CREATE_FAILED", err.Error())
+		return
+	}
+	if h.audit != nil {
+		h.audit.Log(audit.CreateLogInput{
+			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
+			Action: "USER_CREATE", EntityType: "USER", EntityID: user.ID.String(),
+			Description: "Created user " + user.Email, IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		})
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"user": user})
+}
+
+// AdminUpdateUser updates profile fields, role, or active lock status.
+func (h *Handler) AdminUpdateUser(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	targetID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid user UUID")
+		return
+	}
+	var in AdminUpdateUserInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON payload")
+		return
+	}
+	updated, err := h.svc.AdminUpdateUser(r.Context(), actor.ID, targetID, in)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "UPDATE_FAILED", err.Error())
+		return
+	}
+	if h.audit != nil {
+		h.audit.Log(audit.CreateLogInput{
+			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
+			Action: "USER_UPDATE", EntityType: "USER", EntityID: updated.ID.String(),
+			Description: "Updated user " + updated.Email, IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		})
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"user": updated})
+}
+
+// AdminResetPassword sets a new password for a user account.
+func (h *Handler) AdminResetPassword(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	targetID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid user UUID")
+		return
+	}
+	var in AdminResetPasswordInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON payload")
+		return
+	}
+	if err := h.svc.AdminResetPassword(r.Context(), targetID, in.NewPassword); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "RESET_FAILED", err.Error())
+		return
+	}
+	if h.audit != nil {
+		h.audit.Log(audit.CreateLogInput{
+			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
+			Action: "USER_RESET_PASSWORD", EntityType: "USER", EntityID: targetID.String(),
+			Description: "Reset password for user " + targetID.String(), IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		})
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
 // AdminLogin authenticates administrative accounts only.
 func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 	var in LoginInput
@@ -58,16 +190,37 @@ func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 
 	tokens, err := h.svc.Login(r.Context(), in)
 	if err != nil {
+		if h.audit != nil {
+			h.audit.Log(audit.CreateLogInput{
+				ActorEmail: in.Email, ActorRole: "ADMIN", Action: "AUTH_ADMIN_LOGIN",
+				EntityType: "USER", Description: "Admin login failed: " + in.Email,
+				IPAddress: r.RemoteAddr, Status: "FAILED",
+			})
+		}
 		httpx.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Incorrect email or password")
 		return
 	}
 
 	if tokens.User.Role != RoleAdmin {
+		if h.audit != nil {
+			h.audit.Log(audit.CreateLogInput{
+				ActorID: &tokens.User.ID, ActorEmail: tokens.User.Email, ActorRole: string(tokens.User.Role),
+				Action: "AUTH_ADMIN_LOGIN", EntityType: "USER", EntityID: tokens.User.ID.String(),
+				Description: "Non-admin attempted admin portal login", IPAddress: r.RemoteAddr, Status: "FAILED",
+			})
+		}
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only ADMIN can access admin portal")
 		return
 	}
 
 	h.setAdminAuthCookies(w, tokens)
+	if h.audit != nil {
+		h.audit.Log(audit.CreateLogInput{
+			ActorID: &tokens.User.ID, ActorEmail: tokens.User.Email, ActorRole: string(tokens.User.Role),
+			Action: "AUTH_ADMIN_LOGIN", EntityType: "USER", EntityID: tokens.User.ID.String(),
+			Description: "Admin signed in to portal", IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		})
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"user": tokens.User,
 	})
@@ -126,6 +279,12 @@ func (h *Handler) AdminLogout(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 
+	if h.audit != nil {
+		h.audit.Log(audit.CreateLogInput{
+			ActorRole: "ADMIN", Action: "AUTH_ADMIN_LOGOUT", EntityType: "USER",
+			Description: "Admin signed out from portal", IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		})
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"status": "logged_out"})
 }
 
@@ -152,6 +311,13 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.setUserAuthCookies(w, tokens)
+	if h.audit != nil {
+		h.audit.Log(audit.CreateLogInput{
+			ActorID: &tokens.User.ID, ActorEmail: tokens.User.Email, ActorRole: string(tokens.User.Role),
+			Action: "AUTH_REGISTER", EntityType: "USER", EntityID: tokens.User.ID.String(),
+			Description: "New account registered: " + tokens.User.Email, IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		})
+	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{
 		"user": tokens.User,
 	})
@@ -167,11 +333,25 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 
 	tokens, err := h.svc.Login(r.Context(), in)
 	if err != nil {
+		if h.audit != nil {
+			h.audit.Log(audit.CreateLogInput{
+				ActorEmail: in.Email, ActorRole: "CUSTOMER", Action: "AUTH_LOGIN",
+				EntityType: "USER", Description: "Customer login failed: " + in.Email,
+				IPAddress: r.RemoteAddr, Status: "FAILED",
+			})
+		}
 		httpx.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Incorrect email or password")
 		return
 	}
 
 	h.setUserAuthCookies(w, tokens)
+	if h.audit != nil {
+		h.audit.Log(audit.CreateLogInput{
+			ActorID: &tokens.User.ID, ActorEmail: tokens.User.Email, ActorRole: string(tokens.User.Role),
+			Action: "AUTH_LOGIN", EntityType: "USER", EntityID: tokens.User.ID.String(),
+			Description: "User signed in: " + tokens.User.Email, IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		})
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"user": tokens.User,
 	})
@@ -262,6 +442,12 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 
+	if h.audit != nil {
+		h.audit.Log(audit.CreateLogInput{
+			ActorRole: "CUSTOMER", Action: "AUTH_LOGOUT", EntityType: "USER",
+			Description: "User signed out", IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		})
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"status": "logged_out"})
 }
 

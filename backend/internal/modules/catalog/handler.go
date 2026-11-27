@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
+	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/httpx"
 
@@ -16,11 +18,43 @@ import (
 // Handler processes HTTP requests for catalog search and customer garage.
 type Handler struct {
 	service Service
+	audit   *audit.Service
 }
 
 // NewHandler creates a catalog HTTP handler instance.
-func NewHandler(service Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service Service, auditSvc ...*audit.Service) *Handler {
+	var a *audit.Service
+	if len(auditSvc) > 0 {
+		a = auditSvc[0]
+	}
+	return &Handler{service: service, audit: a}
+}
+
+func (h *Handler) logAudit(r *http.Request, action, entityType, entityID, desc string, meta map[string]any) {
+	if h.audit == nil {
+		return
+	}
+	var actorID *uuid.UUID
+	email := ""
+	role := "SYSTEM"
+	if actor, err := authz.GetActor(r.Context()); err == nil && actor.ID != uuid.Nil {
+		id := actor.ID
+		actorID = &id
+		email = actor.Email
+		role = actor.Role
+	}
+	h.audit.Log(audit.CreateLogInput{
+		ActorID:     actorID,
+		ActorEmail:  email,
+		ActorRole:   role,
+		Action:      action,
+		EntityType:  entityType,
+		EntityID:    entityID,
+		Description: desc,
+		Metadata:    meta,
+		IPAddress:   r.RemoteAddr,
+		Status:      "SUCCESS",
+	})
 }
 
 // RegisterRoutes mounts public catalog endpoints and protected garage routes.
@@ -79,6 +113,18 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 		// CMS Site Settings admin endpoints
 		garage.Get("/admin/settings", h.AdminGetSiteSettings)
 		garage.Put("/admin/settings", h.AdminUpdateSiteSettings)
+
+		// Inventory & Products admin CRUD endpoints
+		garage.Get("/admin/products", h.AdminListProducts)
+		garage.Post("/admin/products", h.AdminCreateProduct)
+		garage.Put("/admin/products/{id}", h.AdminUpdateProduct)
+		garage.Patch("/admin/products/{id}/stock", h.AdminAdjustProductStock)
+		garage.Delete("/admin/products/{id}", h.AdminDeleteProduct)
+
+		// Fitment compatibility matrix endpoints
+		garage.Get("/admin/fitment", h.AdminListFitment)
+		garage.Post("/admin/products/{id}/compatibilities", h.AdminUpsertCompatibility)
+		garage.Delete("/admin/products/{id}/compatibilities/{vehicleId}", h.AdminDeleteCompatibility)
 	})
 }
 
@@ -122,6 +168,12 @@ func (h *Handler) GetProducts(w http.ResponseWriter, r *http.Request) {
 		if parsed, err := uuid.Parse(vIDStr); err == nil {
 			filter.VehicleID = &parsed
 		}
+	}
+	if mk := strings.TrimSpace(q.Get("make")); mk != "" && !strings.EqualFold(mk, "ALL") {
+		filter.Make = &mk
+	}
+	if md := strings.TrimSpace(q.Get("model")); md != "" && !strings.EqualFold(md, "ALL") {
+		filter.Model = &md
 	}
 	if cat := q.Get("category"); cat != "" {
 		filter.CategorySlug = &cat
@@ -258,6 +310,7 @@ func (h *Handler) AddUserVehicle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"vehicle": created})
+	h.logAudit(r, "GARAGE_VEHICLE_ADD", "USER_VEHICLE", created.ID.String(), "Added vehicle "+in.Make+" "+in.Model, nil)
 }
 
 // DeleteUserVehicle removes a vehicle from customer garage.
@@ -280,6 +333,7 @@ func (h *Handler) DeleteUserVehicle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	h.logAudit(r, "GARAGE_VEHICLE_REMOVE", "USER_VEHICLE", id.String(), "Removed garage vehicle "+id.String(), nil)
 }
 
 // MarkDefaultVehicle switches default vehicle used for storefront compatibility matching.
@@ -302,6 +356,7 @@ func (h *Handler) MarkDefaultVehicle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "updated"})
+	h.logAudit(r, "GARAGE_VEHICLE_DEFAULT", "USER_VEHICLE", id.String(), "Set default garage vehicle "+id.String(), nil)
 }
 
 // GetMaintenanceMilestones returns periodic service intervals for specified make and model.
@@ -336,6 +391,7 @@ func (h *Handler) CreateMaintenanceMilestone(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"milestone": created})
+	h.logAudit(r, "MAINTENANCE_MILESTONE_CREATE", "VEHICLE", created.ID.String(), "Created maintenance milestone "+created.Title, nil)
 }
 
 // GetServiceLogs returns recorded service records for customer vehicles.
@@ -375,6 +431,7 @@ func (h *Handler) CreateServiceLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"log": logEntry})
+	h.logAudit(r, "SERVICE_LOG_CREATE", "MAINTENANCE", logEntry.ID.String(), "Created maintenance service log", nil)
 }
 
 // DeleteServiceLog removes a service log belonging to the authenticated customer.
@@ -397,6 +454,7 @@ func (h *Handler) DeleteServiceLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	h.logAudit(r, "SERVICE_LOG_DELETE", "MAINTENANCE", logID.String(), "Deleted log entry "+logID.String(), nil)
 }
 
 // GetBanners returns active marketing banners for the storefront.
@@ -445,6 +503,7 @@ func (h *Handler) AdminCreateBanner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"banner": created})
+	h.logAudit(r, "BANNER_CREATE", "BANNER", created.ID.String(), "Created banner "+created.Title, nil)
 }
 
 // AdminUpdateBanner modifies existing banner parameters.
@@ -474,6 +533,7 @@ func (h *Handler) AdminUpdateBanner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]interface{}{"banner": updated})
+	h.logAudit(r, "BANNER_UPDATE", "BANNER", bannerID.String(), "Updated banner "+updated.Title, nil)
 }
 
 // AdminDeleteBanner deletes a promotional banner.
@@ -496,6 +556,7 @@ func (h *Handler) AdminDeleteBanner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	h.logAudit(r, "BANNER_DELETE", "BANNER", bannerID.String(), "Deleted banner "+bannerID.String(), nil)
 }
 
 // AdminListCategories returns all component categories for management.
@@ -534,6 +595,7 @@ func (h *Handler) AdminCreateCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"category": created})
+	h.logAudit(r, "CATEGORY_CREATE", "CATEGORY", created.Code, "Created category "+created.Name, map[string]any{"code": created.Code, "slug": created.Slug})
 }
 
 // AdminUpdateCategory modifies existing component category properties.
@@ -563,6 +625,7 @@ func (h *Handler) AdminUpdateCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]interface{}{"category": updated})
+	h.logAudit(r, "CATEGORY_UPDATE", "CATEGORY", updated.Code, "Updated category "+updated.Name, map[string]any{"code": updated.Code, "slug": updated.Slug, "isActive": updated.IsActive})
 }
 
 // AdminDeleteCategory removes a component category.
@@ -585,6 +648,7 @@ func (h *Handler) AdminDeleteCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	h.logAudit(r, "CATEGORY_DELETE", "CATEGORY", categoryID.String(), "Deleted category "+categoryID.String(), nil)
 }
 
 // AdminListBrands returns all automotive brands for administration.
@@ -623,6 +687,7 @@ func (h *Handler) AdminCreateBrand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"brand": created})
+	h.logAudit(r, "BRAND_CREATE", "BRAND", created.Slug, "Created brand "+created.Name, nil)
 }
 
 // AdminUpdateBrand modifies an existing automotive brand.
@@ -652,6 +717,7 @@ func (h *Handler) AdminUpdateBrand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]interface{}{"brand": updated})
+	h.logAudit(r, "BRAND_UPDATE", "BRAND", updated.Slug, "Updated brand "+updated.Name, nil)
 }
 
 // AdminDeleteBrand removes an automotive brand.
@@ -674,6 +740,7 @@ func (h *Handler) AdminDeleteBrand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	h.logAudit(r, "BRAND_DELETE", "BRAND", brandID.String(), "Deleted brand "+brandID.String(), nil)
 }
 
 // AdminListVehicles returns vehicle specifications.
@@ -713,6 +780,7 @@ func (h *Handler) AdminCreateVehicle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"vehicle": created})
+	h.logAudit(r, "VEHICLE_CREATE", "VEHICLE", created.ID.String(), "Created vehicle "+created.Make+" "+created.Model, nil)
 }
 
 // AdminUpdateVehicle modifies an existing automotive specification.
@@ -742,6 +810,7 @@ func (h *Handler) AdminUpdateVehicle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]interface{}{"vehicle": updated})
+	h.logAudit(r, "VEHICLE_UPDATE", "VEHICLE", vehicleID.String(), "Updated vehicle "+updated.Make+" "+updated.Model, nil)
 }
 
 // AdminDeleteVehicle removes an automotive model specification.
@@ -764,6 +833,7 @@ func (h *Handler) AdminDeleteVehicle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	h.logAudit(r, "VEHICLE_DELETE", "VEHICLE", vehicleID.String(), "Deleted vehicle "+vehicleID.String(), nil)
 }
 
 // GetSiteSettings returns website header, footer, and commitment configurations.
@@ -812,6 +882,7 @@ func (h *Handler) AdminUpdateSiteSettings(w http.ResponseWriter, r *http.Request
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"settings": updated})
+	h.logAudit(r, "SETTINGS_UPDATE", "SETTINGS", "default", "Updated site settings configuration", nil)
 }
 
 // GetHomeOverview returns aggregated metadata for the storefront homepage.
@@ -822,5 +893,199 @@ func (h *Handler) GetHomeOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, overview)
+}
+
+// AdminListProducts returns paginated (50/page) products with shelf metadata.
+func (h *Handler) AdminListProducts(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage inventory")
+		return
+	}
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("page"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	var catID *uuid.UUID
+	if cStr := q.Get("categoryId"); cStr != "" {
+		if parsed, err := uuid.Parse(cStr); err == nil {
+			catID = &parsed
+		}
+	}
+	res, err := h.service.GetAdminProducts(r.Context(), AdminProductFilter{
+		CategoryID:  catID,
+		StockStatus: q.Get("stockStatus"),
+		Search:      q.Get("search"),
+		Page:        page,
+		Limit:       limit,
+	})
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve inventory")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, res)
+}
+
+// AdminCreateProduct creates a new spare part SKU.
+func (h *Handler) AdminCreateProduct(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can create products")
+		return
+	}
+	var in CreateProductInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid JSON payload")
+		return
+	}
+	created, err := h.service.CreateProduct(r.Context(), in)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"product": created})
+	h.logAudit(r, "PRODUCT_CREATE", "PRODUCT", created.SKU, "Created product "+created.Name, nil)
+}
+
+// AdminUpdateProduct updates an existing spare part SKU.
+func (h *Handler) AdminUpdateProduct(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can update products")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid product UUID")
+		return
+	}
+	var in UpdateProductInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid JSON payload")
+		return
+	}
+	updated, err := h.service.UpdateProduct(r.Context(), id, in)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"product": updated})
+	h.logAudit(r, "PRODUCT_UPDATE", "PRODUCT", updated.SKU, "Updated product "+updated.Name, nil)
+}
+
+// AdminAdjustProductStock updates stock quantity and shelf bin location.
+func (h *Handler) AdminAdjustProductStock(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can adjust inventory")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid product UUID")
+		return
+	}
+	var in AdjustStockInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid JSON payload")
+		return
+	}
+	updated, err := h.service.AdjustProductStock(r.Context(), id, in)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"product": updated})
+	h.logAudit(r, "INVENTORY_UPDATE", "PRODUCT", updated.SKU, "Adjusted stock/shelf for "+updated.Name, map[string]any{
+		"stockQuantity":     updated.StockQuantity,
+		"warehouseLocation": updated.WarehouseLocation,
+	})
+}
+
+// AdminDeleteProduct deletes a product SKU from inventory.
+func (h *Handler) AdminDeleteProduct(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can delete products")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid product UUID")
+		return
+	}
+	if err := h.service.DeleteProduct(r.Context(), id); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete product")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+	h.logAudit(r, "PRODUCT_DELETE", "PRODUCT", id.String(), "Deleted product "+id.String(), nil)
+}
+
+// AdminListFitment returns paginated fitment matrix with batch-loaded compatibilities.
+func (h *Handler) AdminListFitment(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage fitment")
+		return
+	}
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("page"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	res, err := h.service.GetFitmentMatrix(r.Context(), q.Get("search"), page, limit)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve fitment matrix")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, res)
+}
+
+// AdminUpsertCompatibility links a vehicle model to a product.
+func (h *Handler) AdminUpsertCompatibility(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage fitment")
+		return
+	}
+	productID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid product UUID")
+		return
+	}
+	var in UpsertCompatibilityInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid JSON payload")
+		return
+	}
+	if err := h.service.UpsertCompatibility(r.Context(), productID, in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "linked"})
+	h.logAudit(r, "FITMENT_LINK", "PRODUCT", productID.String(), "Linked vehicle "+in.VehicleID.String()+" to product", nil)
+}
+
+// AdminDeleteCompatibility unlinks a vehicle model from a product.
+func (h *Handler) AdminDeleteCompatibility(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage fitment")
+		return
+	}
+	productID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid product UUID")
+		return
+	}
+	vehicleID, err := uuid.Parse(chi.URLParam(r, "vehicleId"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid vehicle UUID")
+		return
+	}
+	if err := h.service.DeleteCompatibility(r.Context(), productID, vehicleID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to unlink compatibility")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "unlinked"})
+	h.logAudit(r, "FITMENT_UNLINK", "PRODUCT", productID.String(), "Unlinked vehicle "+vehicleID.String()+" from product", nil)
 }
 

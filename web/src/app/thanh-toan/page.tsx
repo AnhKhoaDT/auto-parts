@@ -141,8 +141,11 @@ export default function CheckoutPage() {
       if (res?.order?.orderCode) {
         newCode = res.order.orderCode;
       }
+      const { toast } = await import("@/components/ui/ToastProvider");
+      toast.success(`${dict.toast.orderCreated} (#${newCode})`);
     } catch {
-      // Backend transaction fallback
+      const { toast } = await import("@/components/ui/ToastProvider");
+      toast.warning(dict.toast.orderFailed);
     }
 
     setOrderCode(newCode);

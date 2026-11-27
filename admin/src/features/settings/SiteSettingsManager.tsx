@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { adminSettingsApi, FooterLinkItem, SiteSettings, ValuePropItem } from "@/lib/api";
+import { toast } from "@/components/ui/ToastProvider";
 
 interface SiteSettingsManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -25,45 +26,30 @@ interface SiteSettingsManagerProps {
 
 type TabKey = "general" | "company" | "footer" | "value_props";
 
-const DEFAULT_SETTINGS: SiteSettings = {
-  id: "default",
-  hotline: "097 3333 217",
-  zalo: "097 3333 217",
-  working_hours: "T2 - T7: 8:00 - 17:30",
-  announcement: "100% Phụ tùng chính hãng & OEM chuẩn mã",
-  company_name: "CÔNG TY TNHH PHỤ TÙNG Ô TÔ KV",
-  support_email: "hotro@phutungotokv.vn",
-  headquarters_address: "467 An Dương Vương, Phường Chợ Quán, Quận 5, TP. Hồ Chí Minh",
-  warehouse_address: "Chi nhánh kho Bắc: 88 Tam Trinh, Quận Hoàng Mai, Hà Nội",
-  copyright_text: "© 2026 AutoParts Store. Toàn bộ bản quyền được bảo hộ. Thiết kế công thái học theo tiêu chuẩn phụ tùng ô tô.",
-  payment_desc: "Hỗ trợ chuyển khoản VietQR, COD nhận hàng kiểm tra, thẻ tín dụng & bảo lãnh công nợ Gara.",
-  payment_methods: ["VietQR", "COD", "Visa / Master"],
-  customer_support_links: [
-    { title: "Hướng dẫn tra 17 ký tự số khung VIN", url: "#" },
-    { title: "Chính sách kích hoạt bảo hành QR", url: "/bao-hanh" },
-    { title: "Chính sách đổi trả trong 7 ngày", url: "#" },
-    { title: "Chính sách giao hỏa tốc 2H cho Gara", url: "#" },
-  ],
-  about_links: [
-    { title: "Giới thiệu giải pháp số hóa phụ tùng", url: "#" },
-    { title: "Cam kết phân cấp chuẩn OEM 100%", url: "#" },
-    { title: "Mạng lưới Gara đối tác toàn quốc", url: "#" },
-    { title: "Tuyển dụng kỹ sư phụ tùng", url: "#" },
-  ],
-  value_props: [
-    { id: "vp1", title: "Chuẩn mã lắp vừa 100%", description: "Đối soát chéo dữ liệu EPC hãng trước khi giao", icon: "ShieldCheck" },
-    { id: "vp2", title: "Giao hỏa tốc 2H", description: "Hỗ trợ gara nhận hàng nhanh kịp tiến độ sửa xe", icon: "Zap" },
-    { id: "vp3", title: "Bảo hành QR điện tử", description: "Kích hoạt bằng mã QR dán trên từng chi tiết", icon: "CheckCircle2" },
-    { id: "vp4", title: "Đổi trả 7 ngày", description: "Đổi mới lập tức nếu có bất kỳ sai lệch kích thước", icon: "Clock" },
-  ],
-  updated_at: new Date().toISOString(),
+const EMPTY_SETTINGS: SiteSettings = {
+  id: "",
+  hotline: "",
+  zalo: "",
+  working_hours: "",
+  announcement: "",
+  company_name: "",
+  support_email: "",
+  headquarters_address: "",
+  warehouse_address: "",
+  copyright_text: "",
+  payment_desc: "",
+  payment_methods: [],
+  customer_support_links: [],
+  about_links: [],
+  value_props: [],
+  updated_at: "",
 };
 
 // SiteSettingsManager provides industrial CMS controls with pure PostgreSQL persistence and tabbed layout.
 export default function SiteSettingsManager({ dict }: SiteSettingsManagerProps) {
   const [activeTab, setActiveTab] = useState<TabKey>("general");
-  const [savedSettings, setSavedSettings] = useState<SiteSettings>(DEFAULT_SETTINGS);
-  const [formSettings, setFormSettings] = useState<SiteSettings>(DEFAULT_SETTINGS);
+  const [savedSettings, setSavedSettings] = useState<SiteSettings>(EMPTY_SETTINGS);
+  const [formSettings, setFormSettings] = useState<SiteSettings>(EMPTY_SETTINGS);
   const [paymentMethodsStr, setPaymentMethodsStr] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -76,12 +62,12 @@ export default function SiteSettingsManager({ dict }: SiteSettingsManagerProps) 
       .then((res) => {
         if (isMounted && res.settings) {
           const loaded: SiteSettings = {
-            ...DEFAULT_SETTINGS,
+            ...EMPTY_SETTINGS,
             ...res.settings,
-            payment_methods: res.settings.payment_methods || DEFAULT_SETTINGS.payment_methods,
-            customer_support_links: res.settings.customer_support_links || DEFAULT_SETTINGS.customer_support_links,
-            about_links: res.settings.about_links || DEFAULT_SETTINGS.about_links,
-            value_props: res.settings.value_props || DEFAULT_SETTINGS.value_props,
+            payment_methods: res.settings.payment_methods || [],
+            customer_support_links: res.settings.customer_support_links || [],
+            about_links: res.settings.about_links || [],
+            value_props: res.settings.value_props || [],
           };
           setSavedSettings(loaded);
           setFormSettings(loaded);
@@ -174,10 +160,11 @@ export default function SiteSettingsManager({ dict }: SiteSettingsManagerProps) 
         setSavedSettings(updated);
         setFormSettings(updated);
         setPaymentMethodsStr(updated.payment_methods.join(", "));
-        setNotification({ type: "success", message: dict.siteSettings.saveSuccess });
+        toast.success(dict.toast.settingsSaved);
       }
     } catch (err: any) {
       setNotification({ type: "error", message: err?.message || dict.siteSettings.saveError });
+      toast.error(dict.toast.settingsError);
     } finally {
       setIsSaving(false);
     }

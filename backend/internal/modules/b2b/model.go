@@ -14,6 +14,7 @@ type Garage struct {
 	ManagerName     string    `json:"manager_name"`
 	Phone           string    `json:"phone"`
 	Address         string    `json:"address"`
+	Province        string    `json:"province"`
 	Tier            string    `json:"tier"`
 	DiscountPercent int       `json:"discount_percent"`
 	CreditLimit     int64     `json:"credit_limit"`
@@ -30,6 +31,27 @@ type B2BMetrics struct {
 	TotalCurrentDebt int64    `json:"totalCurrentDebt"`
 	ActiveGarages    int      `json:"activeGarages"`
 	Garages          []Garage `json:"garages"`
+	Provinces        []string `json:"provinces"`
+	Total            int      `json:"total"`
+	Page             int      `json:"page"`
+	Limit            int      `json:"limit"`
+	TotalPages       int      `json:"totalPages"`
+}
+
+// GarageOrderSummary summarizes recent orders placed by a partner garage.
+type GarageOrderSummary struct {
+	OrderCode     string    `json:"orderCode"`
+	TotalAmount   int64     `json:"totalAmount"`
+	PaymentMethod string    `json:"paymentMethod"`
+	Status        string    `json:"status"`
+	VINNote       string    `json:"vinNote"`
+	CreatedAt     time.Time `json:"createdAt"`
+}
+
+// GarageDetail wraps garage profile with recent order history.
+type GarageDetail struct {
+	Garage       Garage               `json:"garage"`
+	RecentOrders []GarageOrderSummary `json:"recentOrders"`
 }
 
 // CreateGarageInput defines parameters for onboarding a new garage.
@@ -39,9 +61,24 @@ type CreateGarageInput struct {
 	ManagerName     string `json:"manager_name"`
 	Phone           string `json:"phone"`
 	Address         string `json:"address"`
+	Province        string `json:"province"`
 	Tier            string `json:"tier"`
 	DiscountPercent int    `json:"discount_percent"`
 	CreditLimit     int64  `json:"credit_limit"`
+}
+
+// UpdateGarageInput modifies partner garage profile, credit limit, or discount tier.
+type UpdateGarageInput struct {
+	Name            *string `json:"name,omitempty"`
+	ManagerName     *string `json:"manager_name,omitempty"`
+	Phone           *string `json:"phone,omitempty"`
+	Address         *string `json:"address,omitempty"`
+	Province        *string `json:"province,omitempty"`
+	Tier            *string `json:"tier,omitempty"`
+	DiscountPercent *int    `json:"discount_percent,omitempty"`
+	CreditLimit     *int64  `json:"credit_limit,omitempty"`
+	CurrentDebt     *int64  `json:"current_debt,omitempty"`
+	Status          *string `json:"status,omitempty"`
 }
 
 // UpdateGarageStatusInput modifies partnership standing.

@@ -220,39 +220,37 @@ function WarrantyContent() {
           <span className="font-semibold text-slate-900">{wp.breadcrumbWarranty}</span>
         </div>
 
-        {/* Page Header */}
-        <div className="mb-6 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
-          <div className="max-w-2xl">
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-              <QrCode className="h-6 w-6 text-sky-600" />
+        {/* Editorial Header & Compact Search */}
+        <div className="mb-6 border-b border-slate-200 pb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+          <div className="max-w-2xl border-l-4 border-sky-600 pl-4 space-y-1">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+              <QrCode className="h-5 w-5 text-sky-600 shrink-0" />
               <span>{wp.title}</span>
             </h1>
-            <p className="text-xs text-slate-500 mt-1">{wp.subtitle}</p>
+            <p className="text-xs text-slate-600">{wp.subtitle}</p>
           </div>
 
-          {/* Search Box */}
-          <form onSubmit={handleSearchSubmit} className="mt-5 max-w-xl">
+          <form onSubmit={handleSearchSubmit} className="w-full lg:max-w-md space-y-2">
             <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+              <div className="flex items-center gap-2 flex-1 bg-white border border-slate-300 focus-within:border-sky-600 rounded-lg px-3 h-11 transition">
+                <Search className="h-4 w-4 text-slate-400 shrink-0" />
                 <input
                   type="text"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder={wp.inputPlaceholder}
-                  className="w-full h-11 pl-10 pr-3 rounded-xl border border-slate-300 text-xs font-mono font-bold focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
+                  className="w-full text-xs font-mono font-bold text-slate-900 bg-transparent border-0 outline-none focus:outline-none focus:ring-0"
                 />
               </div>
               <button
                 type="submit"
-                className="px-5 h-11 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition shadow-sm shrink-0 flex items-center gap-2"
+                className="px-4 h-11 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition shrink-0"
               >
-                <span>{wp.btnSearch}</span>
+                {wp.btnSearch}
               </button>
             </div>
 
-            {/* Quick sample chips */}
-            <div className="flex flex-wrap items-center gap-2 mt-3 text-[11px] text-slate-500">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
               <span className="font-semibold">{wp.sampleCodes}</span>
               <button
                 type="button"
@@ -260,9 +258,9 @@ function WarrantyContent() {
                   setSearchInput("KV-WAR-2026-04465");
                   performSearch("KV-WAR-2026-04465");
                 }}
-                className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-sky-50 hover:text-sky-600 font-mono transition"
+                className="px-2 py-0.5 rounded bg-slate-100 hover:bg-sky-50 hover:text-sky-700 font-mono transition"
               >
-                KV-WAR-2026-04465 (Đang bảo hành)
+                KV-WAR-2026-04465
               </button>
               <button
                 type="button"
@@ -270,133 +268,125 @@ function WarrantyContent() {
                   setSearchInput("KV-WAR-2026-NEW");
                   performSearch("KV-WAR-2026-NEW");
                 }}
-                className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-sky-50 hover:text-sky-600 font-mono transition"
+                className="px-2 py-0.5 rounded bg-slate-100 hover:bg-sky-50 hover:text-sky-700 font-mono transition"
               >
-                KV-WAR-2026-NEW (Chưa kích hoạt)
+                KV-WAR-2026-NEW
               </button>
             </div>
           </form>
         </div>
 
-        {/* Content Section: Warranty Card & Details */}
+        {/* Content Section: Warranty Certificate & Policies */}
         {hasSearched && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {activeRecord ? (
               <>
-                {/* Left Column: Official Electronic Warranty Card (7 cols) */}
-                <div className="lg:col-span-7 space-y-6">
-                  {/* Holographic Card Container */}
-                  <div className="bg-gradient-to-br from-slate-900 via-slate-850 to-slate-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-800 relative overflow-hidden">
-                    {/* Anti-counterfeiting decorative mesh */}
-                    <div className="absolute -right-12 -top-12 w-48 h-48 bg-sky-500/10 rounded-full blur-2xl pointer-events-none" />
-                    <div className="absolute -left-12 -bottom-12 w-48 h-48 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
-
-                    {/* Card Top: KV Brand & Status Badge */}
-                    <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+                {/* Left Column: Clean Electronic Warranty Certificate (7 cols) */}
+                <div className="lg:col-span-7 space-y-5">
+                  <div className="bg-white rounded-xl border border-slate-200 border-t-4 border-t-sky-600 p-5 sm:p-6">
+                    {/* Top: Brand & Status */}
+                    <div className="flex items-center justify-between pb-4 border-b border-slate-100">
                       <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-black text-sky-400 text-sm tracking-wider">
-                            {wp.cardCompany}
-                          </span>
-                        </div>
-                        <span className="text-[10px] text-slate-400 block tracking-widest uppercase mt-0.5">
+                        <span className="font-black text-sky-700 text-xs tracking-wider uppercase block">
+                          {wp.cardCompany}
+                        </span>
+                        <span className="text-[11px] text-slate-500 block mt-0.5">
                           {wp.cardTitle}
                         </span>
                       </div>
 
                       {activeRecord.status === "ACTIVE" ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>{wp.statusActive}</span>
                         </span>
                       ) : activeRecord.status === "PENDING" ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-amber-500/20 text-amber-400 border border-amber-500/40">
-                          <Clock className="h-3.5 w-3.5 text-amber-400" />
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                          <Clock className="h-3.5 w-3.5" />
                           <span>{wp.statusPending}</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-rose-500/20 text-rose-400 border border-rose-500/40">
-                          <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                          <AlertTriangle className="h-3.5 w-3.5" />
                           <span>{wp.statusExpired}</span>
                         </span>
                       )}
                     </div>
 
-                    {/* Card Body: Part & Code */}
-                    <div className="my-6 space-y-4">
+                    {/* Part Info & Technical Specs */}
+                    <div className="my-5 space-y-4">
                       <div>
                         <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
                           {wp.partName}
                         </span>
-                        <h2 className="text-base sm:text-lg font-black text-white mt-0.5">
+                        <h2 className="text-base sm:text-lg font-black text-slate-900 mt-0.5">
                           {activeRecord.partName}
                         </h2>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 text-xs">
+                      <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 py-3.5 border-y border-slate-100 text-xs">
                         <div>
-                          <span className="text-[10px] text-slate-400 block">{wp.oemNumber}</span>
-                          <span className="font-mono font-bold text-sky-300">
+                          <dt className="text-[10px] text-slate-500 font-semibold">{wp.oemNumber}</dt>
+                          <dd className="font-mono font-bold text-sky-700 mt-0.5">
                             {activeRecord.oemNumber}
-                          </span>
+                          </dd>
                         </div>
                         <div>
-                          <span className="text-[10px] text-slate-400 block">{wp.brand}</span>
-                          <span className="font-bold text-slate-200">{activeRecord.brand}</span>
+                          <dt className="text-[10px] text-slate-500 font-semibold">{wp.brand}</dt>
+                          <dd className="font-bold text-slate-900 mt-0.5">{activeRecord.brand}</dd>
                         </div>
                         <div>
-                          <span className="text-[10px] text-slate-400 block">{wp.warrantyPeriod}</span>
-                          <span className="font-bold text-emerald-400">
+                          <dt className="text-[10px] text-slate-500 font-semibold">{wp.warrantyPeriod}</dt>
+                          <dd className="font-bold text-emerald-700 mt-0.5">
                             {activeRecord.warrantyMonths} Tháng
-                          </span>
+                          </dd>
                         </div>
-                      </div>
+                      </dl>
 
-                      {/* Vehicle & Installation info */}
                       {activeRecord.status === "ACTIVE" && (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2 text-xs">
+                        <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
                           <div>
-                            <span className="text-[10px] text-slate-400 block">
+                            <dt className="text-[10px] text-slate-500 font-semibold">
                               {wp.licensePlate}
-                            </span>
-                            <span className="font-bold text-white">
+                            </dt>
+                            <dd className="font-bold text-slate-900 mt-0.5">
                               {activeRecord.licensePlate || "N/A"}
-                            </span>
+                            </dd>
                           </div>
                           <div>
-                            <span className="text-[10px] text-slate-400 block">{wp.odometer}</span>
-                            <span className="font-bold text-white">
+                            <dt className="text-[10px] text-slate-500 font-semibold">{wp.odometer}</dt>
+                            <dd className="font-bold text-slate-900 mt-0.5">
                               {activeRecord.odometer || "N/A"}
-                            </span>
+                            </dd>
                           </div>
                           <div>
-                            <span className="text-[10px] text-slate-400 block">
+                            <dt className="text-[10px] text-slate-500 font-semibold">
                               Hạn bảo hành đến
-                            </span>
-                            <span className="font-bold text-amber-400">
+                            </dt>
+                            <dd className="font-bold text-amber-700 mt-0.5">
                               {activeRecord.expirationDate || "N/A"}
-                            </span>
+                            </dd>
                           </div>
-                        </div>
+                        </dl>
                       )}
                     </div>
 
-                    {/* Card Footer: Dual QR Code representation & Serial */}
-                    <div className="pt-4 border-t border-slate-800 flex items-center justify-between gap-4">
-                      <div className="space-y-0.5">
-                        <span className="text-[9px] uppercase font-bold text-slate-400 block">
+                    {/* Footer: Serial & QR */}
+                    <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-4">
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">
                           Mã tem bảo hành (Serial)
                         </span>
-                        <span className="font-mono font-black text-sky-400 text-xs sm:text-sm">
+                        <span className="font-mono font-black text-sky-700 text-xs sm:text-sm">
                           {activeRecord.code}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <div className="p-1.5 rounded-lg bg-white text-slate-900">
-                          <QrCode className="h-7 w-7" />
+                      <div className="flex items-center gap-2.5">
+                        <div className="p-1.5 rounded border border-slate-200 bg-slate-50 text-slate-900">
+                          <QrCode className="h-6 w-6" />
                         </div>
-                        <span className="text-[9px] text-slate-400 max-w-[120px] leading-tight hidden sm:block">
+                        <span className="text-[10px] text-slate-500 max-w-[140px] leading-tight hidden sm:block">
                           {wp.cardSecurityNote}
                         </span>
                       </div>
@@ -405,10 +395,10 @@ function WarrantyContent() {
 
                   {/* Form to Activate Warranty if PENDING */}
                   {activeRecord.status === "PENDING" && (
-                    <div className="bg-white border-2 border-amber-300 rounded-3xl p-6 shadow-xs space-y-4">
+                    <div className="bg-white border border-amber-300 border-l-4 border-l-amber-500 rounded-xl p-5 space-y-4">
                       {activateSuccess ? (
-                        <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 text-center space-y-2">
-                          <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto" />
+                        <div className="p-4 bg-emerald-50 rounded-lg border border-emerald-200 text-center space-y-1.5">
+                          <CheckCircle2 className="h-6 w-6 text-emerald-600 mx-auto" />
                           <h4 className="text-sm font-black text-emerald-900">
                             {wp.activateSuccessTitle}
                           </h4>
@@ -438,7 +428,7 @@ function WarrantyContent() {
                                 value={actLicensePlate}
                                 onChange={(e) => setActLicensePlate(e.target.value)}
                                 placeholder={wp.inputLicensePlatePlaceholder}
-                                className="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
+                                className="w-full h-10 px-3 rounded-lg border border-slate-300 text-xs font-bold focus:border-sky-600 outline-none"
                               />
                             </div>
 
@@ -451,7 +441,7 @@ function WarrantyContent() {
                                 value={actOdometer}
                                 onChange={(e) => setActOdometer(e.target.value)}
                                 placeholder={wp.inputOdometerPlaceholder}
-                                className="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
+                                className="w-full h-10 px-3 rounded-lg border border-slate-300 text-xs focus:border-sky-600 outline-none"
                               />
                             </div>
                           </div>
@@ -465,14 +455,14 @@ function WarrantyContent() {
                               value={actGarage}
                               onChange={(e) => setActGarage(e.target.value)}
                               placeholder={wp.inputGaragePlaceholder}
-                              className="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
+                              className="w-full h-10 px-3 rounded-lg border border-slate-300 text-xs focus:border-sky-600 outline-none"
                             />
                           </div>
 
                           <button
                             type="submit"
                             disabled={isActivating}
-                            className="w-full min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs flex items-center justify-center gap-2 transition shadow-sm disabled:opacity-50"
+                            className="w-full min-h-[44px] rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition disabled:opacity-50"
                           >
                             {isActivating ? (
                               <span>{wp.activating}</span>
@@ -489,84 +479,57 @@ function WarrantyContent() {
                   )}
                 </div>
 
-                {/* Right Column: Policies & Verification Badges (5 cols) */}
-                <div className="lg:col-span-5 space-y-4">
-                  <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-5">
-                    <h3 className="text-base font-black text-slate-900 tracking-tight pb-3 border-b border-slate-100 flex items-center gap-2">
-                      <ShieldCheck className="h-5 w-5 text-emerald-600" />
+                {/* Right Column: Clean Warranty Policies (5 cols) */}
+                <div className="lg:col-span-5">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                    <h3 className="text-sm font-black text-slate-900 pb-3 border-b border-slate-100 flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 text-emerald-600" />
                       <span>{wp.policyTitle}</span>
                     </h3>
 
-                    <div className="space-y-3.5 text-xs text-slate-600">
-                      <div className="flex items-start gap-3">
-                        <div className="h-6 w-6 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 font-bold text-[10px]">
-                          1
-                        </div>
-                        <p className="leading-snug pt-0.5">{wp.policy1}</p>
-                      </div>
+                    <ul className="divide-y divide-slate-100 text-xs text-slate-700">
+                      <li className="py-2.5 leading-relaxed">{wp.policy1}</li>
+                      <li className="py-2.5 leading-relaxed">{wp.policy2}</li>
+                      <li className="py-2.5 leading-relaxed">{wp.policy3}</li>
+                      <li className="py-2.5 leading-relaxed">{wp.policy4}</li>
+                    </ul>
 
-                      <div className="flex items-start gap-3">
-                        <div className="h-6 w-6 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center shrink-0 font-bold text-[10px]">
-                          2
-                        </div>
-                        <p className="leading-snug pt-0.5">{wp.policy2}</p>
-                      </div>
-
-                      <div className="flex items-start gap-3">
-                        <div className="h-6 w-6 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 font-bold text-[10px]">
-                          3
-                        </div>
-                        <p className="leading-snug pt-0.5">{wp.policy3}</p>
-                      </div>
-
-                      <div className="flex items-start gap-3">
-                        <div className="h-6 w-6 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 font-bold text-[10px]">
-                          4
-                        </div>
-                        <p className="leading-snug pt-0.5">{wp.policy4}</p>
-                      </div>
-                    </div>
-
-                    <div className="pt-4 border-t border-slate-100 text-xs">
-                      <a
-                        href="tel:0973333217"
-                        className="w-full min-h-[44px] rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold flex items-center justify-center gap-2 transition"
-                      >
-                        <Phone className="h-4 w-4" />
-                        <span>{wp.supportHotline}</span>
-                      </a>
-                    </div>
+                    <a
+                      href="tel:0973333217"
+                      className="w-full min-h-[44px] rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold text-xs flex items-center justify-center gap-2 transition"
+                    >
+                      <Phone className="h-4 w-4" />
+                      <span>{wp.supportHotline}</span>
+                    </a>
                   </div>
                 </div>
               </>
             ) : (
-              /* Not Found Card */
-              <div className="lg:col-span-12 bg-white border border-slate-200 rounded-3xl p-10 sm:p-14 text-center max-w-xl mx-auto shadow-xs">
-                <div className="h-16 w-16 bg-rose-50 text-rose-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                  <AlertTriangle className="h-8 w-8" />
-                </div>
-                <h3 className="text-base font-black text-slate-900 mb-1">
-                  {wp.notFoundTitle}
+              /* Not Found Notice */
+              <div className="lg:col-span-12 bg-white border border-slate-200 border-l-4 border-l-rose-500 rounded-xl p-6 max-w-xl">
+                <h3 className="text-sm font-black text-slate-900 mb-1 flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-rose-600" />
+                  <span>{wp.notFoundTitle}</span>
                 </h3>
-                <p className="text-xs text-slate-500 mb-6 leading-relaxed">
+                <p className="text-xs text-slate-600 mb-4 leading-relaxed">
                   {wp.notFoundDesc}
                 </p>
-                <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                <div className="flex flex-wrap gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
                       setSearchInput("KV-WAR-2026-04465");
                       performSearch("KV-WAR-2026-04465");
                     }}
-                    className="px-5 py-2.5 rounded-xl bg-sky-600 text-white font-bold text-xs"
+                    className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition"
                   >
-                    Thử tra mã mẫu KV-WAR-2026-04465
+                    KV-WAR-2026-04465
                   </button>
                   <a
                     href="tel:0973333217"
-                    className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs"
+                    className="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs transition"
                   >
-                    Gọi tổng đài hỗ trợ
+                    {wp.supportHotline}
                   </a>
                 </div>
               </div>

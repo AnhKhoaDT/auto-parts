@@ -51,6 +51,11 @@ const defaultVehicles: Vehicle[] = [
   { id: "v14", make: "Ford", model: "Ranger", year_from: 2018, year_to: 2024, engine: "2.0L Single/Bi-Turbo Diesel", fuel_type: "DIESEL", created_at: "" },
   { id: "v15", make: "Mitsubishi", model: "Xpander", year_from: 2018, year_to: 2024, engine: "1.5L MIVEC 4A91", fuel_type: "GASOLINE", created_at: "" },
   { id: "v16", make: "Mercedes-Benz", model: "C-Class", year_from: 2019, year_to: 2024, engine: "C200 / C300 2.0L Turbo", fuel_type: "GASOLINE", created_at: "" },
+  { id: "v17", make: "VinFast", model: "VF 3", year_from: 2024, year_to: 2026, engine: "Motor Điện 32kW (LFP)", fuel_type: "ELECTRIC", created_at: "" },
+  { id: "v18", make: "VinFast", model: "VF 5 Plus", year_from: 2023, year_to: 2026, engine: "Motor Điện 100kW (LFP)", fuel_type: "ELECTRIC", created_at: "" },
+  { id: "v19", make: "VinFast", model: "VF 8", year_from: 2022, year_to: 2026, engine: "Dual Motor AWD 300kW", fuel_type: "ELECTRIC", created_at: "" },
+  { id: "v20", make: "Hyundai", model: "Ioniq 5", year_from: 2023, year_to: 2026, engine: "Electric 160kW (72.6kWh)", fuel_type: "ELECTRIC", created_at: "" },
+  { id: "v21", make: "BYD", model: "Atto 3", year_from: 2024, year_to: 2026, engine: "Electric 150kW Blade Battery", fuel_type: "ELECTRIC", created_at: "" },
 ];
 
 // HeroWithSidebar pairs the catalog category drawer with an EPC vehicle cascading filter.
@@ -122,40 +127,53 @@ export default function HeroWithSidebar({
       : quickCategories;
 
   const allVehicles = apiVehicles.length > 0 ? apiVehicles : defaultVehicles;
+  const [selectedFuel, setSelectedFuel] = useState<string>("ALL");
 
-  const availableYears = [
-    "2026", "2025", "2024", "2023", "2022", "2021",
-    "2020", "2019", "2018", "2017", "2016", "2015",
-    "2014", "2013", "2012", "2011", "2010",
-  ];
+  const fuelFilteredVehicles =
+    selectedFuel === "ALL"
+      ? allVehicles
+      : allVehicles.filter((v) => v.fuel_type === selectedFuel);
 
-  const availableMakes = Array.from(new Set(allVehicles.map((v) => v.make)));
+  const availableMakes = Array.from(new Set(fuelFilteredVehicles.map((v) => v.make)));
 
   const availableModels = selectedMake
-    ? Array.from(new Set(allVehicles.filter((v) => v.make === selectedMake).map((v) => v.model)))
+    ? Array.from(new Set(fuelFilteredVehicles.filter((v) => v.make === selectedMake).map((v) => v.model)))
     : [];
 
   const availableEngines = selectedMake && selectedModel
     ? Array.from(
         new Set(
-          allVehicles
+          fuelFilteredVehicles
             .filter((v) => v.make === selectedMake && v.model === selectedModel)
             .map((v) => v.engine)
         )
       )
     : [];
 
+  const handleFuelChange = (newFuel: string) => {
+    setSelectedFuel(newFuel);
+    const list =
+      newFuel === "ALL" ? allVehicles : allVehicles.filter((v) => v.fuel_type === newFuel);
+    const firstMake = list[0]?.make || "";
+    setSelectedMake(firstMake);
+    const firstModel = list.find((v) => v.make === firstMake)?.model || "";
+    setSelectedModel(firstModel);
+    const firstEngine =
+      list.find((v) => v.make === firstMake && v.model === firstModel)?.engine || "";
+    setSelectedEngine(firstEngine);
+  };
+
   const handleMakeChange = (newMake: string) => {
     setSelectedMake(newMake);
     const matchingModels = Array.from(
-      new Set(allVehicles.filter((v) => v.make === newMake).map((v) => v.model))
+      new Set(fuelFilteredVehicles.filter((v) => v.make === newMake).map((v) => v.model))
     );
     if (matchingModels.length > 0) {
       const nextModel = matchingModels[0];
       setSelectedModel(nextModel);
       const matchingEngines = Array.from(
         new Set(
-          allVehicles
+          fuelFilteredVehicles
             .filter((v) => v.make === newMake && v.model === nextModel)
             .map((v) => v.engine)
         )
@@ -171,7 +189,7 @@ export default function HeroWithSidebar({
     setSelectedModel(newModel);
     const matchingEngines = Array.from(
       new Set(
-        allVehicles
+        fuelFilteredVehicles
           .filter((v) => v.make === selectedMake && v.model === newModel)
           .map((v) => v.engine)
       )
@@ -305,26 +323,26 @@ export default function HeroWithSidebar({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-            {/* Step 1: Year */}
+            {/* Step 1: Fuel / Powertrain Type (Gasoline / Electric / Hybrid / Diesel) */}
             <div>
               <div className="flex items-center gap-1.5 mb-1.5">
                 <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-slate-900 text-[10px] font-black text-white shrink-0">
                   1
                 </span>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                  {dict.vehicleFilter.selectYear}
+                  {dict.vehicleFilter.selectFuel}
                 </label>
               </div>
               <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(e.target.value)}
+                value={selectedFuel}
+                onChange={(e) => handleFuelChange(e.target.value)}
                 className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white transition"
               >
-                {availableYears.map((year) => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
+                <option value="ALL">{dict.vehicleFilter.allFuels}</option>
+                <option value="GASOLINE">{dict.vehicleFilter.fuelGasoline}</option>
+                <option value="ELECTRIC">{dict.vehicleFilter.fuelElectric}</option>
+                <option value="HYBRID">{dict.vehicleFilter.fuelHybrid}</option>
+                <option value="DIESEL">{dict.vehicleFilter.fuelDiesel}</option>
               </select>
             </div>
 

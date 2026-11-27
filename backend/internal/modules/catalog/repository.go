@@ -29,6 +29,14 @@ type Repository interface {
 	UpdateVehicle(ctx context.Context, id uuid.UUID, in UpdateVehicleInput) (*Vehicle, error)
 	DeleteVehicle(ctx context.Context, id uuid.UUID) error
 	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error)
+	ListAdminProducts(ctx context.Context, filter AdminProductFilter) (*PaginatedProducts, error)
+	CreateProduct(ctx context.Context, in CreateProductInput) (*Product, error)
+	UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProductInput) (*Product, error)
+	AdjustProductStock(ctx context.Context, id uuid.UUID, in AdjustStockInput) (*Product, error)
+	DeleteProduct(ctx context.Context, id uuid.UUID) error
+	ListFitmentMatrix(ctx context.Context, search string, page, limit int) (*PaginatedFitment, error)
+	UpsertCompatibility(ctx context.Context, productID uuid.UUID, in UpsertCompatibilityInput) error
+	DeleteCompatibility(ctx context.Context, productID, vehicleID uuid.UUID) error
 	GetProductByID(ctx context.Context, id uuid.UUID) (*Product, error)
 	GetProductBySlug(ctx context.Context, slug string) (*ProductDetail, error)
 	ListRelatedProducts(ctx context.Context, categoryID uuid.UUID, excludeID uuid.UUID, limit int) ([]Product, error)

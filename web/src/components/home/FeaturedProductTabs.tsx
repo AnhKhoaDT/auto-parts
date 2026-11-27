@@ -154,15 +154,15 @@ export default function FeaturedProductTabs({
           </p>
         </div>
 
-        {/* Product Filter Tabs */}
-        <div className="flex gap-2">
+        {/* Product Filter Underline Tabs */}
+        <div className="flex gap-5 border-b border-slate-200">
           <button
             type="button"
             onClick={() => setActiveTab("COMPATIBLE")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+            className={`min-h-[44px] px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
               activeTab === "COMPATIBLE"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+                ? "border-sky-600 text-sky-700"
+                : "border-transparent text-slate-500 hover:text-slate-900"
             }`}
           >
             Chuẩn xe đang chọn
@@ -170,10 +170,10 @@ export default function FeaturedProductTabs({
           <button
             type="button"
             onClick={() => setActiveTab("MAINTENANCE")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+            className={`min-h-[44px] px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
               activeTab === "MAINTENANCE"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+                ? "border-sky-600 text-sky-700"
+                : "border-transparent text-slate-500 hover:text-slate-900"
             }`}
           >
             Bảo dưỡng định kỳ
@@ -181,10 +181,10 @@ export default function FeaturedProductTabs({
           <button
             type="button"
             onClick={() => setActiveTab("WHOLESALE")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+            className={`min-h-[44px] px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
               activeTab === "WHOLESALE"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+                ? "border-sky-600 text-sky-700"
+                : "border-transparent text-slate-500 hover:text-slate-900"
             }`}
           >
             Bán chạy cho Gara
@@ -196,7 +196,7 @@ export default function FeaturedProductTabs({
         {filtered.map((p) => (
           <div
             key={p.id}
-            className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between hover:border-sky-500 hover:shadow-md transition shadow-xs"
+            className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between hover:border-slate-400 transition"
           >
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">

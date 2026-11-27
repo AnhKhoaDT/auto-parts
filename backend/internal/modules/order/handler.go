@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
+	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/httpx"
 
@@ -70,6 +72,26 @@ func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.JSON(w, http.StatusCreated, map[string]any{"order": order})
+	if h.svc.audit != nil {
+		role := "GUEST"
+		email := input.Phone
+		if actor, err := authz.GetActor(r.Context()); err == nil && actor.ID != uuid.Nil {
+			role = actor.Role
+			email = actor.Email
+		}
+		h.svc.audit.Log(audit.CreateLogInput{
+			ActorID:     userID,
+			ActorEmail:  email,
+			ActorRole:   role,
+			Action:      "ORDER_CREATE",
+			EntityType:  "ORDER",
+			EntityID:    order.OrderCode,
+			Description: "Created order " + order.OrderCode + " for " + order.CustomerName,
+			Metadata:    map[string]any{"totalAmount": order.TotalAmount, "paymentMethod": order.PaymentMethod, "itemsCount": len(order.Items)},
+			IPAddress:   r.RemoteAddr,
+			Status:      "SUCCESS",
+		})
+	}
 }
 
 // ListUserOrders returns order history for logged-in user or garage member.
@@ -118,7 +140,14 @@ func (h *Handler) AdminGetOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	overview, err := h.svc.GetAdminOverview(r.Context())
+	days := 7
+	if dStr := r.URL.Query().Get("days"); dStr != "" {
+		if d, err := strconv.Atoi(dStr); err == nil && d > 0 && d <= 90 {
+			days = d
+		}
+	}
+
+	overview, err := h.svc.GetAdminOverview(r.Context(), days)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not fetch admin overview")
 		return
@@ -137,14 +166,22 @@ func (h *Handler) AdminListOrders(w http.ResponseWriter, r *http.Request) {
 
 	status := r.URL.Query().Get("status")
 	search := r.URL.Query().Get("search")
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
 
-	orders, err := h.svc.ListAdminOrders(r.Context(), status, search)
+	res, err := h.svc.ListAdminOrdersPaginated(r.Context(), status, search, page, limit)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not fetch orders")
 		return
 	}
 
-	httpx.JSON(w, http.StatusOK, map[string]any{"orders": orders})
+	httpx.JSON(w, http.StatusOK, res)
 }
 
 // AdminGetOrder retrieves full order details for printable packing slip.
@@ -194,4 +231,18 @@ func (h *Handler) AdminUpdateOrderStatus(w http.ResponseWriter, r *http.Request)
 	}
 
 	httpx.JSON(w, http.StatusOK, map[string]any{"status": "updated", "orderCode": code, "newStatus": input.Status})
+	if h.svc.audit != nil {
+		h.svc.audit.Log(audit.CreateLogInput{
+			ActorID:     &actor.ID,
+			ActorEmail:  actor.Email,
+			ActorRole:   actor.Role,
+			Action:      "ORDER_STATUS_UPDATE",
+			EntityType:  "ORDER",
+			EntityID:    code,
+			Description: "Updated order " + code + " status to " + input.Status,
+			Metadata:    map[string]any{"newStatus": input.Status},
+			IPAddress:   r.RemoteAddr,
+			Status:      "SUCCESS",
+		})
+	}
 }

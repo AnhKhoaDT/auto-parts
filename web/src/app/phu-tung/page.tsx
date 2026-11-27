@@ -297,6 +297,7 @@ const MAKES_LIST = [
   "ALL",
   "Toyota",
   "Honda",
+  "VinFast",
   "Mazda",
   "Hyundai",
   "Kia",
@@ -304,6 +305,18 @@ const MAKES_LIST = [
   "Mitsubishi",
   "Mercedes-Benz",
 ];
+
+const MODELS_BY_MAKE: Record<string, string[]> = {
+  Toyota: ["Vios", "Corolla Cross", "Camry", "Fortuner", "Innova", "Hilux", "Yaris Cross"],
+  Honda: ["City", "CR-V", "Civic", "HR-V", "BR-V", "Accord"],
+  VinFast: ["VF 3", "VF 5", "VF e34", "VF 7", "VF 8", "VF 9", "Lux A2.0", "Lux SA2.0", "Fadil"],
+  Mazda: ["Mazda 3", "CX-5", "Mazda 2", "CX-8", "Mazda 6", "CX-30"],
+  Hyundai: ["Accent", "Santa Fe", "Tucson", "Creta", "Grand i10", "Elantra", "Custin"],
+  Kia: ["Seltos", "Sonet", "Carnival", "K3", "Morning", "Sorento", "Carens"],
+  Ford: ["Ranger", "Everest", "Territory", "Explorer", "Transit"],
+  Mitsubishi: ["Xpander", "Xforce", "Outlander", "Attrage", "Triton", "Pajero Sport"],
+  "Mercedes-Benz": ["C-Class", "E-Class", "GLC 200/300", "S-Class", "GLB"],
+};
 
 // Inner Catalog Component reading search params
 function CatalogContent() {
@@ -319,11 +332,13 @@ function CatalogContent() {
   const initialCategory = searchParams.get("category") || "ALL";
   const initialBrand = searchParams.get("brand") || "ALL";
   const initialMake = searchParams.get("make") || "ALL";
+  const initialModel = searchParams.get("model") || "ALL";
   const initialSearch = searchParams.get("q") || "";
 
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [selectedBrand, setSelectedBrand] = useState(initialBrand);
   const [selectedMake, setSelectedMake] = useState(initialMake);
+  const [selectedModel, setSelectedModel] = useState(initialModel);
   const [selectedGrade, setSelectedGrade] = useState("ALL");
   const [selectedPriceRange, setSelectedPriceRange] = useState("ALL");
   const [onlyCompatible, setOnlyCompatible] = useState(false);
@@ -334,8 +349,14 @@ function CatalogContent() {
 
   const [activeCarFilter, setActiveCarFilter] = useState<string>("");
   const [products, setProducts] = useState<CatalogItem[]>(FALLBACK_PRODUCTS);
+  const [isApiVehicleFiltered, setIsApiVehicleFiltered] = useState(false);
   const [loading, setLoading] = useState(false);
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedMake(searchParams.get("make") || "ALL");
+    setSelectedModel(searchParams.get("model") || "ALL");
+  }, [searchParams]);
 
   useEffect(() => {
     fetchUser();
@@ -369,14 +390,18 @@ function CatalogContent() {
     router.push(`/phu-tung?${params.toString()}`, { scroll: false });
   };
 
-  // Load from API when available
+  // Load from API with optional vehicle make/model compatibility filter
   useEffect(() => {
     setLoading(true);
+    const hasVehicleFilter = selectedMake !== "ALL";
     catalogApi
-      .getProducts({ limit: 50 })
+      .getProducts({
+        limit: 50,
+        make: hasVehicleFilter ? selectedMake : undefined,
+        model: hasVehicleFilter && selectedModel !== "ALL" ? selectedModel : undefined,
+      })
       .then((res) => {
-        if (res?.products && res.products.length > 0) {
-          // Merge API items with fallback compatibilities
+        if (res?.products) {
           const merged: CatalogItem[] = res.products.map((p) => {
             const fallback = FALLBACK_PRODUCTS.find((f) => f.slug === p.slug || f.id === p.id);
             return {
@@ -386,14 +411,15 @@ function CatalogContent() {
               ],
             };
           });
+          setIsApiVehicleFiltered(hasVehicleFilter);
           setProducts(merged);
         }
       })
       .catch(() => {
-        // Keeps FALLBACK_PRODUCTS seamlessly
+        setIsApiVehicleFiltered(false);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [selectedMake, selectedModel]);
 
   const isGarageUser = user?.role === "GARAGE";
 
@@ -440,10 +466,12 @@ function CatalogContent() {
           }
         }
 
-        // Vehicle Make filter
-        if (selectedMake !== "ALL") {
+        // Vehicle Make & Model filter (applied client-side only for fallback dataset)
+        if (!isApiVehicleFiltered && selectedMake !== "ALL") {
           const matchesMake = p.compatibilities.some(
-            (c) => c.make.toLowerCase() === selectedMake.toLowerCase()
+            (c) =>
+              c.make.toLowerCase() === selectedMake.toLowerCase() &&
+              (selectedModel === "ALL" || c.model.toLowerCase() === selectedModel.toLowerCase())
           );
           if (!matchesMake) return false;
         }
@@ -489,6 +517,8 @@ function CatalogContent() {
     selectedCategory,
     selectedBrand,
     selectedMake,
+    selectedModel,
+    isApiVehicleFiltered,
     selectedGrade,
     selectedPriceRange,
     onlyCompatible,
@@ -502,6 +532,7 @@ function CatalogContent() {
     setSelectedCategory("ALL");
     setSelectedBrand("ALL");
     setSelectedMake("ALL");
+    setSelectedModel("ALL");
     setSelectedGrade("ALL");
     setSelectedPriceRange("ALL");
     setOnlyCompatible(false);
@@ -659,14 +690,17 @@ function CatalogContent() {
               </label>
             )}
 
-            {/* Filter by Vehicle Make */}
+            {/* Filter by Vehicle Make & Model */}
             <div className="space-y-2">
               <label className="block text-xs font-bold text-slate-700">
                 {cp.filterVehicle}
               </label>
               <select
                 value={selectedMake}
-                onChange={(e) => setSelectedMake(e.target.value)}
+                onChange={(e) => {
+                  setSelectedMake(e.target.value);
+                  setSelectedModel("ALL");
+                }}
                 className="w-full h-9 px-3 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
               >
                 {MAKES_LIST.map((m) => (
@@ -676,6 +710,26 @@ function CatalogContent() {
                 ))}
               </select>
             </div>
+
+            {selectedMake !== "ALL" && (
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  {cp.filterModel}
+                </label>
+                <select
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  className="w-full h-9 px-3 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
+                >
+                  <option value="ALL">{cp.allModels}</option>
+                  {(MODELS_BY_MAKE[selectedMake] || []).map((mod) => (
+                    <option key={mod} value={mod}>
+                      {mod}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Filter by Category */}
             <div className="space-y-2">
@@ -827,7 +881,7 @@ function CatalogContent() {
                   return (
                     <div
                       key={p.id}
-                      className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between hover:border-sky-500 hover:shadow-md transition shadow-xs group"
+                      className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between hover:border-slate-400 transition group"
                     >
                       <div>
                         {/* Grade and OEM Code */}

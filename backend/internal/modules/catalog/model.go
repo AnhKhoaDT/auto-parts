@@ -104,30 +104,123 @@ type UpdateVehicleInput struct {
 
 // Product represents a sellable auto spare part with OEM and retail pricing.
 type Product struct {
-	ID             uuid.UUID `json:"id"`
-	OEMNumber      string    `json:"oem_number"`
-	SKU            string    `json:"sku"`
-	Name           string    `json:"name"`
-	Slug           string    `json:"slug"`
-	BrandID        uuid.UUID `json:"brand_id"`
-	BrandName      string    `json:"brand_name,omitempty"`
-	CategoryID     uuid.UUID `json:"category_id"`
-	CategoryName   string    `json:"category_name,omitempty"`
-	Grade          string    `json:"grade"`
-	RetailPrice    int64     `json:"retail_price"`
-	WholesalePrice int64     `json:"wholesale_price"`
-	StockQuantity  int       `json:"stock_quantity"`
-	WarrantyMonths int       `json:"warranty_months"`
-	ImageURL       *string   `json:"image_url,omitempty"`
-	Description    *string   `json:"description,omitempty"`
-	IsActive       bool      `json:"is_active"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID                uuid.UUID `json:"id"`
+	OEMNumber         string    `json:"oem_number"`
+	SKU               string    `json:"sku"`
+	Name              string    `json:"name"`
+	Slug              string    `json:"slug"`
+	BrandID           uuid.UUID `json:"brand_id"`
+	BrandName         string    `json:"brand_name,omitempty"`
+	CategoryID        uuid.UUID `json:"category_id"`
+	CategoryName      string    `json:"category_name,omitempty"`
+	Grade             string    `json:"grade"`
+	RetailPrice       int64     `json:"retail_price"`
+	WholesalePrice    int64     `json:"wholesale_price"`
+	StockQuantity     int       `json:"stock_quantity"`
+	MinStockThreshold int       `json:"min_stock_threshold"`
+	WarehouseLocation string    `json:"warehouse_location"`
+	WarrantyMonths    int       `json:"warranty_months"`
+	ImageURL          *string   `json:"image_url,omitempty"`
+	VideoURL          *string   `json:"video_url,omitempty"`
+	Description       *string   `json:"description,omitempty"`
+	IsActive          bool      `json:"is_active"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+// AdminProductFilter defines pagination and filters for inventory management.
+type AdminProductFilter struct {
+	CategoryID  *uuid.UUID
+	StockStatus string
+	Search      string
+	Page        int
+	Limit       int
+}
+
+// PaginatedProducts wraps paginated inventory results.
+type PaginatedProducts struct {
+	Products   []Product `json:"products"`
+	Total      int       `json:"total"`
+	Page       int       `json:"page"`
+	Limit      int       `json:"limit"`
+	TotalPages int       `json:"totalPages"`
+}
+
+// CreateProductInput defines fields for creating a new spare part SKU.
+type CreateProductInput struct {
+	OEMNumber         string    `json:"oem_number"`
+	SKU               string    `json:"sku"`
+	Name              string    `json:"name"`
+	Slug              string    `json:"slug"`
+	BrandID           uuid.UUID `json:"brand_id"`
+	CategoryID        uuid.UUID `json:"category_id"`
+	Grade             string    `json:"grade"`
+	RetailPrice       int64     `json:"retail_price"`
+	WholesalePrice    int64     `json:"wholesale_price"`
+	StockQuantity     int       `json:"stock_quantity"`
+	MinStockThreshold int       `json:"min_stock_threshold"`
+	WarehouseLocation string    `json:"warehouse_location"`
+	WarrantyMonths    int       `json:"warranty_months"`
+	ImageURL          *string   `json:"image_url,omitempty"`
+	VideoURL          *string   `json:"video_url,omitempty"`
+	Description       *string   `json:"description,omitempty"`
+}
+
+// UpdateProductInput defines fields for editing an existing spare part SKU.
+type UpdateProductInput struct {
+	OEMNumber         *string    `json:"oem_number,omitempty"`
+	SKU               *string    `json:"sku,omitempty"`
+	Name              *string    `json:"name,omitempty"`
+	BrandID           *uuid.UUID `json:"brand_id,omitempty"`
+	CategoryID        *uuid.UUID `json:"category_id,omitempty"`
+	Grade             *string    `json:"grade,omitempty"`
+	RetailPrice       *int64     `json:"retail_price,omitempty"`
+	WholesalePrice    *int64     `json:"wholesale_price,omitempty"`
+	StockQuantity     *int       `json:"stock_quantity,omitempty"`
+	MinStockThreshold *int       `json:"min_stock_threshold,omitempty"`
+	WarehouseLocation *string    `json:"warehouse_location,omitempty"`
+	WarrantyMonths    *int       `json:"warranty_months,omitempty"`
+	ImageURL          *string    `json:"image_url,omitempty"`
+	VideoURL          *string    `json:"video_url,omitempty"`
+	Description       *string    `json:"description,omitempty"`
+	IsActive          *bool      `json:"is_active,omitempty"`
+}
+
+// FitmentPartItem holds a spare part and its compatible vehicles for Admin Fitment Matrix.
+type FitmentPartItem struct {
+	Product
+	Compatibilities []VehicleCompatibility `json:"compatibilities"`
+}
+
+// PaginatedFitment wraps paginated fitment matrix results.
+type PaginatedFitment struct {
+	Items      []FitmentPartItem `json:"items"`
+	Total      int               `json:"total"`
+	Page       int               `json:"page"`
+	Limit      int               `json:"limit"`
+	TotalPages int               `json:"totalPages"`
+}
+
+// UpsertCompatibilityInput links a product to a vehicle model.
+type UpsertCompatibilityInput struct {
+	VehicleID uuid.UUID `json:"vehicle_id"`
+	Position  *string   `json:"position,omitempty"`
+	Notes     *string   `json:"notes,omitempty"`
+}
+
+// AdjustStockInput defines delta or absolute shelf adjustment.
+type AdjustStockInput struct {
+	Delta             *int    `json:"delta,omitempty"`
+	StockQuantity     *int    `json:"stock_quantity,omitempty"`
+	WarehouseLocation *string `json:"warehouse_location,omitempty"`
+	MinStockThreshold *int    `json:"min_stock_threshold,omitempty"`
 }
 
 // ProductFilter defines query parameters for searching and filtering spare parts.
 type ProductFilter struct {
 	VehicleID    *uuid.UUID `json:"vehicle_id"`
+	Make         *string    `json:"make"`
+	Model        *string    `json:"model"`
 	CategorySlug *string    `json:"category_slug"`
 	BrandSlug    *string    `json:"brand_slug"`
 	Search       *string    `json:"search"`

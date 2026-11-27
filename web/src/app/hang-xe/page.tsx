@@ -36,6 +36,13 @@ const AUTOMAKERS: AutomakerInfo[] = [
     popularModels: ["City", "CR-V", "Civic", "HR-V", "BR-V", "Accord"],
   },
   {
+    name: "VinFast",
+    slug: "vinfast",
+    country: "Việt Nam",
+    description: "Hãng xe điện & xe xăng thương hiệu Việt, đầy đủ linh kiện gầm, điện áp cao và phụ tùng OEM.",
+    popularModels: ["VF 3", "VF 5", "VF e34", "VF 7", "VF 8", "VF 9", "Lux A2.0", "Lux SA2.0", "Fadil"],
+  },
+  {
     name: "Mazda",
     slug: "mazda",
     country: "Nhật Bản",
@@ -169,12 +176,13 @@ export default function HangXePage() {
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {maker.popularModels.slice(0, 4).map((mod) => (
-                      <span
+                      <Link
                         key={mod}
-                        className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-semibold"
+                        href={`/phu-tung?make=${encodeURIComponent(maker.name)}&model=${encodeURIComponent(mod)}`}
+                        className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-sky-100 hover:text-sky-700 text-slate-700 text-[11px] font-semibold transition"
                       >
                         {mod}
-                      </span>
+                      </Link>
                     ))}
                     {maker.popularModels.length > 4 && (
                       <span className="px-1.5 py-0.5 text-[10px] text-slate-400 font-bold">

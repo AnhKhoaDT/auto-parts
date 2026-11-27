@@ -14,6 +14,8 @@ import {
   ChevronLeft,
   X,
   Shield,
+  MessageSquareText,
+  UserCog,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { AdminUser } from "@/lib/api";
@@ -25,8 +27,11 @@ export type AdminTab =
   | "categories"
   | "inventory"
   | "b2b"
+  | "users"
   | "banners"
+  | "community"
   | "analytics"
+  | "audit"
   | "settings";
 
 interface AdminSidebarProps {
@@ -101,9 +106,27 @@ export default function AdminSidebar({
       badge: null,
     },
     {
+      key: "users" as AdminTab,
+      label: dict.nav.users,
+      icon: UserCog,
+      badge: null,
+    },
+    {
       key: "banners" as AdminTab,
       label: dict.nav.banners,
       icon: Megaphone,
+      badge: null,
+    },
+    {
+      key: "community" as AdminTab,
+      label: dict.nav.community,
+      icon: MessageSquareText,
+      badge: null,
+    },
+    {
+      key: "audit" as AdminTab,
+      label: dict.nav.audit,
+      icon: Shield,
       badge: null,
     },
     {

@@ -1,0 +1,162 @@
+package storage
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"autoparts-backend/internal/modules/audit"
+	"autoparts-backend/internal/platform/authz"
+	"autoparts-backend/internal/platform/httpx"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+)
+
+var allowedMediaTypes = map[string]string{
+	"image/jpeg":      "image",
+	"image/png":       "image",
+	"image/webp":      "image",
+	"image/avif":      "image",
+	"video/mp4":       "video",
+	"video/webm":      "video",
+	"video/quicktime": "video",
+}
+
+// MediaHandler handles authenticated admin image & video uploads to R2 or Cloudinary.
+type MediaHandler struct {
+	r2         *R2Client
+	cloudinary *CloudinaryClient
+	audit      *audit.Service
+}
+
+// NewMediaHandler creates a media upload handler.
+func NewMediaHandler(r2 *R2Client, cloudinary *CloudinaryClient, auditSvc *audit.Service) *MediaHandler {
+	return &MediaHandler{r2: r2, cloudinary: cloudinary, audit: auditSvc}
+}
+
+// RegisterAdminRoutes mounts upload endpoints under /api/v1/admin.
+func (h *MediaHandler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler) {
+	r.Group(func(admin chi.Router) {
+		admin.Use(authMiddleware)
+		admin.Post("/upload", h.Upload)
+		admin.Post("/upload/presign", h.Presign)
+	})
+}
+
+// Upload accepts multipart image or video files up to 50MB and stores them in R2 or Cloudinary.
+func (h *MediaHandler) Upload(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Administrative privileges required")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 50<<20)
+	if err := r.ParseMultipartForm(50 << 20); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "FILE_TOO_LARGE", "Maximum file size is 50MB")
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "MISSING_FILE", "Multipart field 'file' is required")
+		return
+	}
+	defer file.Close()
+
+	ct := header.Header.Get("Content-Type")
+	mediaKind, ok := allowedMediaTypes[ct]
+	if !ok {
+		httpx.Error(w, http.StatusBadRequest, "UNSUPPORTED_MEDIA", "Only JPG, PNG, WEBP, AVIF, MP4, WEBM, MOV are supported")
+		return
+	}
+
+	folder := strings.TrimSpace(r.FormValue("folder"))
+	if folder == "" {
+		folder = "autoparts"
+	}
+
+	ext := filepath.Ext(header.Filename)
+	objectKey := fmt.Sprintf("%s/%s-%s%s", folder, time.Now().Format("20060102"), uuid.New().String()[:8], ext)
+
+	var uploadedURL, provider string
+	if h.r2 != nil && h.r2.IsConfigured() {
+		uploadedURL, err = h.r2.UploadObject(r.Context(), file, objectKey, ct)
+		provider = "cloudflare_r2"
+	} else if h.cloudinary != nil && h.cloudinary.IsConfigured() && mediaKind == "image" {
+		uploadedURL, err = h.cloudinary.UploadImage(r.Context(), file, header.Filename, folder)
+		provider = "cloudinary"
+	} else {
+		httpx.Error(w, http.StatusServiceUnavailable, "ERR_STORAGE_NOT_CONFIGURED", "Cloudflare R2 or Cloudinary credentials are not configured in backend .env")
+		return
+	}
+
+	if err != nil {
+		httpx.Error(w, http.StatusBadGateway, "UPLOAD_FAILED", err.Error())
+		return
+	}
+
+	if h.audit != nil {
+		h.audit.Log(audit.CreateLogInput{
+			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
+			Action: "MEDIA_UPLOAD", EntityType: "SYSTEM", EntityID: objectKey,
+			Description: "Uploaded " + mediaKind + " via " + provider,
+			Metadata:    map[string]any{"url": uploadedURL, "mediaType": mediaKind, "provider": provider},
+			IPAddress:   r.RemoteAddr, Status: "SUCCESS",
+		})
+	}
+
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"url":       uploadedURL,
+		"mediaType": mediaKind,
+		"provider":  provider,
+	})
+}
+
+// Presign issues a short-lived Cloudflare R2 PUT URL for large direct browser video uploads.
+func (h *MediaHandler) Presign(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Administrative privileges required")
+		return
+	}
+	if h.r2 == nil || !h.r2.IsConfigured() {
+		httpx.Error(w, http.StatusServiceUnavailable, "ERR_STORAGE_NOT_CONFIGURED", "Cloudflare R2 credentials are not configured in backend .env")
+		return
+	}
+
+	var in struct {
+		Filename    string `json:"filename"`
+		ContentType string `json:"contentType"`
+		Folder      string `json:"folder"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON payload")
+		return
+	}
+	if _, ok := allowedMediaTypes[in.ContentType]; !ok {
+		httpx.Error(w, http.StatusBadRequest, "UNSUPPORTED_MEDIA", "Unsupported file content type")
+		return
+	}
+	folder := strings.TrimSpace(in.Folder)
+	if folder == "" {
+		folder = "autoparts"
+	}
+	ext := filepath.Ext(in.Filename)
+	objectKey := fmt.Sprintf("%s/%s-%s%s", folder, time.Now().Format("20060102"), uuid.New().String()[:8], ext)
+
+	putURL, publicURL, err := h.r2.PresignPutObject(objectKey, in.ContentType, 10*time.Minute)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "PRESIGN_FAILED", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"uploadUrl": putURL,
+		"publicUrl": publicURL,
+		"key":       objectKey,
+	})
+}

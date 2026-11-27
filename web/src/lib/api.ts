@@ -159,6 +159,18 @@ interface ETagCacheEntry {
 }
 
 const memoryEtagCache = new Map<string, ETagCacheEntry>();
+const inflightGetRequests = new Map<string, Promise<unknown>>();
+const STATIC_CACHE_TTL_MS = 30_000;
+
+function isStaticCatalogEndpoint(endpoint: string): boolean {
+  return (
+    endpoint === "/settings" ||
+    endpoint === "/categories" ||
+    endpoint === "/brands" ||
+    endpoint === "/home/overview" ||
+    endpoint.startsWith("/vehicles")
+  );
+}
 
 let refreshPromise: Promise<boolean> | null = null;
 
@@ -183,78 +195,106 @@ async function performSilentRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
-// request wraps fetch with ETag conditional validation, credentials, and auto-refresh on 401.
+// request wraps fetch with GET deduplication, short static TTL cache, ETag validation, and auto-refresh on 401.
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${getApiUrl()}${endpoint}`;
   const method = (options.method || "GET").toUpperCase();
   const isGet = method === "GET";
 
   const cached = isGet ? memoryEtagCache.get(url) : null;
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...((options.headers as Record<string, string>) || {}),
-  };
-
-  if (cached?.etag) {
-    headers["If-None-Match"] = cached.etag;
-  }
-
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: "include",
-  });
-
-  // Re-use cached memory payload when server validates 304 Not Modified
-  if (response.status === 304 && cached) {
+  if (
+    isGet &&
+    cached &&
+    isStaticCatalogEndpoint(endpoint) &&
+    Date.now() - cached.cachedAt < STATIC_CACHE_TTL_MS
+  ) {
     return cached.data as T;
   }
 
-  const data = await response.json().catch(() => null);
-
-  const isAuthEndpoint =
-    endpoint.startsWith("/auth/login") ||
-    endpoint.startsWith("/auth/register") ||
-    endpoint.startsWith("/auth/refresh") ||
-    endpoint.startsWith("/auth/logout");
-
-  if (response.status === 401 && !isAuthEndpoint) {
-    const refreshed = await performSilentRefresh();
-    if (refreshed) {
-      const retryResponse = await fetch(url, {
-        ...options,
-        headers,
-        credentials: "include",
-      });
-      const retryData = await retryResponse.json().catch(() => null);
-      if (retryResponse.ok) {
-        return retryData as T;
-      }
+  if (isGet) {
+    const inflight = inflightGetRequests.get(url);
+    if (inflight) {
+      return inflight as Promise<T>;
     }
   }
 
-  if (!response.ok) {
-    const error: ApiError = data?.error || {
-      code: "UNKNOWN_ERROR",
-      message: response.statusText,
+  const exec = (async (): Promise<T> => {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...((options.headers as Record<string, string>) || {}),
     };
-    throw error;
-  }
 
-  if (isGet && data) {
-    const etag = response.headers.get("etag");
-    if (etag) {
+    if (cached?.etag) {
+      headers["If-None-Match"] = cached.etag;
+    }
+
+    const response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: "include",
+    });
+
+    // Re-use cached memory payload when server validates 304 Not Modified
+    if (response.status === 304 && cached) {
+      cached.cachedAt = Date.now();
+      return cached.data as T;
+    }
+
+    const data = await response.json().catch(() => null);
+
+    const isAuthEndpoint =
+      endpoint.startsWith("/auth/login") ||
+      endpoint.startsWith("/auth/register") ||
+      endpoint.startsWith("/auth/refresh") ||
+      endpoint.startsWith("/auth/logout");
+
+    if (response.status === 401 && !isAuthEndpoint) {
+      const refreshed = await performSilentRefresh();
+      if (refreshed) {
+        const retryResponse = await fetch(url, {
+          ...options,
+          headers,
+          credentials: "include",
+        });
+        const retryData = await retryResponse.json().catch(() => null);
+        if (retryResponse.ok) {
+          return retryData as T;
+        }
+      }
+    }
+
+    if (!response.ok) {
+      const error: ApiError = data?.error || {
+        code: "UNKNOWN_ERROR",
+        message: response.statusText,
+      };
+      throw error;
+    }
+
+    if (isGet && data) {
+      const etag = response.headers.get("etag") || cached?.etag || "";
       memoryEtagCache.set(url, {
         etag,
         data,
         cachedAt: Date.now(),
       });
+    } else if (!isGet) {
+      memoryEtagCache.clear();
     }
-  } else if (!isGet) {
-    memoryEtagCache.clear();
+
+    return data as T;
+  })();
+
+  if (isGet) {
+    inflightGetRequests.set(url, exec);
+    try {
+      return await exec;
+    } finally {
+      inflightGetRequests.delete(url);
+    }
   }
 
-  return data as T;
+  return exec;
 }
 
 // authApi provides functions to authenticate against the Golang identity service.
@@ -302,6 +342,8 @@ export const catalogApi = {
 
   getProducts: (params?: {
     vehicle_id?: string;
+    make?: string;
+    model?: string;
     category?: string;
     brand?: string;
     search?: string;
@@ -310,6 +352,8 @@ export const catalogApi = {
   }) => {
     const sp = new URLSearchParams();
     if (params?.vehicle_id) sp.set("vehicle_id", params.vehicle_id);
+    if (params?.make) sp.set("make", params.make);
+    if (params?.model) sp.set("model", params.model);
     if (params?.category) sp.set("category", params.category);
     if (params?.brand) sp.set("brand", params.brand);
     if (params?.search) sp.set("search", params.search);
@@ -496,3 +540,125 @@ export interface MarketingBanner {
   created_at: string;
   updated_at: string;
 }
+
+export interface CommunityPost {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  category: string;
+  coverImageUrl?: string;
+  videoUrl?: string;
+  recommendedProductIds: string[];
+  authorName: string;
+  viewsCount: number;
+  likesCount: number;
+  likedByMe?: boolean;
+  commentCount: number;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecommendedProduct {
+  id: string;
+  name: string;
+  slug: string;
+  oem_number: string;
+  retail_price: number;
+  image_url?: string;
+}
+
+export interface PostComment {
+  id: string;
+  postId: string;
+  parentId?: string;
+  userId?: string;
+  authorName: string;
+  authorRole: string;
+  content: string;
+  likesCount: number;
+  likedByMe?: boolean;
+  isHidden: boolean;
+  createdAt: string;
+}
+
+export interface PostDetail {
+  post: CommunityPost;
+  recommendedProducts: RecommendedProduct[];
+  comments: PostComment[];
+}
+
+function getCommunityVisitorId(): string {
+  if (typeof window === "undefined") return "";
+  let id = localStorage.getItem("kv_visitor_id");
+  if (!id) {
+    id =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem("kv_visitor_id", id);
+  }
+  return id;
+}
+
+export const postsApi = {
+  list: async (params?: { category?: string; search?: string; page?: number; limit?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.category && params.category !== "ALL") sp.set("category", params.category);
+    if (params?.search) sp.set("search", params.search);
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.limit) sp.set("limit", String(params.limit));
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    const vid = getCommunityVisitorId();
+    const res = await fetch(`${getApiUrl()}/posts${q}`, {
+      cache: "no-store",
+      credentials: "include",
+      headers: vid ? { "X-Visitor-Id": vid } : undefined,
+    });
+    if (!res.ok) throw new Error("Failed to fetch posts");
+    return res.json() as Promise<{ items: CommunityPost[]; total: number; page: number; limit: number; totalPages: number }>;
+  },
+  getBySlug: async (slug: string) => {
+    const vid = getCommunityVisitorId();
+    const res = await fetch(`${getApiUrl()}/posts/${encodeURIComponent(slug)}`, {
+      cache: "no-store",
+      credentials: "include",
+      headers: vid ? { "X-Visitor-Id": vid } : undefined,
+    });
+    if (!res.ok) throw new Error("Post not found");
+    return res.json() as Promise<PostDetail>;
+  },
+  like: async (slug: string) => {
+    const vid = getCommunityVisitorId();
+    const res = await fetch(`${getApiUrl()}/posts/${encodeURIComponent(slug)}/like`, {
+      method: "POST",
+      credentials: "include",
+      headers: vid ? { "X-Visitor-Id": vid } : undefined,
+    });
+    if (!res.ok) throw new Error("Failed to like post");
+    return res.json() as Promise<{ likesCount: number; liked: boolean }>;
+  },
+  addComment: async (slug: string, content: string, parentId?: string) => {
+    const res = await fetch(`${getApiUrl()}/posts/${encodeURIComponent(slug)}/comments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(parentId ? { content, parentId } : { content }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error?.message || "Failed to post comment");
+    return data as { comment: PostComment };
+  },
+  likeComment: async (commentId: string) => {
+    const vid = getCommunityVisitorId();
+    const res = await fetch(`${getApiUrl()}/comments/${encodeURIComponent(commentId)}/like`, {
+      method: "POST",
+      credentials: "include",
+      headers: vid ? { "X-Visitor-Id": vid } : undefined,
+    });
+    if (!res.ok) throw new Error("Failed to like comment");
+    return res.json() as Promise<{ likesCount: number; liked: boolean }>;
+  },
+};

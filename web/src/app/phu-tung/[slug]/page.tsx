@@ -599,20 +599,19 @@ export default function ProductDetailPage() {
               {product.description || "Phụ tùng chính hãng được nhập khẩu trực tiếp từ nhà sản xuất gốc. Đảm bảo chuẩn mã OEM, lắp vừa khớp 100% và bảo hành đầy đủ theo chính sách của hãng."}
             </p>
 
-            <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <dl className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-slate-100 pt-4">
               {[
-                { icon: Star, label: "Phân cấp", value: gradeLabel(product.grade) },
-                { icon: Zap, label: "Mã OEM", value: product.oem_number },
-                { icon: ShieldCheck, label: "Bảo hành", value: `${product.warranty_months} tháng` },
-                { icon: Building2, label: "Xuất xứ", value: product.brand_country || "Nhật Bản" },
-              ].map(({ icon: Icon, label, value }) => (
-                <div key={label} className="bg-slate-50 rounded-xl p-3 border border-slate-100 text-center">
-                  <Icon className="h-4 w-4 text-sky-600 mx-auto mb-1" />
-                  <span className="block text-[10px] text-slate-500 font-bold mb-0.5">{label}</span>
-                  <span className="block text-xs font-black text-slate-900 leading-tight">{value}</span>
+                { label: "Phân cấp", value: gradeLabel(product.grade) },
+                { label: "Mã OEM", value: product.oem_number },
+                { label: "Bảo hành", value: `${product.warranty_months} tháng` },
+                { label: "Xuất xứ", value: product.brand_country || "Nhật Bản" },
+              ].map(({ label, value }) => (
+                <div key={label} className="border-l-2 border-slate-200 pl-3">
+                  <dt className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{label}</dt>
+                  <dd className="text-xs font-black text-slate-900 mt-0.5 leading-tight">{value}</dd>
                 </div>
               ))}
-            </div>
+            </dl>
           </div>
 
           {/* Warranty + Shipping */}
@@ -641,15 +640,14 @@ export default function ProductDetailPage() {
                 <Link
                   key={p.id}
                   href={`/phu-tung/${p.slug}`}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-sky-500 hover:shadow-md transition shadow-xs group"
+                  className="bg-white rounded-lg border border-slate-200 p-4 hover:border-slate-400 transition group flex flex-col justify-between"
                 >
-                  <div className="h-16 w-full bg-slate-50 rounded-xl flex items-center justify-center mb-3">
-                    <Package className="h-8 w-8 text-slate-300" />
+                  <div>
+                    <span className="text-[10px] font-mono text-slate-400 block mb-1">{p.oem_number}</span>
+                    <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-snug mb-2 group-hover:text-sky-700 transition">
+                      {p.name}
+                    </h4>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-400 block mb-1">{p.oem_number}</span>
-                  <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-snug mb-2 group-hover:text-sky-700 transition">
-                    {p.name}
-                  </h4>
                   <span className="text-sm font-black text-sky-700">
                     {formatVnd(p.retail_price)}
                   </span>

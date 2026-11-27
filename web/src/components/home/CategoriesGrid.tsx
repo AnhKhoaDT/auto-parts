@@ -45,7 +45,7 @@ export default function CategoriesGrid({ dict, initialCategories }: CategoriesGr
             <Link
               key={c.id}
               href={`/phu-tung?category=${encodeURIComponent(c.slug)}`}
-              className="border border-slate-200 bg-white p-4 rounded-2xl hover:border-sky-500 hover:shadow-md transition cursor-pointer group shadow-xs block"
+              className="border border-slate-200 bg-white p-4 rounded-lg hover:border-slate-400 transition cursor-pointer group block"
             >
               <span className="text-[10px] font-mono font-bold text-slate-400 block mb-1 group-hover:text-sky-600 transition">
                 {String(c.sort_order || idx + 1).padStart(2, "0")} / {c.code || "SYS"}

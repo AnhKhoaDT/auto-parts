@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { toast } from "@/components/ui/ToastProvider";
+import { getDictionary } from "@/lib/i18n";
 
 export interface CartCompatibility {
   make: string;
@@ -150,6 +152,7 @@ export function useCart() {
 
     writeCartToStorage(updated);
     setItems(updated);
+    toast.success(`${getDictionary("vi").toast.addedToCart}: ${newItem.name}`);
   };
 
   const updateQuantity = (id: string, quantity: number) => {
@@ -176,6 +179,7 @@ export function useCart() {
     const updated = current.filter((i) => i.id !== id);
     writeCartToStorage(updated);
     setItems(updated);
+    toast.info(getDictionary("vi").toast.removedFromCart);
   };
 
   const clearCart = () => {

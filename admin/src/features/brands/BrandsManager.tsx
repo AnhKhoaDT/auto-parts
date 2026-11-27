@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Plus, Edit2, Trash2, Building2, X, ShieldCheck } from "lucide-react";
+import { Plus, Edit2, Trash2, Building2, X, ShieldCheck, Search } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { adminBrandApi, AdminBrand } from "@/lib/api";
 
@@ -16,6 +16,8 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
   const [editingBrand, setEditingBrand] = useState<AdminBrand | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [oemFilter, setOemFilter] = useState<"ALL" | "OEM" | "AFTERMARKET">("ALL");
 
   const [formName, setFormName] = useState("");
   const [formSlug, setFormSlug] = useState("");
@@ -103,6 +105,16 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
     });
   };
 
+  const filteredBrands = brands.filter((b) => {
+    if (oemFilter === "OEM" && !b.is_oem) return false;
+    if (oemFilter === "AFTERMARKET" && b.is_oem) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      if (!b.name.toLowerCase().includes(q) && !b.country.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+
   return (
     <div className="space-y-6">
       {/* Header bar */}
@@ -123,18 +135,41 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
         </button>
       </div>
 
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 bg-white border border-slate-300 focus-within:border-sky-600 rounded-lg px-3 py-1.5 flex-1 max-w-sm transition">
+          <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={dict.filters.searchKeyword}
+            className="w-full text-xs bg-transparent border-0 outline-none focus:outline-none focus:ring-0 text-slate-800 placeholder-slate-400"
+          />
+        </div>
+        <select
+          value={oemFilter}
+          onChange={(e) => setOemFilter(e.target.value as "ALL" | "OEM" | "AFTERMARKET")}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
+        >
+          <option value="ALL">{dict.filters.allStatuses}</option>
+          <option value="OEM">{dict.brandManager.isOemYes}</option>
+          <option value="AFTERMARKET">{dict.brandManager.isOemNo}</option>
+        </select>
+      </div>
+
       {/* Brands Content: Mobile Cards + Desktop Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {/* Mobile View (< 640px) */}
         <div className="block sm:hidden divide-y divide-slate-100">
           {isLoading ? (
             <div className="py-12 text-center text-slate-400">...</div>
-          ) : brands.length === 0 ? (
+          ) : filteredBrands.length === 0 ? (
             <div className="py-12 text-center text-slate-400 text-xs px-4">
               {dict.brandManager.empty}
             </div>
           ) : (
-            brands.map((b) => (
+            filteredBrands.map((b) => (
               <div key={b.id} className="p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -197,14 +232,14 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
                     ...
                   </td>
                 </tr>
-              ) : brands.length === 0 ? (
+              ) : filteredBrands.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
                     {dict.brandManager.empty}
                   </td>
                 </tr>
               ) : (
-                brands.map((b) => (
+                filteredBrands.map((b) => (
                   <tr key={b.id} className="hover:bg-slate-50/60 transition">
                     <td className="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">
                       {b.name}

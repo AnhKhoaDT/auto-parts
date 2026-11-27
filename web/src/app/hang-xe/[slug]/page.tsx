@@ -13,12 +13,38 @@ import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Breadcrumbs from "@/components/common/Breadcrumbs";
 
+const SLUG_TO_MAKE: Record<string, string> = {
+  toyota: "Toyota",
+  honda: "Honda",
+  vinfast: "VinFast",
+  mazda: "Mazda",
+  hyundai: "Hyundai",
+  kia: "Kia",
+  ford: "Ford",
+  mitsubishi: "Mitsubishi",
+  "mercedes-benz": "Mercedes-Benz",
+};
+
+const FALLBACK_MODELS_BY_MAKE: Record<string, string[]> = {
+  Toyota: ["Vios", "Corolla Cross", "Camry", "Fortuner", "Innova", "Hilux"],
+  Honda: ["City", "CR-V", "Civic", "HR-V", "BR-V", "Accord"],
+  VinFast: ["VF 3", "VF 5", "VF e34", "VF 7", "VF 8", "VF 9", "Lux A2.0", "Fadil"],
+  Mazda: ["Mazda 3", "CX-5", "Mazda 2", "CX-8", "Mazda 6", "CX-30"],
+  Hyundai: ["Accent", "Santa Fe", "Tucson", "Creta", "Grand i10", "Elantra"],
+  Kia: ["Seltos", "Sonet", "Carnival", "K3", "Morning", "Sorento"],
+  Ford: ["Ranger", "Everest", "Territory", "Explorer", "Transit"],
+  Mitsubishi: ["Xpander", "Xforce", "Outlander", "Attrage", "Triton"],
+  "Mercedes-Benz": ["C-Class", "E-Class", "GLC 200/300", "S-Class", "GLB"],
+};
+
 // HangXeDetailPage renders specific automaker vehicle models and compatible components.
 export default function HangXeDetailPage() {
   const dict = getDictionary("vi");
   const params = useParams();
   const slug = typeof params?.slug === "string" ? params.slug : "toyota";
-  const makeName = slug.charAt(0).toUpperCase() + slug.slice(1).replace("-", " ");
+  const makeName =
+    SLUG_TO_MAKE[slug.toLowerCase()] ||
+    slug.charAt(0).toUpperCase() + slug.slice(1).replace(/-/g, " ");
 
   const { user, logout, isLoading } = useAuth();
   const { cartCount, addToCart } = useCart();
@@ -33,20 +59,16 @@ export default function HangXeDetailPage() {
     const saved = localStorage.getItem("kv_active_car_filter");
     if (saved) setActiveCarFilter(saved);
 
-    catalogApi
-      .getVehicles(makeName)
-      .then((res) => {
-        if (res.vehicles && res.vehicles.length > 0) {
-          setVehicles(res.vehicles);
+    Promise.all([
+      catalogApi.getVehicles(makeName),
+      catalogApi.getProducts({ make: makeName, limit: 8 }),
+    ])
+      .then(([vRes, pRes]) => {
+        if (vRes.vehicles && vRes.vehicles.length > 0) {
+          setVehicles(vRes.vehicles);
         }
-      })
-      .catch(() => {});
-
-    catalogApi
-      .getProducts({ limit: 8 })
-      .then((res) => {
-        if (res.products && res.products.length > 0) {
-          setProducts(res.products);
+        if (pRes.products) {
+          setProducts(pRes.products);
         }
       })
       .catch(() => {});
@@ -80,50 +102,52 @@ export default function HangXeDetailPage() {
           ]}
         />
 
-        {/* Header Hero */}
-        <div className="rounded-3xl bg-slate-900 border border-slate-800 p-6 sm:p-8 text-white relative overflow-hidden">
-          <div className="max-w-2xl relative z-10">
-            <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-3 py-0.5 text-xs font-semibold text-sky-300">
-              <Car className="h-3.5 w-3.5 text-sky-400" />
+        {/* Editorial Header */}
+        <div className="border-b border-slate-200 pb-5">
+          <div className="max-w-2xl border-l-4 border-sky-600 pl-4 space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 uppercase tracking-wider">
+              <Car className="h-3.5 w-3.5" />
               <span>{dict.hangXePage.genuineBadge}</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white mb-2">
-              Phụ Tùng Xe {makeName}
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
+              {dict.hangXePage.partsTitlePrefix}{makeName}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               {dict.hangXePage.subtitle}
             </p>
           </div>
         </div>
 
         {/* Vehicle Models for this Make */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+        <section className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Car className="h-4 w-4 text-sky-600" />
               <span>{dict.hangXePage.modelsList} {makeName}</span>
             </h2>
             <Link
-              href={`/phu-tung?q=${encodeURIComponent(makeName)}`}
+              href={`/phu-tung?make=${encodeURIComponent(makeName)}`}
               className="text-xs font-bold text-sky-600 hover:text-sky-700 transition"
             >
-              Xem tất cả phụ tùng {makeName} →
+              {dict.hangXePage.viewAllPartsForMake}{makeName} →
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-            {(uniqueModels.length > 0 ? uniqueModels : ["Vios", "Corolla Cross", "Camry", "Fortuner", "Innova", "Hilux"]).map(
-              (model) => (
-                <Link
-                  key={model}
-                  href={`/phu-tung?q=${encodeURIComponent(`${makeName} ${model}`)}`}
-                  className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-sky-500 hover:bg-sky-50/40 transition text-center group block"
-                >
-                  <span className="block text-xs font-bold text-slate-900 group-hover:text-sky-600 transition">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {(uniqueModels.length > 0
+              ? uniqueModels
+              : FALLBACK_MODELS_BY_MAKE[makeName] || []
+            ).map((model) => (
+              <Link
+                key={model}
+                href={`/phu-tung?make=${encodeURIComponent(makeName)}&model=${encodeURIComponent(model)}`}
+                className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:border-slate-400 hover:bg-white transition group block"
+              >
+                  <span className="block text-xs font-bold text-slate-900 group-hover:text-sky-700 transition">
                     {model}
                   </span>
-                  <span className="block text-[10px] text-slate-400 mt-0.5">
-                    Linh kiện OEM
+                  <span className="block text-[10px] text-slate-500 mt-0.5">
+                    {dict.hangXePage.oemParts}
                   </span>
                 </Link>
               )
@@ -144,7 +168,7 @@ export default function HangXeDetailPage() {
             {products.map((p) => (
               <div
                 key={p.id}
-                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs hover:border-sky-500 hover:shadow-md transition flex flex-col justify-between"
+                className="rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-400 transition flex flex-col justify-between"
               >
                 <div>
                   <span className="text-[10px] font-mono font-bold text-slate-400 block mb-1">
@@ -154,15 +178,15 @@ export default function HangXeDetailPage() {
                     {p.name}
                   </h3>
                   <div className="text-xs font-black text-sky-700 mb-3">
-                    {new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(p.retail_price)}
+                    {new Intl.NumberFormat("vi-VN").format(p.retail_price)} đ
                   </div>
                 </div>
 
                 <Link
                   href={`/phu-tung/${p.slug}`}
-                  className="w-full text-center py-2 rounded-xl bg-slate-100 hover:bg-sky-600 hover:text-white text-slate-700 text-xs font-bold transition"
+                  className="w-full text-center py-2.5 rounded-lg bg-slate-100 hover:bg-sky-600 hover:text-white text-slate-700 text-xs font-bold transition"
                 >
-                  Chi tiết phụ tùng
+                  {dict.hangXePage.viewPartDetail}
                 </Link>
               </div>
             ))}
