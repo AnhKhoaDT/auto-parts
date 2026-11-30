@@ -29,6 +29,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import PartTierComparison from "@/features/catalog/PartTierComparison";
+import AddToCartModal from "@/components/product/AddToCartModal";
 
 const STATIC_PRODUCTS: Record<string, ProductDetail> = {
   "bo-ma-phanh-truoc-denso-japan-04465-0d150": {
@@ -91,11 +92,12 @@ export default function ProductDetailPage() {
   const slug = typeof params.slug === "string" ? params.slug : Array.isArray(params.slug) ? params.slug[0] : "";
 
   const { user, fetchUser, logout, isLoading } = useAuth();
-  const { addToCart, cartCount } = useCart();
+  const { addToCart, updateQuantity, items, cartCount } = useCart();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [related, setRelated] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [addedToCart, setAddedToCart] = useState(false);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [cartQuantity, setCartQuantity] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
 
@@ -108,6 +110,13 @@ export default function ProductDetailPage() {
     const saved = localStorage.getItem("kv_active_car_filter");
     if (saved) setActiveCarFilter(saved);
   }, [fetchUser]);
+
+  // Seed the "already in cart" state once cart items and product are loaded.
+  useEffect(() => {
+    if (!product) return;
+    const existing = items.find((i) => i.id === product.id);
+    setCartQuantity(existing?.quantity ?? 0);
+  }, [product, items]);
 
   useEffect(() => {
     if (!slug) return;
@@ -152,9 +161,10 @@ export default function ProductDetailPage() {
     setFitmentStatus(match ? "compatible" : "incompatible");
   };
 
-  const handleAddToCart = () => {
+  // handleAddToCartDirect adds the product to cart with an explicit quantity.
+  const handleAddToCartDirect = (qty: number) => {
     if (!product) return;
-    addToCart({
+    const payload = {
       id: product.id,
       slug: product.slug,
       oem_number: product.oem_number,
@@ -173,9 +183,20 @@ export default function ProductDetailPage() {
         year_to: c.year_to,
         engine: c.engine,
       })),
-    });
-    setAddedToCart(true);
-    setTimeout(() => setAddedToCart(false), 2500);
+    };
+    addToCart(payload, qty);
+    setCartQuantity(qty);
+  };
+
+  // handleConfirmModal replaces the quantity when product is already in cart, adds otherwise.
+  const handleConfirmModal = (qty: number) => {
+    if (!product) return;
+    if (cartQuantity > 0) {
+      updateQuantity(product.id, qty);
+      setCartQuantity(qty);
+    } else {
+      handleAddToCartDirect(qty);
+    }
   };
 
   const isGarageUser = user?.role === "GARAGE";
@@ -202,13 +223,12 @@ export default function ProductDetailPage() {
         engine: c.engine,
       })),
     });
-    setAddedToCart(true);
-    setTimeout(() => setAddedToCart(false), 2500);
   };
 
   const handleOrderNow = () => {
-    handleAddToCart();
-    router.push("/gio-hang");
+    // Add 1 unit immediately then jump to checkout — no quantity step needed for "order now".
+    handleAddToCartDirect(1);
+    router.push("/thanh-toan");
   };
 
   const formatVnd = (amount: number) =>
@@ -239,10 +259,25 @@ export default function ProductDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-center space-y-3">
-          <div className="h-10 w-10 rounded-full border-4 border-sky-600 border-t-transparent animate-spin mx-auto" />
-          <p className="text-sm text-slate-500 font-medium">Đang tải thông tin phụ tùng...</p>
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <Header
+          dict={dict}
+          user={user}
+          isLoading={isLoading}
+          logout={logout}
+          activeCarFilter={activeCarFilter}
+          onOpenProfile={() => { window.location.href = "/ho-so"; }}
+          cartCount={cartCount}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          searchCategory={searchCategory}
+          setSearchCategory={setSearchCategory}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center space-y-3">
+            <div className="h-10 w-10 rounded-full border-4 border-sky-600 border-t-transparent animate-spin mx-auto" />
+            <p className="text-sm text-slate-500 font-medium">Đang tải thông tin phụ tùng...</p>
+          </div>
         </div>
       </div>
     );
@@ -437,17 +472,18 @@ export default function ProductDetailPage() {
               <div className="flex flex-col sm:flex-row gap-3 mt-5">
                 <button
                   type="button"
-                  onClick={handleAddToCart}
+                  onClick={() => setIsAddModalOpen(true)}
+                  title={cartQuantity > 0 ? pd.clickToChangeQty : pd.addToCart}
                   className={`flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-xl text-sm font-black transition shadow-sm ${
-                    addedToCart
-                      ? "bg-emerald-600 text-white"
+                    cartQuantity > 0
+                      ? "bg-emerald-600 hover:bg-emerald-700 text-white"
                       : "bg-sky-600 hover:bg-sky-500 text-white"
                   }`}
                 >
-                  {addedToCart ? (
+                  {cartQuantity > 0 ? (
                     <>
                       <CheckCircle2 className="h-5 w-5" />
-                      <span>Đã thêm vào giỏ!</span>
+                      <span>{pd.alreadyInCart}</span>
                     </>
                   ) : (
                     <>
@@ -468,7 +504,7 @@ export default function ProductDetailPage() {
 
                 <a
                   href="tel:0973333217"
-                  className="sm:w-auto w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl border-2 border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-sm font-black transition"
+                  className="sm:w-auto w-full min-h-[48px] px-4 flex items-center justify-center gap-2 rounded-xl border-2 border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-sm font-black transition"
                 >
                   <Phone className="h-4 w-4" />
                   <span className="hidden sm:inline">{pd.contactConsult}</span>
@@ -664,6 +700,16 @@ export default function ProductDetailPage() {
         user={user}
         cartCount={cartCount}
         onOpenProfile={() => { window.location.href = "/ho-so"; }}
+      />
+      <AddToCartModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onConfirm={handleConfirmModal}
+        productName={product.name}
+        initialQuantity={cartQuantity > 0 ? cartQuantity : 1}
+        maxQuantity={product.stock_quantity}
+        dict={dict}
+        isUpdate={cartQuantity > 0}
       />
     </div>
   );
