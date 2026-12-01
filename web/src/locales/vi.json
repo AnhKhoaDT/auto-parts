@@ -454,7 +454,8 @@
     "updateCartQuantity": "Cập nhật số lượng",
     "alreadyInCart": "Đã thêm vào giỏ hàng",
     "clickToChangeQty": "Nhấn để thay đổi số lượng",
-    "cancelModal": "Hủy"
+    "cancelModal": "Hủy",
+    "loadingText": "Đang tải thông tin phụ tùng..."
   },
   "cart": {
     "title": "Giỏ Hàng & Đối Soát Độ Khớp Xe",

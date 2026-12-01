@@ -454,7 +454,8 @@
     "updateCartQuantity": "Update Quantity",
     "alreadyInCart": "Added to Cart",
     "clickToChangeQty": "Click to change quantity",
-    "cancelModal": "Cancel"
+    "cancelModal": "Cancel",
+    "loadingText": "Loading part details..."
   },
   "cart": {
     "title": "Shopping Cart & Vehicle Fitment Check",

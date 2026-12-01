@@ -226,8 +226,14 @@ export default function ProductDetailPage() {
   };
 
   const handleOrderNow = () => {
-    // Add 1 unit immediately then jump to checkout — no quantity step needed for "order now".
-    handleAddToCartDirect(1);
+    // Set quantity to 1; branch to avoid accumulation when already in cart.
+    if (!product) return;
+    if (cartQuantity > 0) {
+      updateQuantity(product.id, 1);
+      setCartQuantity(1);
+    } else {
+      handleAddToCartDirect(1);
+    }
     router.push("/thanh-toan");
   };
 
@@ -276,7 +282,7 @@ export default function ProductDetailPage() {
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center space-y-3">
             <div className="h-10 w-10 rounded-full border-4 border-sky-600 border-t-transparent animate-spin mx-auto" />
-            <p className="text-sm text-slate-500 font-medium">Đang tải thông tin phụ tùng...</p>
+            <p className="text-sm text-slate-500 font-medium">{pd.loadingText}</p>
           </div>
         </div>
       </div>
