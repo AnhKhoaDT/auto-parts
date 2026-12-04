@@ -11,6 +11,7 @@ import (
 	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/httpx"
+	"autoparts-backend/internal/platform/mailer"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -21,6 +22,12 @@ type Handler struct {
 	svc         *Service
 	environment string
 	audit       *audit.Service
+	mailer      *mailer.SMTPMailer
+}
+
+// SetMailer configures optional SMTP delivery for password reset OTPs.
+func (h *Handler) SetMailer(m *mailer.SMTPMailer) {
+	h.mailer = m
 }
 
 // NewHandler constructs a Handler instance with environment awareness for cookie flags.
@@ -34,8 +41,11 @@ func NewHandler(svc *Service, env string, auditSvc ...*audit.Service) *Handler {
 
 // RegisterRoutes binds authentication endpoints to the chi sub-router.
 func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler) {
-	r.Post("/register", h.Register)
-	r.Post("/login", h.Login)
+	authLimiter := httpx.RateLimit(15, time.Minute)
+	r.With(authLimiter).Post("/register", h.Register)
+	r.With(authLimiter).Post("/login", h.Login)
+	r.With(authLimiter).Post("/forgot-password", h.ForgotPassword)
+	r.With(authLimiter).Post("/reset-password", h.ResetPassword)
 	r.Post("/refresh", h.Refresh)
 	r.Post("/logout", h.Logout)
 
@@ -47,7 +57,8 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 
 // RegisterAdminRoutes binds administration endpoints requiring elevated privileges.
 func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler) {
-	r.Post("/login", h.AdminLogin)
+	adminLimiter := httpx.RateLimit(15, time.Minute)
+	r.With(adminLimiter).Post("/login", h.AdminLogin)
 	r.Post("/logout", h.AdminLogout)
 	r.Post("/refresh", h.AdminRefresh)
 
@@ -65,6 +76,9 @@ func (h *Handler) RegisterAdminUserRoutes(r chi.Router, authMiddleware func(http
 		admin.Post("/users", h.AdminCreateUser)
 		admin.Patch("/users/{id}", h.AdminUpdateUser)
 		admin.Post("/users/{id}/reset-password", h.AdminResetPassword)
+		admin.Get("/users/otps", h.AdminListResetOTPs)
+		admin.Post("/users/otps/resend", h.AdminResendResetOTP)
+		admin.Post("/users/otps/support", h.AdminIssueSupportOTP)
 	})
 }
 
@@ -499,5 +513,150 @@ func (h *Handler) setAdminAuthCookies(w http.ResponseWriter, tokens *AuthTokens)
 		Secure:   isSecure,
 		SameSite: http.SameSiteLaxMode,
 	})
+}
+
+// ForgotPassword issues a 6-digit OTP for password recovery.
+func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email string `json:"email"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed JSON body")
+		return
+	}
+	rec, code, err := h.svc.IssuePasswordResetOTP(r.Context(), body.Email, "USER")
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_EMAIL", err.Error())
+		return
+	}
+	resp := map[string]any{"sent": true}
+	if rec != nil && code != "" {
+		if h.mailer != nil && h.mailer.IsConfigured() {
+			if sendErr := h.mailer.SendPasswordResetOTP(body.Email, code); sendErr != nil {
+				errStr := sendErr.Error()
+				_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "FAILED", &errStr)
+				httpx.Error(w, http.StatusInternalServerError, "ERR_EMAIL_SEND", "Failed to send OTP email")
+				return
+			}
+			_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "SENT", nil)
+			resp["email_dispatched"] = true
+		} else if h.environment != "production" {
+			_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "DEV_FALLBACK", nil)
+			resp["dev_otp"] = code
+		}
+	}
+	httpx.JSON(w, http.StatusOK, resp)
+}
+
+// AdminListResetOTPs returns paginated password reset OTP logs for admin diagnostics.
+func (h *Handler) AdminListResetOTPs(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("page"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	res, err := h.svc.ListResetOTPs(r.Context(), q.Get("status"), q.Get("search"), q.Get("date_from"), q.Get("date_to"), page, limit)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to list OTP logs")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, res)
+}
+
+// AdminResendResetOTP generates a new 6-digit OTP and dispatches it via SMTP email.
+func (h *Handler) AdminResendResetOTP(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	var body struct {
+		Email string `json:"email"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed JSON body")
+		return
+	}
+	rec, code, err := h.svc.IssuePasswordResetOTP(r.Context(), body.Email, "ADMIN_RESEND")
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_EMAIL", err.Error())
+		return
+	}
+	if rec == nil || code == "" {
+		httpx.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "Active account not found for email")
+		return
+	}
+	if h.mailer == nil || !h.mailer.IsConfigured() {
+		_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "DEV_FALLBACK", nil)
+		httpx.JSON(w, http.StatusOK, map[string]any{"sent": false, "dev_otp": code, "expires_at": rec.ExpiresAt})
+		return
+	}
+	if sendErr := h.mailer.SendPasswordResetOTP(rec.Email, code); sendErr != nil {
+		errStr := sendErr.Error()
+		_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "FAILED", &errStr)
+		httpx.Error(w, http.StatusInternalServerError, "ERR_EMAIL_SEND", errStr)
+		return
+	}
+	_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "SENT", nil)
+	httpx.JSON(w, http.StatusOK, map[string]any{"sent": true, "expires_at": rec.ExpiresAt})
+}
+
+// AdminIssueSupportOTP creates a 10-minute OTP returned once for manual support via Zalo/Hotline.
+func (h *Handler) AdminIssueSupportOTP(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	var body struct {
+		Email string `json:"email"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed JSON body")
+		return
+	}
+	rec, code, err := h.svc.IssuePasswordResetOTP(r.Context(), body.Email, "ADMIN_SUPPORT")
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_EMAIL", err.Error())
+		return
+	}
+	if rec == nil || code == "" {
+		httpx.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "Active account not found for email")
+		return
+	}
+	_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "SUPPORT_MANUAL", nil)
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"otp":        code,
+		"email":      rec.Email,
+		"expires_at": rec.ExpiresAt,
+	})
+}
+
+// ResetPassword verifies the 6-digit OTP and applies a new password.
+func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email       string `json:"email"`
+		OTP         string `json:"otp"`
+		NewPassword string `json:"new_password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed JSON body")
+		return
+	}
+	if err := h.svc.VerifyAndResetPassword(r.Context(), body.Email, body.OTP, body.NewPassword); err != nil {
+		switch {
+		case errors.Is(err, ErrWeakPassword):
+			httpx.Error(w, http.StatusBadRequest, "WEAK_PASSWORD", err.Error())
+		case errors.Is(err, ErrInvalidOTP):
+			httpx.Error(w, http.StatusBadRequest, "INVALID_OTP", err.Error())
+		default:
+			httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to reset password")
+		}
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]bool{"reset": true})
 }
 

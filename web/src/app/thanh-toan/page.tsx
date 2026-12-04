@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronRight,
   ShieldCheck,
@@ -22,9 +22,15 @@ import {
   Package,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
-import { api } from "@/lib/api";
+import { api, Coupon, B2BGarage } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
-import { useCart } from "@/features/cart/useCart";
+import { useCart, CartItem } from "@/features/cart/useCart";
+import {
+  getBuyNowItem,
+  clearBuyNowItem,
+  getSelectedCartIds,
+  clearSelectedCartIds,
+} from "@/lib/checkoutSession";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -33,19 +39,43 @@ import AuthRequiredModal from "@/features/auth/AuthRequiredModal";
 
 // CheckoutPage handles delivery information, dynamic VietQR generation, and order persistence.
 export default function CheckoutPage() {
+  return (
+    <Suspense>
+      <CheckoutPageContent />
+    </Suspense>
+  );
+}
+
+function CheckoutPageContent() {
   const dict = getDictionary("vi");
   const cdict = dict.checkout;
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isBuyNow = searchParams.get("mode") === "buy-now";
 
   const { user, fetchUser, logout, isLoading: authLoading } = useAuth();
   const {
     items,
     isLoaded,
     cartCount,
-    subtotalRetail,
-    subtotalWholesale,
-    clearCart,
+    removeMultipleFromCart,
   } = useCart();
+
+  const [buyNowItem, setBuyNowItemState] = useState<CartItem | null>(null);
+  const [buyNowLoaded, setBuyNowLoaded] = useState(false);
+  const [selectedCartIds, setSelectedCartIdsState] = useState<string[] | null>(null);
+  const [expressFee, setExpressFee] = useState(45000);
+  const [standardFee, setStandardFee] = useState(25000);
+  const [freeThreshold, setFreeThreshold] = useState(1000000);
+  const [bankCode, setBankCode] = useState("ICB");
+  const [bankName, setBankName] = useState(cdict.bankNameValue);
+  const [bankAccountNo, setBankAccountNo] = useState(cdict.accountNumberValue);
+  const [bankAccountName, setBankAccountName] = useState(cdict.accountNameValue);
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [discountAmount, setDiscountAmount] = useState(0);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
 
   const [activeCarFilter, setActiveCarFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -58,7 +88,8 @@ export default function CheckoutPage() {
   const [city, setCity] = useState("HCM");
   const [vinNote, setVinNote] = useState("");
   const [shippingMethod, setShippingMethod] = useState<"EXPRESS" | "STANDARD">("EXPRESS");
-  const [paymentMethod, setPaymentMethod] = useState<"VIETQR" | "COD">("VIETQR");
+  const [paymentMethod, setPaymentMethod] = useState<"VIETQR" | "COD" | "DEBT">("VIETQR");
+  const [b2bGarage, setB2bGarage] = useState<B2BGarage | null>(null);
 
   // VAT invoice states
   const [requestVat, setRequestVat] = useState(false);
@@ -66,11 +97,14 @@ export default function CheckoutPage() {
   const [taxCode, setTaxCode] = useState("");
   const [companyAddress, setCompanyAddress] = useState("");
   const [vatEmail, setVatEmail] = useState("");
+  const [draftLoadedKey, setDraftLoadedKey] = useState<string | null>(null);
 
   // Process & modal states
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [paymentExpiresAtMs, setPaymentExpiresAtMs] = useState<number | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState(600);
   const [orderCode, setOrderCode] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -81,21 +115,195 @@ export default function CheckoutPage() {
     if (savedCar) {
       setActiveCarFilter(savedCar);
     }
+    setBuyNowItemState(getBuyNowItem());
+    setSelectedCartIdsState(getSelectedCartIds());
+    setBuyNowLoaded(true);
+
+    api
+      .getSettings()
+      .then((res) => {
+        if (res?.settings) {
+          if (typeof res.settings.express_shipping_fee === "number") {
+            setExpressFee(res.settings.express_shipping_fee);
+          }
+          if (typeof res.settings.standard_shipping_fee === "number") {
+            setStandardFee(res.settings.standard_shipping_fee);
+          }
+          if (typeof res.settings.free_ship_threshold === "number") {
+            setFreeThreshold(res.settings.free_ship_threshold);
+          }
+          if (res.settings.bank_code) setBankCode(res.settings.bank_code);
+          if (res.settings.bank_name) setBankName(res.settings.bank_name);
+          if (res.settings.bank_account_number) setBankAccountNo(res.settings.bank_account_number);
+          if (res.settings.bank_account_name) setBankAccountName(res.settings.bank_account_name);
+        }
+      })
+      .catch(() => {});
   }, [fetchUser]);
+
+  const draftKey = `kv_checkout_draft_${user?.id || "guest"}`;
+
+  // Restore unsaved checkout draft before applying profile defaults
+  useEffect(() => {
+    if (authLoading) return;
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (typeof d.fullName === "string") setFullName(d.fullName);
+        if (typeof d.phone === "string") setPhone(d.phone);
+        if (typeof d.address === "string") setAddress(d.address);
+        if (typeof d.city === "string") setCity(d.city);
+        if (typeof d.vinNote === "string") setVinNote(d.vinNote);
+        if (d.shippingMethod === "EXPRESS" || d.shippingMethod === "STANDARD") {
+          setShippingMethod(d.shippingMethod);
+        }
+        if (d.paymentMethod === "VIETQR" || d.paymentMethod === "COD" || (d.paymentMethod === "DEBT" && user?.role === "GARAGE")) {
+          setPaymentMethod(d.paymentMethod);
+        }
+        if (typeof d.requestVat === "boolean") setRequestVat(d.requestVat);
+        if (typeof d.companyName === "string") setCompanyName(d.companyName);
+        if (typeof d.taxCode === "string") setTaxCode(d.taxCode);
+        if (typeof d.companyAddress === "string") setCompanyAddress(d.companyAddress);
+        if (typeof d.vatEmail === "string") setVatEmail(d.vatEmail);
+      }
+    } catch {
+      // Ignore malformed draft
+    }
+    setDraftLoadedKey(draftKey);
+  }, [authLoading, draftKey, user?.role]);
+
+  // Persist checkout draft on input changes until order is placed
+  useEffect(() => {
+    if (draftLoadedKey !== draftKey || isSuccess) return;
+    try {
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          fullName,
+          phone,
+          address,
+          city,
+          vinNote,
+          shippingMethod,
+          paymentMethod,
+          requestVat,
+          companyName,
+          taxCode,
+          companyAddress,
+          vatEmail,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    draftLoadedKey,
+    draftKey,
+    isSuccess,
+    fullName,
+    phone,
+    address,
+    city,
+    vinNote,
+    shippingMethod,
+    paymentMethod,
+    requestVat,
+    companyName,
+    taxCode,
+    companyAddress,
+    vatEmail,
+  ]);
 
   // Pre-fill user information when available
   useEffect(() => {
-    if (user) {
+    if (user && draftLoadedKey === draftKey) {
       if (!fullName && user.full_name) setFullName(user.full_name);
       if (!phone && user.phone) setPhone(user.phone);
+      if (user.role === "GARAGE") {
+        api
+          .getMyGarage()
+          .then((res) => setB2bGarage(res?.garage ?? null))
+          .catch(() => setB2bGarage(null));
+      }
     }
-  }, [user, fullName, phone]);
+  }, [user, draftLoadedKey, draftKey, fullName, phone]);
+
+  const checkoutItems: CartItem[] = isBuyNow
+    ? buyNowItem
+      ? [buyNowItem]
+      : []
+    : selectedCartIds !== null
+    ? items.filter((i) => selectedCartIds.includes(i.id))
+    : items;
+  const checkoutReady = isBuyNow ? buyNowLoaded : isLoaded;
+  const checkoutCount = checkoutItems.reduce((sum, item) => sum + item.quantity, 0);
+  const subtotalRetail = checkoutItems.reduce((sum, item) => sum + item.retail_price * item.quantity, 0);
+  const subtotalWholesale = checkoutItems.reduce((sum, item) => sum + item.wholesale_price * item.quantity, 0);
 
   const isGarageUser = user?.role === "GARAGE";
   const subtotal = isGarageUser ? subtotalWholesale : subtotalRetail;
-  const isFreeShipping = subtotal >= 1000000 || isGarageUser;
-  const shippingFee = isFreeShipping ? 0 : 35000;
-  const totalAmount = subtotal + shippingFee;
+  const isFreeShipping = subtotal >= freeThreshold || isGarageUser;
+  const selectedMethodFee = shippingMethod === "EXPRESS" ? expressFee : standardFee;
+  const shippingFee = isFreeShipping ? 0 : selectedMethodFee;
+  const totalAmount = Math.max(0, subtotal - discountAmount) + shippingFee;
+
+  const handleApplyCoupon = async (codeOverride?: string) => {
+    const code = (codeOverride ?? couponInput).trim().toUpperCase();
+    if (!code) return;
+    setCheckingCoupon(true);
+    setCouponError(null);
+    try {
+      const res = await api.validateCoupon({ code, subtotal });
+      if (res.valid && res.coupon) {
+        setAppliedCoupon(res.coupon);
+        setDiscountAmount(res.discount_amount);
+        setCouponInput(res.coupon.code);
+      } else {
+        setAppliedCoupon(null);
+        setDiscountAmount(0);
+        setCouponError(res.message || cdict.couponInvalid);
+      }
+    } catch {
+      setCouponError(cdict.couponInvalid);
+    } finally {
+      setCheckingCoupon(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setDiscountAmount(0);
+    setCouponInput("");
+    setCouponError(null);
+  };
+
+  // Drive 10-minute stock reservation countdown while VietQR modal is open.
+  useEffect(() => {
+    if (!showQrModal || !paymentExpiresAtMs) return;
+    const tick = () => {
+      const diff = Math.max(0, Math.floor((paymentExpiresAtMs - Date.now()) / 1000));
+      setRemainingSeconds(diff);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [showQrModal, paymentExpiresAtMs]);
+
+  const formatCountdown = (secs: number) => {
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  };
+
+  const finalizeCheckoutSource = () => {
+    if (isBuyNow) {
+      clearBuyNowItem();
+      return;
+    }
+    removeMultipleFromCart(checkoutItems.map((i) => i.id));
+    clearSelectedCartIds();
+  };
 
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
@@ -118,7 +326,9 @@ export default function CheckoutPage() {
 
     setIsSubmitting(true);
     const fullAddress = `${address}, ${city === "HCM" ? "TP.HCM" : city === "HN" ? "Hà Nội" : "Tỉnh thành khác"}`;
-    const orderItems = items.map((i) => ({
+    const orderItems = checkoutItems.map((i) => ({
+      product_id: i.id.length === 36 ? i.id : undefined,
+      tier_id: i.tier_id,
       name: i.name,
       oem: i.oem_number,
       quantity: i.quantity,
@@ -126,6 +336,7 @@ export default function CheckoutPage() {
     }));
 
     let newCode = `KV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    let expiresMs = Date.now() + 10 * 60 * 1000;
 
     try {
       const res = await api.createOrder({
@@ -134,6 +345,8 @@ export default function CheckoutPage() {
         address: fullAddress,
         vinNote: vinNote || activeCarFilter,
         paymentMethod,
+        shippingMethod,
+        couponCode: appliedCoupon?.code || undefined,
         totalAmount,
         items: orderItems,
         vatInfo: requestVat ? { companyName, taxCode, companyAddress, vatEmail } : null,
@@ -141,9 +354,35 @@ export default function CheckoutPage() {
       if (res?.order?.orderCode) {
         newCode = res.order.orderCode;
       }
+      if (res?.order?.paymentExpiresAt) {
+        const parsed = Date.parse(res.order.paymentExpiresAt);
+        if (!Number.isNaN(parsed)) expiresMs = parsed;
+      }
       const { toast } = await import("@/components/ui/ToastProvider");
       toast.success(`${dict.toast.orderCreated} (#${newCode})`);
-    } catch {
+    } catch (err: unknown) {
+      const apiErr = err as { code?: string; message?: string };
+      if (apiErr?.code === "ERR_GARAGE_NOT_ELIGIBLE") {
+        setErrorMsg(cdict.payDebtUnavailable);
+        setIsSubmitting(false);
+        window.scrollTo({ top: 120, behavior: "smooth" });
+        return;
+      }
+      if (apiErr?.code === "ERR_CREDIT_LIMIT_EXCEEDED") {
+        setErrorMsg(cdict.errCreditLimitExceeded);
+        setIsSubmitting(false);
+        window.scrollTo({ top: 120, behavior: "smooth" });
+        return;
+      }
+      if (
+        apiErr?.code === "ERR_OUT_OF_STOCK" ||
+        apiErr?.code === "ERR_INVALID_COUPON"
+      ) {
+        setErrorMsg(apiErr.message || dict.toast.orderFailed);
+        setIsSubmitting(false);
+        window.scrollTo({ top: 120, behavior: "smooth" });
+        return;
+      }
       const { toast } = await import("@/components/ui/ToastProvider");
       toast.warning(dict.toast.orderFailed);
     }
@@ -175,26 +414,35 @@ export default function CheckoutPage() {
       // Fail-safe storage fallback
     }
 
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      // Ignore storage error
+    }
+
     setIsSubmitting(false);
 
     if (paymentMethod === "VIETQR") {
+      setPaymentExpiresAtMs(expiresMs);
       setShowQrModal(true);
     } else {
-      clearCart();
+      finalizeCheckoutSource();
       setIsSuccess(true);
     }
   };
 
   const handleConfirmTransfer = () => {
     setShowQrModal(false);
-    clearCart();
+    finalizeCheckoutSource();
     setIsSuccess(true);
   };
 
-  // VietQR standard URL parameters
-  const vietQrUrl = `https://img.vietqr.io/image/ICB-102876693333-compact2.png?amount=${totalAmount}&addInfo=${encodeURIComponent(
+  // VietQR standard URL parameters from admin settings
+  const vietQrUrl = `https://img.vietqr.io/image/${encodeURIComponent(bankCode)}-${encodeURIComponent(
+    bankAccountNo
+  )}-compact2.png?amount=${totalAmount}&addInfo=${encodeURIComponent(
     orderCode
-  )}&accountName=CONG%20TY%20TNHH%20PHU%20TUNG%20O%20TO%20KV`;
+  )}&accountName=${encodeURIComponent(bankAccountName)}`;
 
   // Guard view while verifying authentication session
   if (authLoading) {
@@ -231,9 +479,17 @@ export default function CheckoutPage() {
           isOpen={true}
           title={dict.auth.authRequiredTitle}
           description={dict.auth.checkoutAuthDesc}
-          redirectPath="/thanh-toan"
-          cancelLabel={dict.auth.backToCart}
-          onCancel={() => router.push("/gio-hang")}
+          redirectPath={isBuyNow ? "/thanh-toan?mode=buy-now" : "/thanh-toan"}
+          cancelLabel={isBuyNow ? cdict.breadcrumbCatalog : dict.auth.backToCart}
+          onCancel={() =>
+            router.push(
+              isBuyNow
+                ? buyNowItem?.slug
+                  ? `/phu-tung/${buyNowItem.slug}`
+                  : "/phu-tung"
+                : "/gio-hang"
+            )
+          }
           dict={dict}
         />
         <Footer dict={dict} />
@@ -261,15 +517,34 @@ export default function CheckoutPage() {
 
       <main className="flex-1 mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6">
         {/* Breadcrumb */}
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-6">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-6">
           <Link href="/" className="hover:text-sky-600 transition">
             {cdict.breadcrumbHome}
           </Link>
-          <ChevronRight className="h-3.5 w-3.5" />
-          <Link href="/gio-hang" className="hover:text-sky-600 transition">
-            {cdict.breadcrumbCart}
-          </Link>
-          <ChevronRight className="h-3.5 w-3.5" />
+          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+          {isBuyNow ? (
+            <>
+              <Link href="/phu-tung" className="hover:text-sky-600 transition">
+                {cdict.breadcrumbCatalog}
+              </Link>
+              {buyNowItem && (
+                <>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                  <Link
+                    href={`/phu-tung/${buyNowItem.slug}`}
+                    className="hover:text-sky-600 transition max-w-[220px] truncate"
+                  >
+                    {buyNowItem.name}
+                  </Link>
+                </>
+              )}
+            </>
+          ) : (
+            <Link href="/gio-hang" className="hover:text-sky-600 transition">
+              {cdict.breadcrumbCart}
+            </Link>
+          )}
+          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
           <span className="font-semibold text-slate-900">{cdict.breadcrumbCheckout}</span>
         </div>
 
@@ -296,19 +571,19 @@ export default function CheckoutPage() {
 
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 text-left text-xs space-y-2 mb-6">
               <div className="flex justify-between">
-                <span className="text-slate-500">Khách hàng:</span>
+                <span className="text-slate-500">{cdict.customerLabel}</span>
                 <span className="font-bold text-slate-900">{fullName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Số điện thoại:</span>
+                <span className="text-slate-500">{cdict.phoneLabel}</span>
                 <span className="font-bold text-slate-900">{phone}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Địa chỉ giao:</span>
+                <span className="text-slate-500">{cdict.addressLabel}</span>
                 <span className="font-bold text-slate-900 text-right">{address}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-slate-200">
-                <span className="font-bold text-slate-900">Tổng thanh toán:</span>
+                <span className="font-bold text-slate-900">{cdict.total}:</span>
                 <span className="font-black text-sky-600 text-sm">{formatVnd(totalAmount)}</span>
               </div>
             </div>
@@ -319,10 +594,10 @@ export default function CheckoutPage() {
 
             <div className="flex flex-col sm:flex-row gap-3">
               <Link
-                href="/ho-so"
+                href="/don-hang"
                 className="flex-1 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition shadow-sm"
               >
-                <span>{cdict.viewOrderInProfile}</span>
+                <span>{cdict.trackOrderBtn}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
               <Link
@@ -333,16 +608,16 @@ export default function CheckoutPage() {
               </Link>
             </div>
           </div>
-        ) : isLoaded && items.length === 0 ? (
+        ) : checkoutReady && checkoutItems.length === 0 ? (
           /* Empty Redirection */
           <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center max-w-md mx-auto shadow-xs">
-            <h2 className="text-base font-bold text-slate-900 mb-2">Giỏ hàng của bạn đang trống</h2>
-            <p className="text-xs text-slate-500 mb-4">Hãy chọn phụ tùng trước khi thanh toán.</p>
+            <h2 className="text-base font-bold text-slate-900 mb-2">{cdict.emptyTitle}</h2>
+            <p className="text-xs text-slate-500 mb-4">{cdict.emptyDesc}</p>
             <Link
-              href="/"
+              href="/phu-tung"
               className="inline-flex px-5 py-2.5 rounded-xl bg-sky-600 text-white text-xs font-bold"
             >
-              Xem danh mục phụ tùng
+              {cdict.emptyBtn}
             </Link>
           </div>
         ) : (
@@ -464,10 +739,15 @@ export default function CheckoutPage() {
                         onChange={() => setShippingMethod("EXPRESS")}
                         className="mt-0.5 text-sky-600 focus:ring-sky-500"
                       />
-                      <div>
-                        <span className="text-xs font-bold text-slate-900 block">
-                          {cdict.shippingExpress}
-                        </span>
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 block">
+                            {cdict.shippingExpress}
+                          </span>
+                          <span className="text-xs font-black text-sky-700">
+                            {isFreeShipping ? cdict.free : formatVnd(expressFee)}
+                          </span>
+                        </div>
                         <span className="text-[10px] text-slate-500 block leading-tight mt-0.5">
                           {cdict.shippingExpressDesc}
                         </span>
@@ -488,10 +768,15 @@ export default function CheckoutPage() {
                         onChange={() => setShippingMethod("STANDARD")}
                         className="mt-0.5 text-sky-600 focus:ring-sky-500"
                       />
-                      <div>
-                        <span className="text-xs font-bold text-slate-900 block">
-                          {cdict.shippingStandard}
-                        </span>
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 block">
+                            {cdict.shippingStandard}
+                          </span>
+                          <span className="text-xs font-black text-slate-700">
+                            {isFreeShipping ? cdict.free : formatVnd(standardFee)}
+                          </span>
+                        </div>
                         <span className="text-[10px] text-slate-500 block leading-tight mt-0.5">
                           {cdict.shippingStandardDesc}
                         </span>
@@ -533,7 +818,7 @@ export default function CheckoutPage() {
                           {cdict.payVietQR}
                         </span>
                         <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-sm bg-sky-600 text-white">
-                          Khuyên dùng
+                          {cdict.recommendedBadge}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
@@ -568,6 +853,56 @@ export default function CheckoutPage() {
                       </p>
                     </div>
                   </label>
+
+                  {isGarageUser && (() => {
+                    const remainingCredit = b2bGarage
+                      ? Math.max(0, b2bGarage.credit_limit - b2bGarage.current_debt)
+                      : 0;
+                    const isActiveGarage = b2bGarage?.status === "ACTIVE";
+                    const canPayDebt = Boolean(isActiveGarage && remainingCredit >= totalAmount);
+                    return (
+                      <label
+                        className={`p-4 rounded-xl border transition flex items-start gap-3 ${
+                          !canPayDebt
+                            ? "opacity-60 cursor-not-allowed border-slate-200 bg-slate-50"
+                            : paymentMethod === "DEBT"
+                            ? "cursor-pointer border-sky-500 bg-sky-50/50 ring-1 ring-sky-500"
+                            : "cursor-pointer border-slate-200 hover:border-slate-300 bg-white"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          disabled={!canPayDebt}
+                          checked={paymentMethod === "DEBT"}
+                          onChange={() => setPaymentMethod("DEBT")}
+                          className="mt-1 text-sky-600 focus:ring-sky-500"
+                        />
+                        <div className="flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Building2 className="h-4 w-4 text-amber-600" />
+                              <span className="text-xs font-bold text-slate-900">
+                                {cdict.payDebt}
+                              </span>
+                            </div>
+                            {isActiveGarage && (
+                              <span className="text-[10px] font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full">
+                                {cdict.payDebtRemaining.replace("{amount}", formatVnd(remainingCredit))}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                            {!isActiveGarage
+                              ? cdict.payDebtUnavailable
+                              : remainingCredit < totalAmount
+                              ? cdict.payDebtExceeded.replace("{amount}", formatVnd(remainingCredit))
+                              : cdict.payDebtDesc}
+                          </p>
+                        </div>
+                      </label>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -645,15 +980,22 @@ export default function CheckoutPage() {
             <div className="lg:col-span-5 space-y-4">
               <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs sticky top-28 space-y-5">
                 <h3 className="text-base font-black text-slate-900 tracking-tight pb-3 border-b border-slate-100 flex items-center justify-between">
-                  <span>{cdict.orderSummary}</span>
+                  <span className="flex items-center gap-2">
+                    <span>{cdict.orderSummary}</span>
+                    {isBuyNow && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200">
+                        {cdict.buyNowBadge}
+                      </span>
+                    )}
+                  </span>
                   <span className="text-xs font-bold text-slate-500">
-                    {cdict.itemsCount.replace("{count}", cartCount.toString())}
+                    {cdict.itemsCount.replace("{count}", checkoutCount.toString())}
                   </span>
                 </h3>
 
                 {/* Items Mini List */}
                 <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto pr-1">
-                  {items.map((item) => (
+                  {checkoutItems.map((item) => (
                     <div key={item.id} className="py-2.5 flex justify-between gap-3 text-xs">
                       <div>
                         <span className="font-bold text-slate-900 block leading-tight">
@@ -672,12 +1014,58 @@ export default function CheckoutPage() {
                   ))}
                 </div>
 
+                {/* Coupon Input */}
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <label className="block text-xs font-bold text-slate-700">
+                    {cdict.couponSection}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder={cdict.couponPlaceholder}
+                      disabled={Boolean(appliedCoupon)}
+                      className="flex-1 h-9 px-3 rounded-xl border border-slate-300 text-xs font-mono uppercase focus:ring-2 focus:ring-sky-500 focus:outline-hidden disabled:bg-slate-100"
+                    />
+                    {appliedCoupon ? (
+                      <button
+                        type="button"
+                        onClick={handleRemoveCoupon}
+                        className="px-3 h-9 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 transition"
+                      >
+                        {cdict.removeCoupon}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleApplyCoupon()}
+                        disabled={checkingCoupon || !couponInput.trim()}
+                        className="px-3.5 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold transition"
+                      >
+                        {cdict.applyCoupon}
+                      </button>
+                    )}
+                  </div>
+                  {couponError && (
+                    <p className="text-[11px] font-semibold text-rose-600">{couponError}</p>
+                  )}
+                </div>
+
                 {/* Pricing Calculation */}
                 <div className="pt-3 border-t border-slate-100 space-y-2.5 text-xs">
                   <div className="flex justify-between text-slate-600">
                     <span>{cdict.subtotal}</span>
                     <span className="font-bold text-slate-900">{formatVnd(subtotal)}</span>
                   </div>
+                  {discountAmount > 0 && appliedCoupon && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>
+                        {cdict.discountLabel} ({appliedCoupon.code})
+                      </span>
+                      <span className="font-bold">-{formatVnd(discountAmount)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-slate-600">
                     <span>{cdict.shippingFee}</span>
                     <span className="font-bold text-emerald-600">
@@ -719,11 +1107,11 @@ export default function CheckoutPage() {
                 <div className="pt-3 border-t border-slate-100 space-y-2 text-[11px] text-slate-500">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-                    <span>Cam kết 100% phụ tùng chuẩn mã OEM, xuất xứ minh bạch</span>
+                    <span>{cdict.guaranteeOem}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Clock className="h-4 w-4 text-sky-600 shrink-0" />
-                    <span>Hỗ trợ kỹ thuật viên Gara kiểm tra số khung VIN 24/7</span>
+                    <span>{cdict.guaranteeVin}</span>
                   </div>
                 </div>
               </div>
@@ -742,6 +1130,11 @@ export default function CheckoutPage() {
                 <p className="text-xs text-slate-500 mt-1">
                   {cdict.vietqrModalSubtitle}
                 </p>
+                <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                  <Clock className="h-3.5 w-3.5" />
+                  <span>{cdict.paymentCountdown}</span>
+                  <span className="font-mono font-black">{formatCountdown(remainingSeconds)}</span>
+                </div>
               </div>
 
               {/* QR Image Container */}
@@ -753,7 +1146,7 @@ export default function CheckoutPage() {
                   className="w-56 h-auto rounded-xl shadow-xs"
                 />
                 <span className="text-[10px] text-slate-400 mt-2">
-                  Chuẩn VietQR liên ngân hàng NAPAS 247
+                  {cdict.vietqrStandard}
                 </span>
               </div>
 
@@ -761,18 +1154,18 @@ export default function CheckoutPage() {
               <div className="space-y-2.5 text-xs bg-slate-50/60 p-4 rounded-2xl border border-slate-200/60 mb-5">
                 <div className="flex justify-between items-center">
                   <span className="text-slate-500">{cdict.bankName}:</span>
-                  <span className="font-bold text-slate-900 text-right">{cdict.bankNameValue}</span>
+                  <span className="font-bold text-slate-900 text-right">{bankName}</span>
                 </div>
 
                 <div className="flex justify-between items-center">
                   <span className="text-slate-500">{cdict.accountNumber}:</span>
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono font-bold text-sky-700 text-sm">
-                      {cdict.accountNumberValue}
+                      {bankAccountNo}
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopy(cdict.accountNumberValue, "account")}
+                      onClick={() => handleCopy(bankAccountNo, "account")}
                       className="text-slate-400 hover:text-sky-600 p-1 rounded transition"
                       title={cdict.copy}
                     >
@@ -787,7 +1180,7 @@ export default function CheckoutPage() {
 
                 <div className="flex justify-between items-center">
                   <span className="text-slate-500">{cdict.accountName}:</span>
-                  <span className="font-bold text-slate-900 text-right">{cdict.accountNameValue}</span>
+                  <span className="font-bold text-slate-900 text-right">{bankAccountName}</span>
                 </div>
 
                 <div className="flex justify-between items-center">

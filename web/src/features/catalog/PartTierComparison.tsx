@@ -2,13 +2,15 @@
 
 import { ShieldCheck, Award, CheckCircle2, ShoppingCart, Sparkles } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
-import type { Product } from "@/lib/api";
+import type { Product, ProductTier } from "@/lib/api";
 
 interface PartTierComparisonProps {
-  product: Product;
+  product: Product & { tiers?: ProductTier[] };
   dict: ReturnType<typeof getDictionary>;
   onAddToCart: (p: Product) => void;
   isGarageUser: boolean;
+  selectedTierId?: string | null;
+  onSelectTier?: (tier: ProductTier) => void;
 }
 
 // PartTierComparison allows customers and garages to compare Genuine vs OEM vs Aftermarket tiers for the same OEM.
@@ -17,56 +19,73 @@ export default function PartTierComparison({
   dict,
   onAddToCart,
   isGarageUser,
+  selectedTierId,
+  onSelectTier,
 }: PartTierComparisonProps) {
   const pdict = dict.productDetail;
 
   const baseRetail = product.retail_price;
   const baseWholesale = product.wholesale_price;
 
-  const tiers = [
-    {
-      key: "GENUINE",
-      name: pdict.tierGenuine,
-      badge: "Hàng Hãng",
-      brand: `${product.brand_name || "Toyota"} Genuine Parts`,
-      country: "Nhật Bản / Thái Lan",
-      retailPrice: Math.round(baseRetail * 1.6 / 10000) * 10000,
-      wholesalePrice: Math.round(baseWholesale * 1.55 / 10000) * 10000,
-      warranty: "18-24 Tháng",
-      durability: "100%",
-      desc: pdict.tierGenuineDesc,
-      isCurrent: product.grade === "GENUINE",
-      isBestChoice: false,
-    },
-    {
-      key: "OEM",
-      name: pdict.tierOEM,
-      badge: pdict.tierBestChoice,
-      brand: "Denso / Bosch Japan OEM",
-      country: "Nhật Bản",
-      retailPrice: baseRetail,
-      wholesalePrice: baseWholesale,
-      warranty: "12 Tháng",
-      durability: "99%",
-      desc: pdict.tierOEMDesc,
-      isCurrent: product.grade === "OEM" || !product.grade,
-      isBestChoice: true,
-    },
-    {
-      key: "AFTERMARKET",
-      name: pdict.tierAftermarket,
-      badge: "Tiết Kiệm",
-      brand: "MK Kashiyama / 555 Japan",
-      country: "Nhật Bản / Indonesia",
-      retailPrice: Math.round(baseRetail * 0.65 / 10000) * 10000,
-      wholesalePrice: Math.round(baseWholesale * 0.68 / 10000) * 10000,
-      warranty: "6 Tháng",
-      durability: "85%",
-      desc: pdict.tierAftermarketDesc,
-      isCurrent: product.grade === "AFTERMARKET",
-      isBestChoice: false,
-    },
-  ];
+  const tiers: ProductTier[] =
+    product.tiers && product.tiers.length > 0
+      ? product.tiers
+      : [
+          {
+            id: "fallback-genuine",
+            product_id: product.id,
+            tier_key: "GENUINE",
+            name: pdict.tierGenuine,
+            badge: "Hàng Hãng",
+            brand_name: `${product.brand_name || "Toyota"} Genuine Parts`,
+            country: "Nhật Bản / Thái Lan",
+            retail_price: Math.round((baseRetail * 1.6) / 10000) * 10000,
+            wholesale_price: Math.round((baseWholesale * 1.55) / 10000) * 10000,
+            original_price: 0,
+            stock_quantity: product.stock_quantity,
+            warranty_months: 18,
+            durability: "100%",
+            description: pdict.tierGenuineDesc,
+            is_recommended: false,
+            sort_order: 1,
+          },
+          {
+            id: "fallback-oem",
+            product_id: product.id,
+            tier_key: "OEM_GENUINE",
+            name: pdict.tierOEM,
+            badge: pdict.tierBestChoice,
+            brand_name: product.brand_name || "Denso / Bosch Japan OEM",
+            country: "Nhật Bản",
+            retail_price: baseRetail,
+            wholesale_price: baseWholesale,
+            original_price: product.original_price || 0,
+            stock_quantity: product.stock_quantity,
+            warranty_months: product.warranty_months || 12,
+            durability: "99%",
+            description: pdict.tierOEMDesc,
+            is_recommended: true,
+            sort_order: 2,
+          },
+          {
+            id: "fallback-aftermarket",
+            product_id: product.id,
+            tier_key: "AFTERMARKET_PREMIUM",
+            name: pdict.tierAftermarket,
+            badge: "Tiết Kiệm",
+            brand_name: "MK Kashiyama / 555 Japan",
+            country: "Nhật Bản / Indonesia",
+            retail_price: Math.round((baseRetail * 0.65) / 10000) * 10000,
+            wholesale_price: Math.round((baseWholesale * 0.68) / 10000) * 10000,
+            original_price: 0,
+            stock_quantity: product.stock_quantity,
+            warranty_months: 6,
+            durability: "85%",
+            description: pdict.tierAftermarketDesc,
+            is_recommended: false,
+            sort_order: 3,
+          },
+        ];
 
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
@@ -88,13 +107,14 @@ export default function PartTierComparison({
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
         {tiers.map((tier) => {
-          const effectivePrice = isGarageUser ? tier.wholesalePrice : tier.retailPrice;
+          const effectivePrice = isGarageUser ? tier.wholesale_price : tier.retail_price;
+          const isSelected = selectedTierId ? selectedTierId === tier.id : tier.is_recommended;
 
           return (
             <div
-              key={tier.key}
+              key={tier.id}
               className={`rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition border ${
-                tier.isBestChoice
+                isSelected
                   ? "border-sky-500 bg-sky-50/30 ring-1 ring-sky-500/20 shadow-xs"
                   : "border-slate-200 bg-slate-50/50 hover:bg-slate-50"
               }`}
@@ -103,16 +123,16 @@ export default function PartTierComparison({
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span
                     className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                      tier.isBestChoice
+                      tier.is_recommended
                         ? "bg-sky-600 text-white"
-                        : tier.key === "GENUINE"
+                        : tier.tier_key === "GENUINE"
                         ? "bg-rose-100 text-rose-800 border border-rose-200"
                         : "bg-slate-200 text-slate-700"
                     }`}
                   >
                     {tier.badge}
                   </span>
-                  {tier.isCurrent && (
+                  {isSelected && (
                     <span className="text-[10px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-full">
                       {pdict.tierCurrent}
                     </span>
@@ -120,8 +140,8 @@ export default function PartTierComparison({
                 </div>
 
                 <h4 className="font-black text-sm text-slate-900">{tier.name}</h4>
-                <p className="text-xs text-slate-600 font-semibold mt-0.5">{tier.brand}</p>
-                <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">{tier.desc}</p>
+                <p className="text-xs text-slate-600 font-semibold mt-0.5">{tier.brand_name}</p>
+                <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">{tier.description}</p>
 
                 <div className="mt-4 pt-3 border-t border-slate-200/80 space-y-1 text-xs">
                   <div className="flex justify-between text-slate-600">
@@ -130,7 +150,7 @@ export default function PartTierComparison({
                   </div>
                   <div className="flex justify-between text-slate-600">
                     <span>{pdict.warrantyMonths}:</span>
-                    <strong className="text-slate-900">{tier.warranty}</strong>
+                    <strong className="text-slate-900">{tier.warranty_months} tháng</strong>
                   </div>
                 </div>
               </div>
@@ -140,29 +160,41 @@ export default function PartTierComparison({
                   <span className="text-[11px] text-slate-500 block">
                     {isGarageUser ? pdict.wholesalePrice : pdict.retailPrice}
                   </span>
-                  <div className="text-base font-black text-sky-700">
-                    {formatVnd(effectivePrice)}
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-base font-black text-sky-700">
+                      {formatVnd(effectivePrice)}
+                    </span>
+                    {tier.original_price > effectivePrice && (
+                      <span className="text-xs text-slate-400 line-through">
+                        {formatVnd(tier.original_price)}
+                      </span>
+                    )}
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() =>
-                    onAddToCart({
-                      ...product,
-                      retail_price: tier.retailPrice,
-                      wholesale_price: tier.wholesalePrice,
-                      name: `${product.name} [${tier.name}]`,
-                    })
-                  }
+                  onClick={() => {
+                    if (onSelectTier) {
+                      onSelectTier(tier);
+                    } else {
+                      onAddToCart({
+                        ...product,
+                        retail_price: tier.retail_price,
+                        wholesale_price: tier.wholesale_price,
+                        name: `${product.name} [${tier.name}]`,
+                        grade: tier.tier_key,
+                      });
+                    }
+                  }}
                   className={`w-full py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-2xs ${
-                    tier.isBestChoice
+                    isSelected
                       ? "bg-sky-600 hover:bg-sky-500 text-white"
                       : "bg-white hover:bg-slate-100 text-slate-800 border border-slate-300"
                   }`}
                 >
                   <ShoppingCart className="h-3.5 w-3.5" />
-                  <span>{tier.isCurrent ? pdict.addToCart : pdict.tierSelect}</span>
+                  <span>{isSelected ? pdict.tierCurrent : pdict.tierSelect}</span>
                 </button>
               </div>
             </div>

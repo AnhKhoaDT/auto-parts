@@ -13,18 +13,22 @@ import (
 	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/modules/b2b"
 	"autoparts-backend/internal/modules/catalog"
+	"autoparts-backend/internal/modules/chat"
 	"autoparts-backend/internal/modules/community"
 	"autoparts-backend/internal/modules/identity"
 	"autoparts-backend/internal/modules/order"
+	"autoparts-backend/internal/modules/warranty"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/config"
 	"autoparts-backend/internal/platform/db"
 	"autoparts-backend/internal/platform/httpx"
+	"autoparts-backend/internal/platform/mailer"
 	platformredis "autoparts-backend/internal/platform/redis"
 	"autoparts-backend/internal/platform/storage"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/google/uuid"
 )
 
 // main initializes dependencies, wires clean architecture modules, and manages graceful shutdown.
@@ -69,6 +73,7 @@ func main() {
 	identityRepo := identity.NewRepository(pool)
 	identitySvc := identity.NewService(identityRepo, cfg.JWTSecret, cfg.RefreshSecret)
 	identityHandler := identity.NewHandler(identitySvc, cfg.Environment, auditSvc)
+	identityHandler.SetMailer(mailer.NewSMTPMailer(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPFrom))
 
 	catalogRepo := catalog.NewRepository(pool)
 	catalogSvc := catalog.NewService(catalogRepo, redisClient)
@@ -76,6 +81,7 @@ func main() {
 
 	orderRepo := order.NewRepository(pool)
 	orderSvc := order.NewService(orderRepo, redisClient, auditSvc)
+	orderSvc.StartExpirySweeper(ctx)
 	orderHandler := order.NewHandler(orderSvc)
 
 	b2bRepo := b2b.NewRepository(pool)
@@ -88,6 +94,28 @@ func main() {
 
 	communityRepo := community.NewRepository(pool)
 	communityHandler := community.NewHandler(communityRepo, auditSvc)
+
+	chatRepo := chat.NewRepository(pool)
+	chatSvc := chat.NewService(chatRepo)
+	chatHandler := chat.NewHandler(chatSvc)
+
+	warrantyRepo := warranty.NewRepository(pool)
+	warrantySvc := warranty.NewService(warrantyRepo)
+	warrantyHandler := warranty.NewHandler(warrantySvc)
+
+	orderSvc.SetOrderCreatedHook(func(ctx context.Context, userID uuid.UUID, o *order.Order) {
+		_ = warrantySvc.CreateForOrder(ctx, o.ID)
+		if userID != uuid.Nil {
+			_ = chatSvc.SendOrderCard(ctx, userID, chat.OrderSnapshot{
+				OrderCode:     o.OrderCode,
+				TotalAmount:   o.TotalAmount,
+				Status:        o.Status,
+				PaymentMethod: o.PaymentMethod,
+				ItemsCount:    len(o.Items),
+				CreatedAt:     o.CreatedAt.Format(time.RFC3339),
+			})
+		}
+	})
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -109,8 +137,14 @@ func main() {
 
 	r.Route("/api/v1", func(api chi.Router) {
 		catalogHandler.RegisterRoutes(api, authMiddleware)
-		orderHandler.RegisterRoutes(api, authMiddleware)
+		orderHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		communityHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
+		chatHandler.RegisterRoutes(api, authMiddleware)
+		warrantyHandler.RegisterRoutes(api, authMiddleware)
+		api.Group(func(b2bUser chi.Router) {
+			b2bUser.Use(authMiddleware)
+			b2bHandler.RegisterCustomerRoutes(b2bUser)
+		})
 		api.Route("/auth", func(auth chi.Router) {
 			identityHandler.RegisterRoutes(auth, authMiddleware)
 		})
@@ -123,6 +157,7 @@ func main() {
 			auditHandler.RegisterAdminRoutes(admin, authMiddleware)
 			mediaHandler.RegisterAdminRoutes(admin, authMiddleware)
 			communityHandler.RegisterAdminRoutes(admin, authMiddleware)
+			chatHandler.RegisterAdminRoutes(admin, authMiddleware)
 			admin.Group(func(b2bGroup chi.Router) {
 				b2bGroup.Use(authMiddleware)
 				b2bHandler.RegisterRoutes(b2bGroup)

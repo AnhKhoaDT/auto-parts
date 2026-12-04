@@ -15,13 +15,16 @@ import {
   X,
   Shield,
   MessageSquareText,
+  MessageCircle,
   UserCog,
+  Ticket,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { AdminUser } from "@/lib/api";
 
 export type AdminTab =
   | "orders"
+  | "chat"
   | "notifications"
   | "vehicles"
   | "categories"
@@ -32,6 +35,7 @@ export type AdminTab =
   | "community"
   | "analytics"
   | "audit"
+  | "coupons"
   | "settings";
 
 interface AdminSidebarProps {
@@ -62,78 +66,108 @@ export default function AdminSidebar({
   isMobileOpen,
   onCloseMobile,
 }: AdminSidebarProps) {
-  const navItems = [
+  const navGroups = [
     {
-      key: "analytics" as AdminTab,
-      label: dict.nav.analytics,
-      icon: BarChart3,
-      badge: null,
+      id: "operations",
+      title: dict.sidebar.operations,
+      items: [
+        {
+          key: "analytics" as AdminTab,
+          label: dict.nav.analytics,
+          icon: BarChart3,
+          badge: null,
+        },
+        {
+          key: "orders" as AdminTab,
+          label: dict.nav.orders,
+          icon: ClipboardCheck,
+          badge: pendingOrdersCount > 0 ? pendingOrdersCount : null,
+        },
+        {
+          key: "chat" as AdminTab,
+          label: dict.nav.chat,
+          icon: MessageCircle,
+          badge: null,
+        },
+        {
+          key: "notifications" as AdminTab,
+          label: dict.nav.notifications || "Thông Báo",
+          icon: Bell,
+          badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : null,
+        },
+        {
+          key: "b2b" as AdminTab,
+          label: dict.nav.b2b,
+          icon: Users,
+          badge: null,
+        },
+      ],
     },
     {
-      key: "orders" as AdminTab,
-      label: dict.nav.orders,
-      icon: ClipboardCheck,
-      badge: pendingOrdersCount > 0 ? pendingOrdersCount : null,
+      id: "catalog",
+      title: dict.sidebar.catalogGroup,
+      items: [
+        {
+          key: "inventory" as AdminTab,
+          label: dict.nav.inventory,
+          icon: Boxes,
+          badge: null,
+        },
+        {
+          key: "vehicles" as AdminTab,
+          label: dict.nav.vehicles,
+          icon: Car,
+          badge: null,
+        },
+        {
+          key: "categories" as AdminTab,
+          label: dict.nav.categories,
+          icon: Layers,
+          badge: null,
+        },
+        {
+          key: "coupons" as AdminTab,
+          label: dict.nav.coupons,
+          icon: Ticket,
+          badge: null,
+        },
+      ],
     },
     {
-      key: "notifications" as AdminTab,
-      label: dict.nav.notifications || "Thông Báo",
-      icon: Bell,
-      badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : null,
-    },
-    {
-      key: "vehicles" as AdminTab,
-      label: dict.nav.vehicles,
-      icon: Car,
-      badge: null,
-    },
-    {
-      key: "categories" as AdminTab,
-      label: dict.nav.categories,
-      icon: Layers,
-      badge: null,
-    },
-    {
-      key: "inventory" as AdminTab,
-      label: dict.nav.inventory,
-      icon: Boxes,
-      badge: null,
-    },
-    {
-      key: "b2b" as AdminTab,
-      label: dict.nav.b2b,
-      icon: Users,
-      badge: null,
-    },
-    {
-      key: "users" as AdminTab,
-      label: dict.nav.users,
-      icon: UserCog,
-      badge: null,
-    },
-    {
-      key: "banners" as AdminTab,
-      label: dict.nav.banners,
-      icon: Megaphone,
-      badge: null,
-    },
-    {
-      key: "community" as AdminTab,
-      label: dict.nav.community,
-      icon: MessageSquareText,
-      badge: null,
-    },
-    {
-      key: "audit" as AdminTab,
-      label: dict.nav.audit,
-      icon: Shield,
-      badge: null,
-    },
-    {
-      key: "settings" as AdminTab,
-      label: dict.nav.settings,
-      icon: Sliders,
-      badge: null,
+      id: "system",
+      title: dict.sidebar.systemGroup,
+      items: [
+        {
+          key: "users" as AdminTab,
+          label: dict.nav.users,
+          icon: UserCog,
+          badge: null,
+        },
+        {
+          key: "community" as AdminTab,
+          label: dict.nav.community,
+          icon: MessageSquareText,
+          badge: null,
+        },
+        {
+          key: "banners" as AdminTab,
+          label: dict.nav.banners,
+          icon: Megaphone,
+          badge: null,
+        },
+        {
+          key: "audit" as AdminTab,
+          label: dict.nav.audit,
+          icon: Shield,
+          badge: null,
+        },
+        {
+          key: "settings" as AdminTab,
+          label: dict.nav.settings,
+          icon: Sliders,
+          badge: null,
+        },
+      ],
     },
   ];
 
@@ -192,67 +226,71 @@ export default function AdminSidebar({
           </div>
 
           {/* Navigation Section */}
-          <div className="p-2 space-y-1">
-            <div
-              className={`overflow-hidden whitespace-nowrap px-3.5 transition-all duration-300 ease-in-out ${
-                isCollapsed
-                  ? "max-h-0 opacity-0 py-0 pointer-events-none"
-                  : "max-h-8 opacity-100 py-1.5"
-              }`}
-            >
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                {dict.sidebar.operations}
-              </span>
-            </div>
+          <div className="p-2 space-y-3">
+            {navGroups.map((group) => (
+              <div key={group.id} className="space-y-1">
+                <div
+                  className={`overflow-hidden whitespace-nowrap px-3.5 transition-all duration-300 ease-in-out ${
+                    isCollapsed
+                      ? "max-h-0 opacity-0 py-0 pointer-events-none"
+                      : "max-h-8 opacity-100 py-1"
+                  }`}
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                    {group.title}
+                  </span>
+                </div>
 
-            <nav className="space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.key;
+                <nav className="space-y-1">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.key;
 
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => handleSelectTab(item.key)}
-                    title={isCollapsed ? item.label : undefined}
-                    className={`w-full flex items-center h-10 px-3.5 rounded-xl transition-colors duration-200 text-left group relative ${
-                      isActive
-                        ? "bg-sky-600 text-white shadow-xs"
-                        : "text-slate-400 hover:bg-slate-900 hover:text-white"
-                    }`}
-                  >
-                    <div className="flex items-center justify-center shrink-0 w-5 h-5">
-                      <Icon className="h-4 w-4" />
-                    </div>
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => handleSelectTab(item.key)}
+                        title={isCollapsed ? item.label : undefined}
+                        className={`w-full flex items-center h-10 px-3.5 rounded-xl transition-colors duration-200 text-left group relative ${
+                          isActive
+                            ? "bg-sky-600 text-white shadow-xs"
+                            : "text-slate-400 hover:bg-slate-900 hover:text-white"
+                        }`}
+                      >
+                        <div className="flex items-center justify-center shrink-0 w-5 h-5">
+                          <Icon className="h-4 w-4" />
+                        </div>
 
-                    <div
-                      className={`ml-3 flex items-center justify-between flex-1 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
-                        isCollapsed
-                          ? "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
-                          : "max-w-48 opacity-100 translate-x-0"
-                      }`}
-                    >
-                      <span className="truncate text-xs font-bold">{item.label}</span>
-                      {item.badge !== null && (
-                        <span className="ml-2 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-amber-500 text-[9px] font-black text-slate-950 shrink-0">
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
+                        <div
+                          className={`ml-3 flex items-center justify-between flex-1 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
+                            isCollapsed
+                              ? "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
+                              : "max-w-48 opacity-100 translate-x-0"
+                          }`}
+                        >
+                          <span className="truncate text-xs font-bold">{item.label}</span>
+                          {item.badge !== null && (
+                            <span className="ml-2 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-amber-500 text-[9px] font-black text-slate-950 shrink-0">
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
 
-                    {/* Dot badge on collapsed mode with smooth opacity fade */}
-                    <span
-                      className={`absolute top-2 right-2 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-slate-950 transition-opacity duration-300 ${
-                        isCollapsed && item.badge !== null
-                          ? "opacity-100"
-                          : "opacity-0 pointer-events-none"
-                      }`}
-                    />
-                  </button>
-                );
-              })}
-            </nav>
+                        {/* Dot badge on collapsed mode with smooth opacity fade */}
+                        <span
+                          className={`absolute top-2 right-2 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-slate-950 transition-opacity duration-300 ${
+                            isCollapsed && item.badge !== null
+                              ? "opacity-100"
+                              : "opacity-0 pointer-events-none"
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+            ))}
           </div>
         </div>
 

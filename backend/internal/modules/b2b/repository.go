@@ -3,10 +3,12 @@ package b2b
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Repository defines data access operations for B2B partner management.
@@ -214,27 +216,66 @@ func (r *Repository) GetGarageDetail(ctx context.Context, id uuid.UUID) (*Garage
 	}, nil
 }
 
-// CreateGarage inserts a new partner garage record.
+// CreateGarage inserts a new partner garage record, linking an existing user or creating a new GARAGE account.
 func (r *Repository) CreateGarage(ctx context.Context, in CreateGarageInput) (*Garage, error) {
 	if in.Province == "" {
 		in.Province = "TP. Hồ Chí Minh"
 	}
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin create garage tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	linkedUserID := in.UserID
+	if linkedUserID == nil && in.Email != nil && strings.TrimSpace(*in.Email) != "" {
+		cleanEmail := strings.ToLower(strings.TrimSpace(*in.Email))
+		rawPass := "GaraPassword2026@"
+		if in.Password != nil && strings.TrimSpace(*in.Password) != "" {
+			rawPass = strings.TrimSpace(*in.Password)
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(rawPass), 12)
+		if err != nil {
+			return nil, fmt.Errorf("hash garage password: %w", err)
+		}
+		newUID := uuid.New()
+		mgr := strings.TrimSpace(in.ManagerName)
+		if mgr == "" {
+			mgr = strings.TrimSpace(in.Name)
+		}
+		if err := tx.QueryRow(
+			ctx,
+			`INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at)
+			 VALUES ($1, $2, $3, $4, $5, 'GARAGE', TRUE, NOW(), NOW())
+			 ON CONFLICT (email) DO UPDATE SET role = 'GARAGE', updated_at = NOW()
+			 RETURNING id`,
+			newUID, cleanEmail, string(hash), mgr, strings.TrimSpace(in.Phone),
+		).Scan(&newUID); err != nil {
+			return nil, fmt.Errorf("create garage user account: %w", err)
+		}
+		linkedUserID = &newUID
+	}
+
 	query := `
 		INSERT INTO b2b_garages (
-			code, name, manager_name, phone, address, province, tier, discount_percent, credit_limit
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			user_id, code, name, manager_name, phone, address, province, tier, discount_percent, credit_limit, current_debt
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		RETURNING id, code, name, manager_name, phone, address, province, tier,
 		          discount_percent, credit_limit, current_debt, status, created_at, updated_at
 	`
 	var g Garage
-	err := r.pool.QueryRow(ctx, query,
-		in.Code, in.Name, in.ManagerName, in.Phone, in.Address, in.Province, in.Tier, in.DiscountPercent, in.CreditLimit,
+	err = tx.QueryRow(ctx, query,
+		linkedUserID, in.Code, in.Name, in.ManagerName, in.Phone, in.Address, in.Province, in.Tier, in.DiscountPercent, in.CreditLimit, in.CurrentDebt,
 	).Scan(
 		&g.ID, &g.Code, &g.Name, &g.ManagerName, &g.Phone, &g.Address, &g.Province, &g.Tier,
 		&g.DiscountPercent, &g.CreditLimit, &g.CurrentDebt, &g.Status, &g.CreatedAt, &g.UpdatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("insert b2b garage: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit create garage tx: %w", err)
 	}
 	return &g, nil
 }
@@ -283,4 +324,70 @@ func (r *Repository) UpdateGarageStatus(ctx context.Context, id uuid.UUID, statu
 		return fmt.Errorf("garage not found")
 	}
 	return nil
+}
+
+// GetGarageByUserID resolves the B2B garage profile linked to a GARAGE user account.
+func (r *Repository) GetGarageByUserID(ctx context.Context, userID uuid.UUID) (*Garage, error) {
+	query := `
+		SELECT id, code, name, manager_name, phone, address, province, tier,
+		       discount_percent, credit_limit, current_debt, status, created_at, updated_at
+		FROM b2b_garages
+		WHERE user_id = $1
+		LIMIT 1
+	`
+	var g Garage
+	err := r.pool.QueryRow(ctx, query, userID).Scan(
+		&g.ID, &g.Code, &g.Name, &g.ManagerName, &g.Phone, &g.Address, &g.Province, &g.Tier,
+		&g.DiscountPercent, &g.CreditLimit, &g.CurrentDebt, &g.Status, &g.CreatedAt, &g.UpdatedAt,
+	)
+	if err == nil {
+		return &g, nil
+	}
+
+	// Fallback: match by normalized phone and persist user_id link for subsequent queries.
+	phoneQuery := `
+		SELECT g.id, g.code, g.name, g.manager_name, g.phone, g.address, g.province, g.tier,
+		       g.discount_percent, g.credit_limit, g.current_debt, g.status, g.created_at, g.updated_at
+		FROM b2b_garages g
+		JOIN users u ON u.id = $1
+		WHERE REPLACE(COALESCE(g.phone, ''), ' ', '') = REPLACE(COALESCE(u.phone, ''), ' ', '')
+		  AND REPLACE(COALESCE(u.phone, ''), ' ', '') <> ''
+		LIMIT 1
+	`
+	err = r.pool.QueryRow(ctx, phoneQuery, userID).Scan(
+		&g.ID, &g.Code, &g.Name, &g.ManagerName, &g.Phone, &g.Address, &g.Province, &g.Tier,
+		&g.DiscountPercent, &g.CreditLimit, &g.CurrentDebt, &g.Status, &g.CreatedAt, &g.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	_, _ = r.pool.Exec(ctx, `UPDATE b2b_garages SET user_id = $1, updated_at = NOW() WHERE id = $2 AND user_id IS NULL`, userID, g.ID)
+	return &g, nil
+}
+
+// ListUnlinkedGarageUsers returns GARAGE accounts that do not have a b2b_garages partner record yet.
+func (r *Repository) ListUnlinkedGarageUsers(ctx context.Context) ([]UnlinkedGarageUser, error) {
+	query := `
+		SELECT u.id, u.full_name, u.email, COALESCE(u.phone, ''), u.created_at
+		FROM users u
+		WHERE UPPER(u.role) = 'GARAGE'
+		  AND u.is_active = TRUE
+		  AND NOT EXISTS (SELECT 1 FROM b2b_garages g WHERE g.user_id = u.id)
+		ORDER BY u.created_at DESC
+	`
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("list unlinked garage users: %w", err)
+	}
+	defer rows.Close()
+
+	users := make([]UnlinkedGarageUser, 0)
+	for rows.Next() {
+		var u UnlinkedGarageUser
+		if err := rows.Scan(&u.ID, &u.FullName, &u.Email, &u.Phone, &u.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan unlinked garage user: %w", err)
+		}
+		users = append(users, u)
+	}
+	return users, nil
 }

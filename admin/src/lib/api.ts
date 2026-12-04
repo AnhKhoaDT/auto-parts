@@ -388,6 +388,13 @@ export interface SiteSettings {
   customer_support_links: FooterLinkItem[];
   about_links: FooterLinkItem[];
   value_props: ValuePropItem[];
+  express_shipping_fee?: number;
+  standard_shipping_fee?: number;
+  free_ship_threshold?: number;
+  bank_code?: string;
+  bank_name?: string;
+  bank_account_number?: string;
+  bank_account_name?: string;
   updated_at: string;
 }
 
@@ -415,7 +422,9 @@ export interface AdminProduct {
   grade: string;
   retail_price: number;
   wholesale_price: number;
+  original_price?: number;
   stock_quantity: number;
+  reserved_quantity?: number;
   warranty_months: number;
   image_url?: string;
   video_url?: string;
@@ -608,6 +617,14 @@ export interface B2BGarageDetail {
   recentOrders: GarageOrderSummary[];
 }
 
+export interface UnlinkedGarageUser {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  created_at: string;
+}
+
 export const adminB2bApi = {
   getGarages: (params?: { status?: string; province?: string; search?: string; page?: number; limit?: number }) => {
     const sp = new URLSearchParams();
@@ -625,7 +642,12 @@ export const adminB2bApi = {
 
   getMetrics: () => request<B2BMetrics>("/admin/b2b/metrics", { method: "GET" }),
 
-  createGarage: (payload: Partial<B2BGarage>) =>
+  listUnlinkedUsers: () =>
+    request<{ users: UnlinkedGarageUser[] }>("/admin/b2b/unlinked-users", { method: "GET" }),
+
+  createGarage: (
+    payload: Partial<B2BGarage> & { user_id?: string; email?: string; password?: string }
+  ) =>
     request<{ garage: B2BGarage }>("/admin/b2b/garages", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -657,7 +679,9 @@ export interface AdminProduct {
   grade: string;
   retail_price: number;
   wholesale_price: number;
+  original_price?: number;
   stock_quantity: number;
+  reserved_quantity?: number;
   min_stock_threshold: number;
   warehouse_location: string;
   warranty_months: number;
@@ -704,6 +728,80 @@ export const adminInventoryApi = {
 
   deleteProduct: (id: string) =>
     request<{ status: string }>(`/admin/products/${id}`, { method: "DELETE" }),
+
+  listTiers: (productId: string) =>
+    request<{ tiers: ProductTier[] }>(`/admin/products/${productId}/tiers`, { method: "GET" }),
+
+  createTier: (productId: string, payload: Partial<ProductTier>) =>
+    request<{ tier: ProductTier }>(`/admin/products/${productId}/tiers`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateTier: (tierId: string, payload: Partial<ProductTier>) =>
+    request<{ tier: ProductTier }>(`/admin/tiers/${tierId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteTier: (tierId: string) =>
+    request<{ status: string }>(`/admin/tiers/${tierId}`, { method: "DELETE" }),
+};
+
+export interface ProductTier {
+  id: string;
+  product_id: string;
+  tier_key: string;
+  name: string;
+  badge: string;
+  brand_name: string;
+  country: string;
+  retail_price: number;
+  wholesale_price: number;
+  original_price: number;
+  stock_quantity: number;
+  reserved_quantity?: number;
+  warranty_months: number;
+  durability: string;
+  description: string;
+  is_recommended: boolean;
+  sort_order: number;
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  description: string;
+  discount_type: "PERCENT" | "FIXED";
+  discount_value: number;
+  max_discount: number;
+  min_order_amount: number;
+  usage_limit: number;
+  used_count: number;
+  starts_at?: string | null;
+  expires_at?: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export const adminCouponsApi = {
+  list: () => request<{ coupons: Coupon[] }>("/admin/coupons", { method: "GET" }),
+
+  create: (payload: Partial<Coupon>) =>
+    request<{ coupon: Coupon }>("/admin/coupons", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  update: (id: string, payload: Partial<Coupon>) =>
+    request<{ coupon: Coupon }>(`/admin/coupons/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  delete: (id: string) =>
+    request<{ status: string }>(`/admin/coupons/${id}`, { method: "DELETE" }),
 };
 
 export interface AdminNotificationItem {
@@ -886,6 +984,8 @@ export interface AdminManagedUser {
   phone?: string;
   role: "ADMIN" | "GARAGE" | "CUSTOMER";
   is_active: boolean;
+  partner_code?: string;
+  partner_status?: string;
   created_at: string;
   updated_at: string;
 }
@@ -918,6 +1018,111 @@ export const adminUsersApi = {
     request<{ status: string }>(`/admin/users/${id}/reset-password`, {
       method: "POST",
       body: JSON.stringify({ new_password: newPassword }),
+    }),
+  listOTPs: (params?: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    search?: string;
+    date_from?: string;
+    date_to?: string;
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.limit) sp.set("limit", String(params.limit));
+    if (params?.status) sp.set("status", params.status);
+    if (params?.search) sp.set("search", params.search);
+    if (params?.date_from) sp.set("date_from", params.date_from);
+    if (params?.date_to) sp.set("date_to", params.date_to);
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{ items: PasswordResetOTP[]; total: number; page: number; limit: number; totalPages: number }>(
+      `/admin/users/otps${q}`,
+      { method: "GET" }
+    );
+  },
+  resendOTP: (email: string) =>
+    request<{ sent: boolean; dev_otp?: string; expires_at: string }>("/admin/users/otps/resend", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+  issueSupportOTP: (email: string) =>
+    request<{ otp: string; email: string; expires_at: string }>("/admin/users/otps/support", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+};
+
+export interface PasswordResetOTP {
+  id: string;
+  user_id?: string;
+  email: string;
+  status: "PENDING" | "USED" | "EXPIRED";
+  delivery_status: "PENDING" | "SENT" | "FAILED" | "DEV_FALLBACK" | "SUPPORT_MANUAL";
+  delivery_error?: string;
+  attempts: number;
+  issued_by: string;
+  expires_at: string;
+  used_at?: string;
+  created_at: string;
+}
+
+export interface SupportOrderSnapshot {
+  order_code: string;
+  total_amount: number;
+  status: string;
+  payment_method: string;
+  items_count: number;
+  created_at: string;
+}
+
+export interface SupportConversation {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  user_phone: string;
+  user_role: string;
+  partner_code?: string;
+  partner_name?: string;
+  partner_tier?: string;
+  partner_status?: string;
+  last_message_preview: string;
+  last_message_at: string;
+  unread_admin_count: number;
+  unread_user_count: number;
+}
+
+export interface SupportMessage {
+  id: string;
+  conversation_id: string;
+  sender_id?: string;
+  sender_role: "USER" | "ADMIN" | "SYSTEM";
+  message_type: "TEXT" | "ORDER_CARD";
+  content: string;
+  order_code?: string;
+  order_snapshot?: SupportOrderSnapshot;
+  created_at: string;
+}
+
+export const adminChatApi = {
+  listConversations: (params?: { filter?: string; search?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.filter) sp.set("filter", params.filter);
+    if (params?.search) sp.set("search", params.search);
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{ conversations: SupportConversation[] }>(`/admin/chat/conversations${q}`, {
+      method: "GET",
+    });
+  },
+  getMessages: (convId: string) =>
+    request<{ conversation: SupportConversation; messages: SupportMessage[] }>(
+      `/admin/chat/conversations/${convId}/messages`,
+      { method: "GET" }
+    ),
+  sendMessage: (convId: string, content: string) =>
+    request<{ message: SupportMessage }>(`/admin/chat/conversations/${convId}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
     }),
 };
 

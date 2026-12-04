@@ -55,7 +55,7 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: strin
     return () => clearInterval(interval);
   }, [item.id, item.createdAt, item.durationMs]);
 
-  const styles: Record<ToastVariant, { border: string; bg: string; icon: JSX.Element; bar: string; badge: string }> = {
+  const styles: Record<ToastVariant, { border: string; bg: string; icon: React.ReactNode; bar: string; badge: string }> = {
     success: {
       border: "border-emerald-200",
       bg: "bg-white",

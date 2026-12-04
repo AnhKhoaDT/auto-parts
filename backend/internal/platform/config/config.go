@@ -24,6 +24,11 @@ type Config struct {
 	R2SecretAccessKey      string
 	R2BucketName           string
 	R2PublicBaseURL        string
+	SMTPHost               string
+	SMTPPort               string
+	SMTPUser               string
+	SMTPPass               string
+	SMTPFrom               string
 }
 
 // Load loads environment variables with fail-fast validation on missing keys.
@@ -60,6 +65,11 @@ func Load() (*Config, error) {
 		redisURL = "redis://localhost:6379"
 	}
 
+	smtpPort := os.Getenv("SMTP_PORT")
+	if smtpPort == "" {
+		smtpPort = "587"
+	}
+
 	return &Config{
 		DatabaseURL:            dbURL,
 		RedisURL:               redisURL,
@@ -76,6 +86,11 @@ func Load() (*Config, error) {
 		R2SecretAccessKey:      os.Getenv("R2_SECRET_ACCESS_KEY"),
 		R2BucketName:           os.Getenv("R2_BUCKET_NAME"),
 		R2PublicBaseURL:        os.Getenv("R2_PUBLIC_BASE_URL"),
+		SMTPHost:               os.Getenv("SMTP_HOST"),
+		SMTPPort:               smtpPort,
+		SMTPUser:               os.Getenv("SMTP_USER"),
+		SMTPPass:               os.Getenv("SMTP_PASS"),
+		SMTPFrom:               os.Getenv("SMTP_FROM"),
 	}, nil
 }
 

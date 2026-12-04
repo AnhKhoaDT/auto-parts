@@ -14,6 +14,7 @@ import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
 import { catalogApi, api, UserVehicle } from "@/lib/api";
+import { saveActiveCarFilter, clearActiveCarFilter } from "@/lib/carFilter";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -71,16 +72,10 @@ function HoSoContent() {
     api
       .getMyOrders()
       .then((res) => {
-        if (res?.orders && res.orders.length > 0) {
-          setUserOrders(res.orders as UserOrder[]);
-        } else {
-          const raw = localStorage.getItem("kv_user_orders");
-          if (raw) setUserOrders(JSON.parse(raw));
-        }
+        setUserOrders((res?.orders as UserOrder[]) || []);
       })
       .catch(() => {
-        const raw = localStorage.getItem("kv_user_orders");
-        if (raw) setUserOrders(JSON.parse(raw));
+        setUserOrders([]);
       });
   }, [fetchUser]);
 
@@ -97,7 +92,12 @@ function HoSoContent() {
           const def = res.vehicles.find((v) => v.is_default) || res.vehicles[0];
           const defStr = `${def.make} ${def.model} (${def.year}) ${def.engine}`;
           setActiveCarFilter(defStr);
-          localStorage.setItem("kv_active_car_filter", defStr);
+          saveActiveCarFilter(defStr, {
+            year: String(def.year),
+            make: def.make,
+            model: def.model,
+            engine: def.engine,
+          });
         }
         return;
       }
@@ -167,7 +167,7 @@ function HoSoContent() {
       localStorage.setItem("kv_garage_vehicles", JSON.stringify(updated));
       if (updated.length === 0) {
         setActiveCarFilter("");
-        localStorage.removeItem("kv_active_car_filter");
+        clearActiveCarFilter();
       }
     } catch {
       // Ignore deletion failure
@@ -176,7 +176,20 @@ function HoSoContent() {
 
   const handleApplyCar = async (carString: string) => {
     setActiveCarFilter(carString);
-    localStorage.setItem("kv_active_car_filter", carString);
+    const matched = vehicles.find(
+      (v) => `${v.make} ${v.model} (${v.year}) ${v.engine}`.trim() === carString.trim()
+    );
+    saveActiveCarFilter(
+      carString,
+      matched
+        ? {
+            year: String(matched.year),
+            make: matched.make,
+            model: matched.model,
+            engine: matched.engine,
+          }
+        : undefined
+    );
   };
 
   // Guard view while verifying authentication session

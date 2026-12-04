@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus, CheckCircle2, Sparkles, Car, Check, Trash2 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
-import type { UserVehicle } from "@/lib/api";
+import { catalogApi, UserVehicle, Vehicle } from "@/lib/api";
 
 interface GarageVehicleTabProps {
   dict: ReturnType<typeof getDictionary>;
@@ -33,14 +33,65 @@ export default function GarageVehicleTab({
 }: GarageVehicleTabProps) {
   const [isAddingCar, setIsAddingCar] = useState(false);
   const [carMessage, setCarMessage] = useState<string | null>(null);
+  const [catalogVehicles, setCatalogVehicles] = useState<Vehicle[]>([]);
 
   const [make, setMake] = useState("Toyota");
   const [model, setModel] = useState("Vios");
-  const [year, setYear] = useState(2021);
+  const [year, setYear] = useState(2024);
   const [engine, setEngine] = useState("1.5L 2NR-FE (Xăng)");
   const [licensePlate, setLicensePlate] = useState("");
   const [vin, setVin] = useState("");
   const [nickname, setNickname] = useState("");
+
+  useEffect(() => {
+    catalogApi
+      .getVehicles()
+      .then((res) => {
+        if (res?.vehicles && res.vehicles.length > 0) {
+          setCatalogVehicles(res.vehicles);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const makeOptions = useMemo(() => {
+    const set = new Set<string>(catalogVehicles.map((v) => v.make));
+    if (set.size === 0) {
+      return ["Toyota", "VinFast", "BYD", "Honda", "Hyundai", "Kia", "Mazda", "Ford", "Mitsubishi", "MG", "Suzuki", "Isuzu", "BMW", "Lexus", "Mercedes-Benz"];
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [catalogVehicles]);
+
+  const modelOptions = useMemo(() => {
+    const set = new Set<string>(
+      catalogVehicles.filter((v) => v.make === make).map((v) => v.model)
+    );
+    return Array.from(set);
+  }, [catalogVehicles, make]);
+
+  const engineOptions = useMemo(() => {
+    const set = new Set<string>(
+      catalogVehicles.filter((v) => v.make === make && v.model === model).map((v) => v.engine)
+    );
+    return Array.from(set);
+  }, [catalogVehicles, make, model]);
+
+  const handleMakeChange = (nextMake: string) => {
+    setMake(nextMake);
+    const matching = catalogVehicles.filter((v) => v.make === nextMake);
+    if (matching.length > 0) {
+      setModel(matching[0].model);
+      setEngine(matching[0].engine);
+    }
+  };
+
+  const handleModelChange = (nextModel: string) => {
+    setModel(nextModel);
+    const matching = catalogVehicles.filter((v) => v.make === make && v.model === nextModel);
+    if (matching.length > 0) {
+      setEngine(matching[0].engine);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,42 +166,67 @@ export default function GarageVehicleTab({
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">{dict.hoSoPage.make}</label>
                 <select
                   value={make}
-                  onChange={(e) => setMake(e.target.value)}
+                  onChange={(e) => handleMakeChange(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:border-sky-600 outline-none"
                 >
-                  <option value="Toyota">Toyota</option>
-                  <option value="Honda">Honda</option>
-                  <option value="Mazda">Mazda</option>
-                  <option value="Hyundai">Hyundai</option>
-                  <option value="Kia">Kia</option>
-                  <option value="Ford">Ford</option>
-                  <option value="Mitsubishi">Mitsubishi</option>
-                  <option value="Mercedes-Benz">Mercedes-Benz</option>
+                  {makeOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
                 </select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">{dict.hoSoPage.model}</label>
-                <input
-                  type="text"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder="Vios / City / Ranger..."
-                  required
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:border-sky-600 outline-none"
-                />
+                {modelOptions.length > 0 ? (
+                  <select
+                    value={model}
+                    onChange={(e) => handleModelChange(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:border-sky-600 outline-none"
+                  >
+                    {modelOptions.map((mod) => (
+                      <option key={mod} value={mod}>
+                        {mod}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder="VF 5 / Vios / Atto 3..."
+                    required
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:border-sky-600 outline-none"
+                  />
+                )}
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">{dict.hoSoPage.engine}</label>
-                <input
-                  type="text"
-                  value={engine}
-                  onChange={(e) => setEngine(e.target.value)}
-                  placeholder="1.5L 2NR-FE"
-                  required
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:border-sky-600 outline-none"
-                />
+                {engineOptions.length > 0 ? (
+                  <select
+                    value={engine}
+                    onChange={(e) => setEngine(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:border-sky-600 outline-none"
+                  >
+                    {engineOptions.map((eng) => (
+                      <option key={eng} value={eng}>
+                        {eng}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={engine}
+                    onChange={(e) => setEngine(e.target.value)}
+                    placeholder="1.5L 2NR-FE / Electric..."
+                    required
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:border-sky-600 outline-none"
+                  />
+                )}
               </div>
             </div>
 

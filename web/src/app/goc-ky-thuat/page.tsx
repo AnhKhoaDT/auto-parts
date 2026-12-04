@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, Search, Eye, ThumbsUp, MessageCircle, ArrowRight, Video } from "lucide-react";
+import { BookOpen, Search, Eye, ThumbsUp, MessageCircle, ArrowRight, Video, ChevronRight } from "lucide-react";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { getDictionary } from "@/lib/i18n";
@@ -78,7 +78,15 @@ export default function CommunityListPage() {
         setSearchCategory={setSearchCategory}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <div className="flex items-center gap-2 text-xs text-slate-500">
+          <Link href="/" className="hover:text-sky-600 transition">
+            {dict.nav.home}
+          </Link>
+          <ChevronRight className="h-3.5 w-3.5" />
+          <span className="font-semibold text-slate-900">{dict.megaNav.community}</span>
+        </div>
+
         <div className="border-b border-slate-200 pb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="space-y-2 max-w-2xl border-l-4 border-sky-600 pl-4">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 uppercase tracking-wider">

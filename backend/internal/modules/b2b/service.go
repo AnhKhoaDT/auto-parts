@@ -51,6 +51,9 @@ func (s *Service) CreateGarage(ctx context.Context, in CreateGarageInput) (*Gara
 	if in.CreditLimit <= 0 {
 		in.CreditLimit = 50000000
 	}
+	if in.CurrentDebt < 0 {
+		in.CurrentDebt = 0
+	}
 	res, err := s.repo.CreateGarage(ctx, in)
 	if err == nil && s.cache != nil {
 		_ = s.cache.Del(ctx, "b2b:metrics:overview")
@@ -77,4 +80,14 @@ func (s *Service) UpdateGarageStatus(ctx context.Context, id uuid.UUID, status s
 		_ = s.cache.FlushPattern(ctx, "etag:*")
 	}
 	return err
+}
+
+// GetGarageByUserID returns the B2B garage profile for an authenticated GARAGE user.
+func (s *Service) GetGarageByUserID(ctx context.Context, userID uuid.UUID) (*Garage, error) {
+	return s.repo.GetGarageByUserID(ctx, userID)
+}
+
+// ListUnlinkedGarageUsers returns GARAGE accounts waiting to be onboarded as B2B partners.
+func (s *Service) ListUnlinkedGarageUsers(ctx context.Context) ([]UnlinkedGarageUser, error) {
+	return s.repo.ListUnlinkedGarageUsers(ctx)
 }

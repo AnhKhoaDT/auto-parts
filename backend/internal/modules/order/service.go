@@ -36,11 +36,20 @@ type Cache interface {
 	FlushPattern(ctx context.Context, pattern string) error
 }
 
+// OrderCreatedHook notifies downstream modules when an authenticated user places an order.
+type OrderCreatedHook func(ctx context.Context, userID uuid.UUID, o *Order)
+
 // Service coordinates business logic for checkout, status transitions, and garage orders.
 type Service struct {
-	repo  *Repository
-	cache Cache
-	audit *audit.Service
+	repo           *Repository
+	cache          Cache
+	audit          *audit.Service
+	onOrderCreated OrderCreatedHook
+}
+
+// SetOrderCreatedHook registers a callback invoked after an order is persisted.
+func (s *Service) SetOrderCreatedHook(hook OrderCreatedHook) {
+	s.onOrderCreated = hook
 }
 
 // NewService instantiates order domain service with repository, cache, and optional audit service.
@@ -67,9 +76,20 @@ func (s *Service) CreateOrder(ctx context.Context, input CreateOrderInput, userI
 	}
 
 	order, err := s.repo.CreateOrder(ctx, input, userID, orderCode)
-	if err == nil && s.cache != nil {
-		_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
-		_ = s.cache.FlushPattern(ctx, "etag:*")
+	if err == nil {
+		if s.cache != nil {
+			_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
+			_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+			_ = s.cache.Del(ctx, "catalog:home:overview")
+			_ = s.cache.FlushPattern(ctx, "etag:*")
+		}
+		if s.onOrderCreated != nil {
+			uid := uuid.Nil
+			if userID != nil {
+				uid = *userID
+			}
+			s.onOrderCreated(ctx, uid, order)
+		}
 	}
 	return order, err
 }
@@ -109,6 +129,8 @@ func (s *Service) UpdateOrderStatus(ctx context.Context, code, newStatus string)
 	err := s.repo.UpdateOrderStatus(ctx, code, newStatus)
 	if err == nil && s.cache != nil {
 		_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
+		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+		_ = s.cache.Del(ctx, "catalog:home:overview")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
 	}
 	return err
@@ -131,6 +153,53 @@ func (s *Service) GetAdminOverview(ctx context.Context, days int) (*AdminOvervie
 		_ = s.cache.SetJSON(ctx, cacheKey, res, 60*time.Second)
 	}
 	return res, err
+}
+
+// ValidateCoupon checks coupon eligibility for a checkout subtotal.
+func (s *Service) ValidateCoupon(ctx context.Context, code string, subtotal int64) (*ValidateCouponResult, error) {
+	return s.repo.ValidateCoupon(ctx, code, subtotal)
+}
+
+// ListCoupons lists coupons; activeOnly filters to currently usable vouchers.
+func (s *Service) ListCoupons(ctx context.Context, activeOnly bool) ([]Coupon, error) {
+	return s.repo.ListCoupons(ctx, activeOnly)
+}
+
+// CreateCoupon adds a new coupon code.
+func (s *Service) CreateCoupon(ctx context.Context, in UpsertCouponInput) (*Coupon, error) {
+	return s.repo.CreateCoupon(ctx, in)
+}
+
+// UpdateCoupon modifies an existing coupon code.
+func (s *Service) UpdateCoupon(ctx context.Context, id uuid.UUID, in UpsertCouponInput) (*Coupon, error) {
+	return s.repo.UpdateCoupon(ctx, id, in)
+}
+
+// DeleteCoupon deletes a coupon code.
+func (s *Service) DeleteCoupon(ctx context.Context, id uuid.UUID) error {
+	return s.repo.DeleteCoupon(ctx, id)
+}
+
+// StartExpirySweeper periodically cancels unpaid VietQR orders past their 10-minute reservation window.
+func (s *Service) StartExpirySweeper(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				expired, err := s.repo.ExpireUnpaidOrders(ctx)
+				if err == nil && expired > 0 && s.cache != nil {
+					_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
+					_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+					_ = s.cache.Del(ctx, "catalog:home:overview")
+					_ = s.cache.FlushPattern(ctx, "etag:*")
+				}
+			}
+		}
+	}()
 }
 
 // generateOrderCode generates standard enterprise code: KV-<YEAR>-<RAND4>.

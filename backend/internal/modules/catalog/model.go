@@ -116,7 +116,9 @@ type Product struct {
 	Grade             string    `json:"grade"`
 	RetailPrice       int64     `json:"retail_price"`
 	WholesalePrice    int64     `json:"wholesale_price"`
+	OriginalPrice     int64     `json:"original_price"`
 	StockQuantity     int       `json:"stock_quantity"`
+	ReservedQuantity  int       `json:"reserved_quantity"`
 	MinStockThreshold int       `json:"min_stock_threshold"`
 	WarehouseLocation string    `json:"warehouse_location"`
 	WarrantyMonths    int       `json:"warranty_months"`
@@ -157,6 +159,7 @@ type CreateProductInput struct {
 	Grade             string    `json:"grade"`
 	RetailPrice       int64     `json:"retail_price"`
 	WholesalePrice    int64     `json:"wholesale_price"`
+	OriginalPrice     int64     `json:"original_price"`
 	StockQuantity     int       `json:"stock_quantity"`
 	MinStockThreshold int       `json:"min_stock_threshold"`
 	WarehouseLocation string    `json:"warehouse_location"`
@@ -176,6 +179,7 @@ type UpdateProductInput struct {
 	Grade             *string    `json:"grade,omitempty"`
 	RetailPrice       *int64     `json:"retail_price,omitempty"`
 	WholesalePrice    *int64     `json:"wholesale_price,omitempty"`
+	OriginalPrice     *int64     `json:"original_price,omitempty"`
 	StockQuantity     *int       `json:"stock_quantity,omitempty"`
 	MinStockThreshold *int       `json:"min_stock_threshold,omitempty"`
 	WarehouseLocation *string    `json:"warehouse_location,omitempty"`
@@ -271,11 +275,51 @@ type VehicleCompatibility struct {
 	Notes     *string   `json:"notes,omitempty"`
 }
 
+// ProductTier represents an admin-managed quality/price tier for a spare part.
+type ProductTier struct {
+	ID             uuid.UUID `json:"id"`
+	ProductID      uuid.UUID `json:"product_id"`
+	TierKey        string    `json:"tier_key"`
+	Name           string    `json:"name"`
+	Badge          string    `json:"badge"`
+	BrandName      string    `json:"brand_name"`
+	Country        string    `json:"country"`
+	RetailPrice    int64     `json:"retail_price"`
+	WholesalePrice int64     `json:"wholesale_price"`
+	OriginalPrice    int64     `json:"original_price"`
+	StockQuantity    int       `json:"stock_quantity"`
+	ReservedQuantity int       `json:"reserved_quantity"`
+	WarrantyMonths   int       `json:"warranty_months"`
+	Durability     string    `json:"durability"`
+	Description    string    `json:"description"`
+	IsRecommended  bool      `json:"is_recommended"`
+	SortOrder      int       `json:"sort_order"`
+}
+
+// UpsertProductTierInput defines payload for creating or updating a product tier.
+type UpsertProductTierInput struct {
+	TierKey        string `json:"tier_key"`
+	Name           string `json:"name"`
+	Badge          string `json:"badge"`
+	BrandName      string `json:"brand_name"`
+	Country        string `json:"country"`
+	RetailPrice    int64  `json:"retail_price"`
+	WholesalePrice int64  `json:"wholesale_price"`
+	OriginalPrice  int64  `json:"original_price"`
+	StockQuantity  int    `json:"stock_quantity"`
+	WarrantyMonths int    `json:"warranty_months"`
+	Durability     string `json:"durability"`
+	Description    string `json:"description"`
+	IsRecommended  bool   `json:"is_recommended"`
+	SortOrder      int    `json:"sort_order"`
+}
+
 // ProductDetail holds comprehensive part specifications and vehicle fitment.
 type ProductDetail struct {
 	Product
 	BrandCountry    *string                `json:"brand_country,omitempty"`
 	Compatibilities []VehicleCompatibility `json:"compatibilities"`
+	Tiers           []ProductTier          `json:"tiers"`
 }
 
 // MaintenanceMilestone models a scheduled service milestone for an automotive make and model.
@@ -390,6 +434,13 @@ type SiteSettings struct {
 	CustomerSupportLinks []FooterLinkItem `json:"customer_support_links"`
 	AboutLinks           []FooterLinkItem `json:"about_links"`
 	ValueProps           []ValuePropItem  `json:"value_props"`
+	ExpressShippingFee   int64            `json:"express_shipping_fee"`
+	StandardShippingFee  int64            `json:"standard_shipping_fee"`
+	FreeShipThreshold    int64            `json:"free_ship_threshold"`
+	BankCode             string           `json:"bank_code"`
+	BankName             string           `json:"bank_name"`
+	BankAccountNumber    string           `json:"bank_account_number"`
+	BankAccountName      string           `json:"bank_account_name"`
 	UpdatedAt            time.Time        `json:"updated_at"`
 }
 
@@ -409,6 +460,13 @@ type UpdateSiteSettingsInput struct {
 	CustomerSupportLinks *[]FooterLinkItem `json:"customer_support_links,omitempty"`
 	AboutLinks           *[]FooterLinkItem `json:"about_links,omitempty"`
 	ValueProps           *[]ValuePropItem  `json:"value_props,omitempty"`
+	ExpressShippingFee   *int64            `json:"express_shipping_fee,omitempty"`
+	StandardShippingFee  *int64            `json:"standard_shipping_fee,omitempty"`
+	FreeShipThreshold    *int64            `json:"free_ship_threshold,omitempty"`
+	BankCode             *string           `json:"bank_code,omitempty"`
+	BankName             *string           `json:"bank_name,omitempty"`
+	BankAccountNumber    *string           `json:"bank_account_number,omitempty"`
+	BankAccountName      *string           `json:"bank_account_name,omitempty"`
 }
 
 // HomeOverview aggregates core storefront metadata into a single cached payload.

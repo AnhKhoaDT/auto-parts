@@ -120,6 +120,10 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 		garage.Put("/admin/products/{id}", h.AdminUpdateProduct)
 		garage.Patch("/admin/products/{id}/stock", h.AdminAdjustProductStock)
 		garage.Delete("/admin/products/{id}", h.AdminDeleteProduct)
+		garage.Get("/admin/products/{id}/tiers", h.AdminListProductTiers)
+		garage.Post("/admin/products/{id}/tiers", h.AdminCreateProductTier)
+		garage.Put("/admin/tiers/{tierId}", h.AdminUpdateProductTier)
+		garage.Delete("/admin/tiers/{tierId}", h.AdminDeleteProductTier)
 
 		// Fitment compatibility matrix endpoints
 		garage.Get("/admin/fitment", h.AdminListFitment)
@@ -1019,6 +1023,95 @@ func (h *Handler) AdminDeleteProduct(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 	h.logAudit(r, "PRODUCT_DELETE", "PRODUCT", id.String(), "Deleted product "+id.String(), nil)
+}
+
+// AdminListProductTiers returns all quality/price tiers for a product.
+func (h *Handler) AdminListProductTiers(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage product tiers")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid product UUID")
+		return
+	}
+	tiers, err := h.service.ListProductTiers(r.Context(), id)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to list product tiers")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"tiers": tiers})
+}
+
+// AdminCreateProductTier creates a new quality/price tier for a product.
+func (h *Handler) AdminCreateProductTier(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage product tiers")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid product UUID")
+		return
+	}
+	var in UpsertProductTierInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload")
+		return
+	}
+	tier, err := h.service.CreateProductTier(r.Context(), id, in)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create product tier")
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"tier": tier})
+}
+
+// AdminUpdateProductTier updates an existing product tier.
+func (h *Handler) AdminUpdateProductTier(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage product tiers")
+		return
+	}
+	tierID, err := uuid.Parse(chi.URLParam(r, "tierId"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid tier UUID")
+		return
+	}
+	var in UpsertProductTierInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload")
+		return
+	}
+	tier, err := h.service.UpdateProductTier(r.Context(), tierID, in)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update product tier")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"tier": tier})
+}
+
+// AdminDeleteProductTier removes a product tier.
+func (h *Handler) AdminDeleteProductTier(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage product tiers")
+		return
+	}
+	tierID, err := uuid.Parse(chi.URLParam(r, "tierId"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid tier UUID")
+		return
+	}
+	if err := h.service.DeleteProductTier(r.Context(), tierID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete product tier")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
 // AdminListFitment returns paginated fitment matrix with batch-loaded compatibilities.

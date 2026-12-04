@@ -36,6 +36,10 @@ type Service interface {
 	UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProductInput) (*Product, error)
 	AdjustProductStock(ctx context.Context, id uuid.UUID, in AdjustStockInput) (*Product, error)
 	DeleteProduct(ctx context.Context, id uuid.UUID) error
+	ListProductTiers(ctx context.Context, productID uuid.UUID) ([]ProductTier, error)
+	CreateProductTier(ctx context.Context, productID uuid.UUID, in UpsertProductTierInput) (*ProductTier, error)
+	UpdateProductTier(ctx context.Context, tierID uuid.UUID, in UpsertProductTierInput) (*ProductTier, error)
+	DeleteProductTier(ctx context.Context, tierID uuid.UUID) error
 	GetFitmentMatrix(ctx context.Context, search string, page, limit int) (*PaginatedFitment, error)
 	UpsertCompatibility(ctx context.Context, productID uuid.UUID, in UpsertCompatibilityInput) error
 	DeleteCompatibility(ctx context.Context, productID, vehicleID uuid.UUID) error
@@ -332,6 +336,41 @@ func (s *service) DeleteProduct(ctx context.Context, id uuid.UUID) error {
 	if err == nil && s.cache != nil {
 		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
 		_ = s.cache.Del(ctx, "catalog:home:overview")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return err
+}
+
+// ListProductTiers returns tiers for a product.
+func (s *service) ListProductTiers(ctx context.Context, productID uuid.UUID) ([]ProductTier, error) {
+	return s.repo.ListProductTiers(ctx, productID)
+}
+
+// CreateProductTier creates a tier and invalidates product caches.
+func (s *service) CreateProductTier(ctx context.Context, productID uuid.UUID, in UpsertProductTierInput) (*ProductTier, error) {
+	res, err := s.repo.CreateProductTier(ctx, productID, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
+}
+
+// UpdateProductTier updates a tier and invalidates product caches.
+func (s *service) UpdateProductTier(ctx context.Context, tierID uuid.UUID, in UpsertProductTierInput) (*ProductTier, error) {
+	res, err := s.repo.UpdateProductTier(ctx, tierID, in)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return res, err
+}
+
+// DeleteProductTier deletes a tier and invalidates product caches.
+func (s *service) DeleteProductTier(ctx context.Context, tierID uuid.UUID) error {
+	err := s.repo.DeleteProductTier(ctx, tierID)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
 	}
 	return err

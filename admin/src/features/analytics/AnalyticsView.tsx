@@ -168,7 +168,7 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
       {/* Asymmetric Operational KPI Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Total Revenue (Primary Anchor KPI) */}
-        <div className="col-span-2 bg-white p-5 rounded-xl border border-slate-200 border-t-4 border-t-sky-600 relative overflow-hidden">
+        <div className="col-span-2 bg-white p-5 rounded-2xl border border-slate-200 relative overflow-hidden">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
               {dict.analytics.revenueTotal}
@@ -189,7 +189,7 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
         </div>
 
         {/* B2B Revenue Share */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 border-l-4 border-l-sky-600 relative overflow-hidden">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 relative overflow-hidden">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
               {dict.analytics.revenueB2B}
@@ -207,7 +207,7 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
         </div>
 
         {/* 2H Dispatch On-time Rate */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 border-l-4 border-l-emerald-600 relative overflow-hidden">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 relative overflow-hidden">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
               {dict.analytics.onTimeRate}
@@ -225,7 +225,7 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
         </div>
 
         {/* Fitment Accuracy */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 border-l-4 border-l-amber-500 relative overflow-hidden">
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 relative overflow-hidden">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
               {dict.analytics.fitmentAccuracy}

@@ -54,17 +54,30 @@ type GarageDetail struct {
 	RecentOrders []GarageOrderSummary `json:"recentOrders"`
 }
 
+// UnlinkedGarageUser represents a registered GARAGE account not yet onboarded as a B2B partner.
+type UnlinkedGarageUser struct {
+	ID        uuid.UUID `json:"id"`
+	FullName  string    `json:"full_name"`
+	Email     string    `json:"email"`
+	Phone     string    `json:"phone"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 // CreateGarageInput defines parameters for onboarding a new garage.
 type CreateGarageInput struct {
-	Code            string `json:"code"`
-	Name            string `json:"name"`
-	ManagerName     string `json:"manager_name"`
-	Phone           string `json:"phone"`
-	Address         string `json:"address"`
-	Province        string `json:"province"`
-	Tier            string `json:"tier"`
-	DiscountPercent int    `json:"discount_percent"`
-	CreditLimit     int64  `json:"credit_limit"`
+	UserID          *uuid.UUID `json:"user_id,omitempty"`
+	Email           *string    `json:"email,omitempty"`
+	Password        *string    `json:"password,omitempty"`
+	Code            string     `json:"code"`
+	Name            string     `json:"name"`
+	ManagerName     string     `json:"manager_name"`
+	Phone           string     `json:"phone"`
+	Address         string     `json:"address"`
+	Province        string     `json:"province"`
+	Tier            string     `json:"tier"`
+	DiscountPercent int        `json:"discount_percent"`
+	CreditLimit     int64      `json:"credit_limit"`
+	CurrentDebt     int64      `json:"current_debt"`
 }
 
 // UpdateGarageInput modifies partner garage profile, credit limit, or discount tier.

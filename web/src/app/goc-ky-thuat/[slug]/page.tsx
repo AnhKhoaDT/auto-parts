@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ChevronRight,
   Eye,
   ThumbsUp,
   MessageCircle,
@@ -137,7 +138,23 @@ export default function CommunityPostDetailPage() {
         setSearchCategory={setSearchCategory}
       />
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <div className="flex items-center gap-2 text-xs text-slate-500">
+          <Link href="/" className="hover:text-sky-600 transition">
+            {dict.nav.home}
+          </Link>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+          <Link href="/goc-ky-thuat" className="hover:text-sky-600 transition">
+            {dict.megaNav.community}
+          </Link>
+          {detail?.post.title && (
+            <>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+              <span className="font-semibold text-slate-900 truncate">{detail.post.title}</span>
+            </>
+          )}
+        </div>
+
         <Link
           href="/goc-ky-thuat"
           className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-sky-700 transition"

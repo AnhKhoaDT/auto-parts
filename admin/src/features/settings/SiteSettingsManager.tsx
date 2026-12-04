@@ -42,6 +42,13 @@ const EMPTY_SETTINGS: SiteSettings = {
   customer_support_links: [],
   about_links: [],
   value_props: [],
+  express_shipping_fee: 45000,
+  standard_shipping_fee: 25000,
+  free_ship_threshold: 1000000,
+  bank_code: "ICB",
+  bank_name: "VietinBank (Ngân hàng Công Thương Việt Nam)",
+  bank_account_number: "102876693333",
+  bank_account_name: "CONG TY TNHH PHU TUNG O TO KV",
   updated_at: "",
 };
 
@@ -53,7 +60,37 @@ export default function SiteSettingsManager({ dict }: SiteSettingsManagerProps) 
   const [paymentMethodsStr, setPaymentMethodsStr] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoadingBanks, setIsLoadingBanks] = useState(true);
+  const [bankOptions, setBankOptions] = useState<{ code: string; label: string; fullName?: string }[]>(
+    () => dict.siteSettings.bankOptions
+  );
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setIsLoadingBanks(true);
+    fetch("https://api.vietqr.io/v2/banks")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { data?: Array<{ code: string; shortName: string; name: string }> } | null) => {
+        if (!active || !payload?.data || payload.data.length === 0) return;
+        setBankOptions(
+          payload.data.map((b) => ({
+            code: b.code,
+            label: `${b.code} - ${b.shortName}`,
+            fullName: `${b.shortName} (${b.name})`,
+          }))
+        );
+      })
+      .catch(() => {
+        // Keep localized fallback bankOptions when external VietQR API is unreachable.
+      })
+      .finally(() => {
+        if (active) setIsLoadingBanks(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -370,6 +407,143 @@ export default function SiteSettingsManager({ dict }: SiteSettingsManagerProps) 
                   onChange={(e) => setFormSettings({ ...formSettings, announcement: e.target.value })}
                   className="w-full text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-sky-600 focus:bg-white transition"
                 />
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 space-y-4">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                {dict.siteSettings.shippingSection}
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+                    {dict.siteSettings.expressShippingFee}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    value={formSettings.express_shipping_fee ?? 45000}
+                    onChange={(e) =>
+                      setFormSettings({ ...formSettings, express_shipping_fee: Number(e.target.value) || 0 })
+                    }
+                    className="w-full text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-sky-600 focus:bg-white transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+                    {dict.siteSettings.standardShippingFee}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1000}
+                    value={formSettings.standard_shipping_fee ?? 25000}
+                    onChange={(e) =>
+                      setFormSettings({ ...formSettings, standard_shipping_fee: Number(e.target.value) || 0 })
+                    }
+                    className="w-full text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-sky-600 focus:bg-white transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+                    {dict.siteSettings.freeShipThreshold}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={10000}
+                    value={formSettings.free_ship_threshold ?? 1000000}
+                    onChange={(e) =>
+                      setFormSettings({ ...formSettings, free_ship_threshold: Number(e.target.value) || 0 })
+                    }
+                    className="w-full text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-sky-600 focus:bg-white transition"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 space-y-4">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                {dict.siteSettings.vietqrSection}
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase">
+                      {dict.siteSettings.bankCode}
+                    </label>
+                    {isLoadingBanks && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <span>{dict.siteSettings.loadingBanks}</span>
+                      </span>
+                    )}
+                  </div>
+                  <select
+                    value={formSettings.bank_code || "ICB"}
+                    disabled={isLoadingBanks}
+                    onChange={(e) => {
+                      const nextCode = e.target.value;
+                      const matched = bankOptions.find((b) => b.code === nextCode);
+                      setFormSettings({
+                        ...formSettings,
+                        bank_code: nextCode,
+                        bank_name: matched?.fullName || matched?.label || formSettings.bank_name,
+                      });
+                    }}
+                    className="w-full text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-sky-600 focus:bg-white transition disabled:opacity-60"
+                  >
+                    {isLoadingBanks ? (
+                      <option value={formSettings.bank_code || "ICB"}>
+                        {dict.siteSettings.loadingBanks}
+                      </option>
+                    ) : (
+                      bankOptions.map((b) => (
+                        <option key={b.code} value={b.code}>
+                          {b.label}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+                    {dict.siteSettings.bankName}
+                  </label>
+                  <input
+                    type="text"
+                    value={formSettings.bank_name || ""}
+                    onChange={(e) => setFormSettings({ ...formSettings, bank_name: e.target.value })}
+                    className="w-full text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-sky-600 focus:bg-white transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+                    {dict.siteSettings.bankAccountNumber}
+                  </label>
+                  <input
+                    type="text"
+                    value={formSettings.bank_account_number || ""}
+                    onChange={(e) =>
+                      setFormSettings({ ...formSettings, bank_account_number: e.target.value })
+                    }
+                    className="w-full text-xs font-mono font-semibold px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-sky-600 focus:bg-white transition"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+                    {dict.siteSettings.bankAccountName}
+                  </label>
+                  <input
+                    type="text"
+                    value={formSettings.bank_account_name || ""}
+                    onChange={(e) =>
+                      setFormSettings({ ...formSettings, bank_account_name: e.target.value.toUpperCase() })
+                    }
+                    className="w-full text-xs font-semibold px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-sky-600 focus:bg-white transition uppercase"
+                  />
+                </div>
               </div>
             </div>
           </div>

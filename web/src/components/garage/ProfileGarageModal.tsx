@@ -209,25 +209,6 @@ export default function ProfileGarageModal({
           </div>
         </div>
 
-        {/* Recent Orders List */}
-        <div className="mb-6">
-          <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
-            {dict.profileModal.recentOrders}
-          </h4>
-          <div className="border border-slate-200 rounded-xl overflow-hidden text-xs bg-slate-50">
-            <div className="flex justify-between bg-slate-100 p-2.5 border-b border-slate-200 text-[11px] font-mono text-slate-600">
-              <span>#ORD-2026-9812</span>
-              <span className="text-emerald-700 font-bold">
-                {dict.profileModal.statusDelivered}
-              </span>
-            </div>
-            <div className="p-2.5 flex justify-between items-center text-slate-800">
-              <span>2x Má phanh trước Denso Japan</span>
-              <strong className="text-slate-900 font-bold">{formatVnd(900000)}</strong>
-            </div>
-          </div>
-        </div>
-
         {/* Modal Actions */}
         <div className="flex gap-2">
           <button

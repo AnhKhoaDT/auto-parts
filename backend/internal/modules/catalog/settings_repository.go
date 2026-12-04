@@ -43,7 +43,14 @@ func defaultFallbackSettings() *SiteSettings {
 			{ID: "vp3", Title: "Bảo hành QR điện tử", Description: "Kích hoạt bằng mã QR dán trên từng chi tiết", Icon: "CheckCircle2"},
 			{ID: "vp4", Title: "Đổi trả 7 ngày", Description: "Đổi mới lập tức nếu có bất kỳ sai lệch kích thước", Icon: "Clock"},
 		},
-		UpdatedAt: time.Now(),
+		ExpressShippingFee:  45000,
+		StandardShippingFee: 25000,
+		FreeShipThreshold:   1000000,
+		BankCode:            "ICB",
+		BankName:            "VietinBank (Ngân hàng Công Thương Việt Nam)",
+		BankAccountNumber:   "102876693333",
+		BankAccountName:     "CONG TY TNHH PHU TUNG O TO KV",
+		UpdatedAt:           time.Now(),
 	}
 }
 
@@ -54,7 +61,10 @@ func (r *pgRepo) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 		SELECT 
 			id, hotline, zalo, working_hours, announcement, company_name, support_email,
 			headquarters_address, warehouse_address, copyright_text, payment_desc,
-			payment_methods, customer_support_links, about_links, value_props, updated_at
+			payment_methods, customer_support_links, about_links, value_props,
+			express_shipping_fee, standard_shipping_fee, free_ship_threshold,
+			COALESCE(bank_code, 'ICB'), COALESCE(bank_name, ''), COALESCE(bank_account_number, ''), COALESCE(bank_account_name, ''),
+			updated_at
 		FROM system_settings
 		WHERE id = 'default'
 		LIMIT 1`
@@ -68,6 +78,8 @@ func (r *pgRepo) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 		&s.HeadquartersAddress, &s.WarehouseAddress, &s.CopyrightText,
 		&s.PaymentDesc,
 		&paymentMethodsBytes, &supportLinksBytes, &aboutLinksBytes, &valuePropsBytes,
+		&s.ExpressShippingFee, &s.StandardShippingFee, &s.FreeShipThreshold,
+		&s.BankCode, &s.BankName, &s.BankAccountNumber, &s.BankAccountName,
 		&s.UpdatedAt,
 	)
 	if err != nil {
@@ -157,6 +169,27 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 	if in.ValueProps != nil {
 		current.ValueProps = *in.ValueProps
 	}
+	if in.ExpressShippingFee != nil {
+		current.ExpressShippingFee = *in.ExpressShippingFee
+	}
+	if in.StandardShippingFee != nil {
+		current.StandardShippingFee = *in.StandardShippingFee
+	}
+	if in.FreeShipThreshold != nil {
+		current.FreeShipThreshold = *in.FreeShipThreshold
+	}
+	if in.BankCode != nil {
+		current.BankCode = *in.BankCode
+	}
+	if in.BankName != nil {
+		current.BankName = *in.BankName
+	}
+	if in.BankAccountNumber != nil {
+		current.BankAccountNumber = *in.BankAccountNumber
+	}
+	if in.BankAccountName != nil {
+		current.BankAccountName = *in.BankAccountName
+	}
 
 	paymentMethodsJSON, _ := json.Marshal(current.PaymentMethods)
 	supportLinksJSON, _ := json.Marshal(current.CustomerSupportLinks)
@@ -167,9 +200,11 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 		INSERT INTO system_settings (
 			id, hotline, zalo, working_hours, announcement, company_name, support_email,
 			headquarters_address, warehouse_address, copyright_text, payment_desc,
-			payment_methods, customer_support_links, about_links, value_props, updated_at
+			payment_methods, customer_support_links, about_links, value_props,
+			express_shipping_fee, standard_shipping_fee, free_ship_threshold,
+			bank_code, bank_name, bank_account_number, bank_account_name, updated_at
 		) VALUES (
-			'default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW()
+			'default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NOW()
 		)
 		ON CONFLICT (id) DO UPDATE SET
 			hotline = EXCLUDED.hotline,
@@ -186,6 +221,13 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 			customer_support_links = EXCLUDED.customer_support_links,
 			about_links = EXCLUDED.about_links,
 			value_props = EXCLUDED.value_props,
+			express_shipping_fee = EXCLUDED.express_shipping_fee,
+			standard_shipping_fee = EXCLUDED.standard_shipping_fee,
+			free_ship_threshold = EXCLUDED.free_ship_threshold,
+			bank_code = EXCLUDED.bank_code,
+			bank_name = EXCLUDED.bank_name,
+			bank_account_number = EXCLUDED.bank_account_number,
+			bank_account_name = EXCLUDED.bank_account_name,
 			updated_at = NOW()
 		RETURNING updated_at`
 
@@ -196,6 +238,8 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 		current.HeadquartersAddress, current.WarehouseAddress, current.CopyrightText,
 		current.PaymentDesc,
 		paymentMethodsJSON, supportLinksJSON, aboutLinksJSON, valuePropsJSON,
+		current.ExpressShippingFee, current.StandardShippingFee, current.FreeShipThreshold,
+		current.BankCode, current.BankName, current.BankAccountNumber, current.BankAccountName,
 	).Scan(&current.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("update site settings: %w", err)
@@ -232,6 +276,13 @@ func (r *pgRepo) ensureSettingsTable(ctx context.Context) {
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS payment_methods JSONB NOT NULL DEFAULT '["VietQR", "COD", "Visa / Master"]'::jsonb;
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS customer_support_links JSONB NOT NULL DEFAULT '[]'::jsonb;
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS about_links JSONB NOT NULL DEFAULT '[]'::jsonb;
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS express_shipping_fee BIGINT NOT NULL DEFAULT 45000;
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS standard_shipping_fee BIGINT NOT NULL DEFAULT 25000;
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS free_ship_threshold BIGINT NOT NULL DEFAULT 1000000;
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_code VARCHAR(32) NOT NULL DEFAULT 'ICB';
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_name VARCHAR(150) NOT NULL DEFAULT 'VietinBank (Ngân hàng Công Thương Việt Nam)';
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_account_number VARCHAR(64) NOT NULL DEFAULT '102876693333';
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_account_name VARCHAR(150) NOT NULL DEFAULT 'CONG TY TNHH PHU TUNG O TO KV';
 
 	INSERT INTO system_settings (
 		id, hotline, zalo, working_hours, announcement, company_name, support_email,

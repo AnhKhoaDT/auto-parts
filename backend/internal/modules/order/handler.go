@@ -26,8 +26,14 @@ func NewHandler(svc *Service) *Handler {
 }
 
 // RegisterRoutes wires public and customer order endpoints into router.
-func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler) {
-	r.Post("/orders", h.CreateOrder)
+func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler, optionalAuth ...func(http.Handler) http.Handler) {
+	if len(optionalAuth) > 0 && optionalAuth[0] != nil {
+		r.With(optionalAuth[0]).Post("/orders", h.CreateOrder)
+	} else {
+		r.Post("/orders", h.CreateOrder)
+	}
+	r.Post("/orders/validate-coupon", h.ValidateCoupon)
+	r.Get("/coupons", h.GetActiveCoupons)
 	r.Get("/orders/{code}", h.GetOrderByCode)
 
 	// Authenticated customer endpoints
@@ -45,6 +51,10 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 		ar.Get("/orders", h.AdminListOrders)
 		ar.Get("/orders/{code}", h.AdminGetOrder)
 		ar.Put("/orders/{code}/status", h.AdminUpdateOrderStatus)
+		ar.Get("/coupons", h.AdminListCoupons)
+		ar.Post("/coupons", h.AdminCreateCoupon)
+		ar.Put("/coupons/{id}", h.AdminUpdateCoupon)
+		ar.Delete("/coupons/{id}", h.AdminDeleteCoupon)
 	})
 }
 
@@ -65,6 +75,22 @@ func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, ErrEmptyCustomerInfo) || errors.Is(err, ErrEmptyItems) {
 			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+			return
+		}
+		if errors.Is(err, ErrOutOfStock) {
+			httpx.Error(w, http.StatusConflict, "ERR_OUT_OF_STOCK", err.Error())
+			return
+		}
+		if errors.Is(err, ErrInvalidCoupon) {
+			httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_COUPON", err.Error())
+			return
+		}
+		if errors.Is(err, ErrCreditLimitExceeded) {
+			httpx.Error(w, http.StatusConflict, "ERR_CREDIT_LIMIT_EXCEEDED", err.Error())
+			return
+		}
+		if errors.Is(err, ErrGarageNotEligible) {
+			httpx.Error(w, http.StatusForbidden, "ERR_GARAGE_NOT_ELIGIBLE", err.Error())
 			return
 		}
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not create order")
@@ -245,4 +271,108 @@ func (h *Handler) AdminUpdateOrderStatus(w http.ResponseWriter, r *http.Request)
 			Status:      "SUCCESS",
 		})
 	}
+}
+
+// GetActiveCoupons returns currently active promotional coupons for storefront checkout.
+func (h *Handler) GetActiveCoupons(w http.ResponseWriter, r *http.Request) {
+	coupons, err := h.svc.ListCoupons(r.Context(), true)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to list coupons")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"coupons": coupons})
+}
+
+// ValidateCoupon checks coupon eligibility and returns discount amount for a subtotal.
+func (h *Handler) ValidateCoupon(w http.ResponseWriter, r *http.Request) {
+	var input ValidateCouponInput
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
+		return
+	}
+	res, err := h.svc.ValidateCoupon(r.Context(), input.Code, input.Subtotal)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to validate coupon")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, res)
+}
+
+// AdminListCoupons returns all coupons for administrator management.
+func (h *Handler) AdminListCoupons(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage coupons")
+		return
+	}
+	coupons, err := h.svc.ListCoupons(r.Context(), false)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to list coupons")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"coupons": coupons})
+}
+
+// AdminCreateCoupon creates a new promotional coupon code.
+func (h *Handler) AdminCreateCoupon(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can create coupons")
+		return
+	}
+	var in UpsertCouponInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
+		return
+	}
+	coupon, err := h.svc.CreateCoupon(r.Context(), in)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create coupon")
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"coupon": coupon})
+}
+
+// AdminUpdateCoupon updates an existing promotional coupon code.
+func (h *Handler) AdminUpdateCoupon(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can update coupons")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid coupon UUID")
+		return
+	}
+	var in UpsertCouponInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
+		return
+	}
+	coupon, err := h.svc.UpdateCoupon(r.Context(), id, in)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update coupon")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"coupon": coupon})
+}
+
+// AdminDeleteCoupon deletes a coupon code by UUID.
+func (h *Handler) AdminDeleteCoupon(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can delete coupons")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid coupon UUID")
+		return
+	}
+	if err := h.svc.DeleteCoupon(r.Context(), id); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete coupon")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

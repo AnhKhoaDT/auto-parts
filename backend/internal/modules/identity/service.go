@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"sync"
 	"time"
@@ -22,13 +23,22 @@ var (
 	ErrTokenRevoked        = errors.New("token has been revoked")
 	ErrInvalidToken        = errors.New("invalid token payload")
 	ErrWeakPassword        = errors.New("password must be at least 8 characters")
+	ErrInvalidOTP          = errors.New("invalid or expired OTP code")
 )
+
+type otpEntry struct {
+	codeHash  string
+	expiresAt time.Time
+	attempts  int
+}
 
 // Service coordinates authentication rules, password hashing, and token lifecycles.
 type Service struct {
 	repo          Repository
 	jwtSecret     []byte
 	refreshSecret []byte
+	otpMu         sync.Mutex
+	otpStore      map[string]otpEntry
 }
 
 // NewService constructs a Service with cryptographically verified secrets.
@@ -37,6 +47,7 @@ func NewService(repo Repository, jwtSecret, refreshSecret string) *Service {
 		repo:          repo,
 		jwtSecret:     []byte(jwtSecret),
 		refreshSecret: []byte(refreshSecret),
+		otpStore:      make(map[string]otpEntry),
 	}
 }
 
@@ -260,5 +271,88 @@ func (s *Service) generateTokens(ctx context.Context, u *User) (*AuthTokens, err
 func (s *Service) hashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw + string(s.refreshSecret)))
 	return hex.EncodeToString(sum[:])
+}
+
+// RequestPasswordReset generates a 6-digit OTP valid for 10 minutes if the user exists.
+func (s *Service) RequestPasswordReset(ctx context.Context, rawEmail string) (string, error) {
+	_, code, err := s.IssuePasswordResetOTP(ctx, rawEmail, "USER")
+	return code, err
+}
+
+// IssuePasswordResetOTP persists a 6-digit OTP record and returns the record and plaintext code.
+func (s *Service) IssuePasswordResetOTP(ctx context.Context, rawEmail, issuedBy string) (*PasswordResetOTP, string, error) {
+	email := strings.ToLower(strings.TrimSpace(rawEmail))
+	if email == "" || !strings.Contains(email, "@") {
+		return nil, "", fmt.Errorf("invalid email address")
+	}
+	u, err := s.repo.GetByEmail(ctx, email)
+	if err != nil || u == nil || !u.IsActive {
+		// Return empty code without error to avoid leaking account existence.
+		return nil, "", nil
+	}
+
+	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		return nil, "", fmt.Errorf("generate otp: %w", err)
+	}
+	code := fmt.Sprintf("%06d", n.Int64())
+
+	_ = s.repo.ExpirePendingOTPs(ctx, email)
+
+	now := time.Now().UTC()
+	rec := &PasswordResetOTP{
+		ID:             uuid.New(),
+		UserID:         &u.ID,
+		Email:          email,
+		OTPHash:        s.hashToken(code),
+		Status:         "PENDING",
+		DeliveryStatus: "PENDING",
+		IssuedBy:       issuedBy,
+		ExpiresAt:      now.Add(10 * time.Minute),
+		CreatedAt:      now,
+	}
+	if err := s.repo.CreateResetOTP(ctx, rec); err != nil {
+		return nil, "", fmt.Errorf("save otp: %w", err)
+	}
+
+	return rec, code, nil
+}
+
+// UpdateOTPDelivery records email dispatch outcome for admin diagnostics.
+func (s *Service) UpdateOTPDelivery(ctx context.Context, id uuid.UUID, status string, errMsg *string) error {
+	return s.repo.UpdateResetOTPDelivery(ctx, id, status, errMsg)
+}
+
+// ListResetOTPs returns paginated OTP logs for admin portal.
+func (s *Service) ListResetOTPs(ctx context.Context, status, search, dateFrom, dateTo string, page, limit int) (*PaginatedOTPs, error) {
+	return s.repo.ListResetOTPs(ctx, status, search, dateFrom, dateTo, page, limit)
+}
+
+// VerifyAndResetPassword validates the 6-digit OTP and updates the user's password hash.
+func (s *Service) VerifyAndResetPassword(ctx context.Context, rawEmail, otp, newPassword string) error {
+	email := strings.ToLower(strings.TrimSpace(rawEmail))
+	if len(newPassword) < 8 {
+		return ErrWeakPassword
+	}
+
+	entry, err := s.repo.GetLatestPendingOTP(ctx, email)
+	if err != nil || entry == nil || time.Now().UTC().After(entry.ExpiresAt) || entry.Attempts >= 5 {
+		return ErrInvalidOTP
+	}
+	if entry.OTPHash != s.hashToken(strings.TrimSpace(otp)) {
+		_ = s.repo.IncrementOTPAttempts(ctx, entry.ID)
+		return ErrInvalidOTP
+	}
+	_ = s.repo.MarkOTPUsed(ctx, entry.ID)
+
+	u, err := s.repo.GetByEmail(ctx, email)
+	if err != nil || u == nil {
+		return ErrUserNotFound
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), 12)
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+	return s.repo.UpdatePasswordHash(ctx, u.ID, string(hash))
 }
 

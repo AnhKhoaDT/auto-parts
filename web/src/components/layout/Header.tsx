@@ -20,9 +20,11 @@ import {
   Droplet,
   Wrench,
   BookOpen,
+  Package,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { catalogApi, Category, SiteSettings, User } from "@/lib/api";
+import { saveActiveCarFilter } from "@/lib/carFilter";
 import VinScannerModal from "@/features/vin/VinScannerModal";
 import type { DecodedVehicle } from "@/features/vin/vinDecoder";
 import FastQuoteModal from "@/features/quote/FastQuoteModal";
@@ -68,6 +70,24 @@ export default function Header({
   const [isAutocompleteOpen, setIsAutocompleteOpen] = useState(false);
   const [categories, setCategories] = useState<Category[]>(initialCategories || []);
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(initialSettings || null);
+  const [storedCarFilter, setStoredCarFilter] = useState("");
+
+  useEffect(() => {
+    const syncCar = () => {
+      try {
+        setStoredCarFilter(localStorage.getItem("kv_active_car_filter") || "");
+      } catch {
+        setStoredCarFilter("");
+      }
+    };
+    syncCar();
+    window.addEventListener("storage", syncCar);
+    window.addEventListener("kv-car-filter-changed", syncCar);
+    return () => {
+      window.removeEventListener("storage", syncCar);
+      window.removeEventListener("kv-car-filter-changed", syncCar);
+    };
+  }, []);
 
   useEffect(() => {
     if (initialCategories && initialCategories.length > 0) {
@@ -112,7 +132,12 @@ export default function Header({
   }, [initialCategories, initialSettings]);
 
   const handleApplyVinVehicle = (formatted: string, decoded: DecodedVehicle) => {
-    localStorage.setItem("kv_active_car_filter", formatted);
+    saveActiveCarFilter(formatted, {
+      year: String(decoded.year),
+      make: decoded.make,
+      model: decoded.model,
+      engine: decoded.engine,
+    });
     try {
       const existing = localStorage.getItem("kv_garage_vehicles");
       const list = existing ? JSON.parse(existing) : [];
@@ -267,7 +292,7 @@ export default function Header({
                   {dict.profileModal.garageVehicles.split(" ")[0]}
                 </span>
                 <span className="block text-xs font-bold text-slate-900 max-w-[130px] truncate leading-tight">
-                  {activeCarFilter || dict.hero.selectYourCar}
+                  {activeCarFilter || storedCarFilter || dict.hero.selectYourCar}
                 </span>
               </div>
             </Link>
@@ -324,8 +349,20 @@ export default function Header({
               </>
             )}
 
+            {/* Orders Trigger */}
+            {user && (
+              <Link
+                href="/don-hang"
+                className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl border border-slate-200 bg-slate-100 hover:bg-sky-50 hover:border-sky-300 flex items-center justify-center text-slate-700 hover:text-sky-600 transition shrink-0"
+                title={dict.ordersPage.headerNav}
+              >
+                <Package className="h-4 w-4" />
+              </Link>
+            )}
+
             {/* Cart Trigger */}
             <Link
+              id="kv-header-cart-btn"
               href="/gio-hang"
               className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl border border-slate-200 bg-slate-100 hover:bg-sky-50 hover:border-sky-300 flex items-center justify-center relative text-slate-700 hover:text-sky-600 transition shrink-0"
               title={dict.hero.cartTitle}

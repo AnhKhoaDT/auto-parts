@@ -11,9 +11,12 @@ import {
   Unlock,
   X,
   Save,
+  Mail,
+  ShieldCheck,
+  Copy,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
-import { adminUsersApi, AdminManagedUser } from "@/lib/api";
+import { adminUsersApi, AdminManagedUser, PasswordResetOTP } from "@/lib/api";
 import Pagination from "@/components/ui/Pagination";
 import DateRangeFilter, {
   DateRangeValue,
@@ -26,8 +29,9 @@ interface UsersManagerProps {
   dict: ReturnType<typeof getDictionary>;
 }
 
-// UsersManager provides admin CRUD, role assignment, lock/unlock, and password reset for user accounts.
+// UsersManager provides admin CRUD, role assignment, lock/unlock, and password reset OTP management.
 export default function UsersManager({ dict }: UsersManagerProps) {
+  const [subTab, setSubTab] = useState<"ACCOUNTS" | "OTPS">("ACCOUNTS");
   const [users, setUsers] = useState<AdminManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -37,6 +41,17 @@ export default function UsersManager({ dict }: UsersManagerProps) {
   const [statusFilter, setStatusFilter] = useState("");
   const [search, setSearch] = useState("");
   const [dateRange, setDateRange] = useState<DateRangeValue>(DEFAULT_DATE_RANGE);
+
+  const [otps, setOtps] = useState<PasswordResetOTP[]>([]);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpPage, setOtpPage] = useState(1);
+  const [otpTotal, setOtpTotal] = useState(0);
+  const [otpTotalPages, setOtpTotalPages] = useState(1);
+  const [otpStatusFilter, setOtpStatusFilter] = useState("");
+  const [otpSearch, setOtpSearch] = useState("");
+  const [otpDateRange, setOtpDateRange] = useState<DateRangeValue>(DEFAULT_DATE_RANGE);
+  const [otpBusyEmail, setOtpBusyEmail] = useState<string | null>(null);
+  const [supportOtpModal, setSupportOtpModal] = useState<{ otp: string; email: string; expires_at: string } | null>(null);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<AdminManagedUser | null>(null);
@@ -73,6 +88,74 @@ export default function UsersManager({ dict }: UsersManagerProps) {
   useEffect(() => {
     loadUsers(page);
   }, [page, roleFilter, statusFilter]);
+
+  const loadOTPs = (targetPage = otpPage) => {
+    setOtpLoading(true);
+    adminUsersApi
+      .listOTPs({
+        page: targetPage,
+        limit: 50,
+        status: otpStatusFilter || undefined,
+        search: otpSearch.trim() || undefined,
+        date_from: otpDateRange.from || undefined,
+        date_to: otpDateRange.to || undefined,
+      })
+      .then((res) => {
+        setOtps(res.items || []);
+        setOtpTotal(res.total || 0);
+        setOtpTotalPages(res.totalPages || 1);
+      })
+      .catch(() => {})
+      .finally(() => setOtpLoading(false));
+  };
+
+  useEffect(() => {
+    if (subTab === "OTPS") {
+      loadOTPs(otpPage);
+    }
+  }, [subTab, otpPage, otpStatusFilter, otpDateRange.from, otpDateRange.to]);
+
+  const formatDateTimeDetail = (iso?: string) => {
+    if (!iso) return "—";
+    return new Date(iso).toLocaleString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  };
+
+  const handleResendOTP = async (email: string) => {
+    setOtpBusyEmail(email);
+    try {
+      const res = await adminUsersApi.resendOTP(email);
+      if (res.sent) {
+        toast.success(dict.users.otpResentSuccess);
+      } else if (res.dev_otp) {
+        setSupportOtpModal({ otp: res.dev_otp, email, expires_at: res.expires_at });
+      }
+      loadOTPs(otpPage);
+    } catch {
+      toast.error(dict.users.errorToast);
+    } finally {
+      setOtpBusyEmail(null);
+    }
+  };
+
+  const handleIssueSupportOTP = async (email: string) => {
+    setOtpBusyEmail(email);
+    try {
+      const res = await adminUsersApi.issueSupportOTP(email);
+      setSupportOtpModal(res);
+      loadOTPs(otpPage);
+    } catch {
+      toast.error(dict.users.errorToast);
+    } finally {
+      setOtpBusyEmail(null);
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,15 +250,231 @@ export default function UsersManager({ dict }: UsersManagerProps) {
           <p className="text-xs text-slate-500 mt-0.5">{dict.users.subtitle}</p>
         </div>
 
+        {subTab === "ACCOUNTS" && (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition cursor-pointer self-start sm:self-auto"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{dict.users.createUser}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Sub-tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-200">
         <button
           type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition cursor-pointer self-start sm:self-auto"
+          onClick={() => setSubTab("ACCOUNTS")}
+          className={`px-3.5 py-2 text-xs font-bold border-b-2 -mb-px transition cursor-pointer ${
+            subTab === "ACCOUNTS"
+              ? "border-sky-600 text-sky-700"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
         >
-          <Plus className="h-4 w-4" />
-          <span>{dict.users.createUser}</span>
+          {dict.users.tabAccounts}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("OTPS")}
+          className={`px-3.5 py-2 text-xs font-bold border-b-2 -mb-px transition cursor-pointer flex items-center gap-1.5 ${
+            subTab === "OTPS"
+              ? "border-sky-600 text-sky-700"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          <span>{dict.users.tabOtps}</span>
         </button>
       </div>
+
+      {subTab === "OTPS" ? (
+        <>
+          <div className="bg-white p-3.5 rounded-xl border border-slate-200 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (otpPage !== 1) setOtpPage(1);
+                  else loadOTPs(1);
+                }}
+                className="flex items-center gap-2 flex-1 max-w-md"
+              >
+                <div className="flex items-center gap-2 flex-1 bg-slate-50 border border-slate-300 focus-within:border-sky-600 rounded-lg px-3 py-2 transition">
+                  <Search className="h-4 w-4 text-slate-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={otpSearch}
+                    onChange={(e) => setOtpSearch(e.target.value)}
+                    placeholder={dict.users.otpSearchPlaceholder}
+                    className="w-full bg-transparent border-0 outline-none focus:outline-none focus:ring-0 text-xs text-slate-800"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  {dict.audit.searchBtn}
+                </button>
+              </form>
+
+              <select
+                value={otpStatusFilter}
+                onChange={(e) => {
+                  setOtpPage(1);
+                  setOtpStatusFilter(e.target.value);
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
+              >
+                <option value="">{dict.filters.allStatuses}</option>
+                <option value="PENDING">{dict.users.otpStatusPending}</option>
+                <option value="USED">{dict.users.otpStatusUsed}</option>
+                <option value="EXPIRED">{dict.users.otpStatusExpired}</option>
+              </select>
+            </div>
+            <DateRangeFilter
+              value={otpDateRange}
+              onChange={(val) => {
+                setOtpPage(1);
+                setOtpDateRange(val);
+              }}
+              labels={dict.filters}
+            />
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    <th className="py-3 px-4">{dict.users.otpColEmail}</th>
+                    <th className="py-3 px-4">{dict.users.otpColStatus}</th>
+                    <th className="py-3 px-4">{dict.users.otpColDelivery}</th>
+                    <th className="py-3 px-4">{dict.users.otpColTime}</th>
+                    <th className="py-3 px-4 text-right">{dict.users.otpColActions}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {otpLoading ? (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-slate-400">
+                        {dict.auth.loading}
+                      </td>
+                    </tr>
+                  ) : otps.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-slate-400">
+                        {dict.users.otpEmpty}
+                      </td>
+                    </tr>
+                  ) : (
+                    otps.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/70 transition">
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-slate-900">{item.email}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {dict.users.otpColIssuedBy}: <span className="font-mono">{item.issued_by}</span> • {dict.users.otpAttemptsLabel}: {item.attempts}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                              item.status === "PENDING"
+                                ? "bg-sky-50 text-sky-700 border-sky-200"
+                                : item.status === "USED"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-slate-100 text-slate-600 border-slate-200"
+                            }`}
+                          >
+                            {item.status === "PENDING"
+                              ? dict.users.otpStatusPending
+                              : item.status === "USED"
+                              ? dict.users.otpStatusUsed
+                              : dict.users.otpStatusExpired}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                              item.delivery_status === "SENT"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : item.delivery_status === "FAILED"
+                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                : "bg-amber-50 text-amber-700 border-amber-200"
+                            }`}
+                          >
+                            {item.delivery_status === "SENT"
+                              ? dict.users.otpDeliverySent
+                              : item.delivery_status === "FAILED"
+                              ? dict.users.otpDeliveryFailed
+                              : item.delivery_status === "SUPPORT_MANUAL"
+                              ? dict.users.otpDeliverySupport
+                              : item.delivery_status === "DEV_FALLBACK"
+                              ? dict.users.otpDeliveryDev
+                              : dict.users.otpDeliveryPending}
+                          </span>
+                          {item.delivery_error && (
+                            <p className="text-[11px] text-rose-600 mt-1 max-w-xs break-words">
+                              {item.delivery_error}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-[11px] text-slate-600 space-y-0.5 whitespace-nowrap">
+                          <div>
+                            <span className="text-slate-400">{dict.users.otpCreatedLabel}:</span>{" "}
+                            <span className="font-mono font-medium text-slate-800">{formatDateTimeDetail(item.created_at)}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">{dict.users.otpExpiresLabel}:</span>{" "}
+                            <span className="font-mono font-medium text-slate-800">{formatDateTimeDetail(item.expires_at)}</span>
+                          </div>
+                          {item.used_at && (
+                            <div>
+                              <span className="text-slate-400">{dict.users.otpUsedLabel}:</span>{" "}
+                              <span className="font-mono font-medium text-emerald-700">{formatDateTimeDetail(item.used_at)}</span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={otpBusyEmail === item.email}
+                              onClick={() => handleResendOTP(item.email)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-[11px] font-bold transition cursor-pointer"
+                            >
+                              <Mail className="h-3.5 w-3.5" />
+                              <span>{dict.users.otpResendBtn}</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={otpBusyEmail === item.email}
+                              onClick={() => handleIssueSupportOTP(item.email)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-[11px] font-bold transition cursor-pointer"
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                              <span>{dict.users.otpSupportBtn}</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={otpPage}
+              totalPages={otpTotalPages}
+              total={otpTotal}
+              limit={50}
+              onPageChange={setOtpPage}
+            />
+          </div>
+        </>
+      ) : (
+        <>
 
       {/* Filters */}
       <div className="bg-white p-3.5 rounded-xl border border-slate-200 space-y-3">
@@ -270,17 +569,30 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                     </td>
                     <td className="py-3 px-4 font-mono text-slate-700">{u.phone || "—"}</td>
                     <td className="py-3 px-4">
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                          u.role === "ADMIN"
-                            ? "bg-sky-50 text-sky-700 border-sky-200"
-                            : u.role === "GARAGE"
-                            ? "bg-amber-50 text-amber-700 border-amber-200"
-                            : "bg-slate-100 text-slate-700 border-slate-200"
-                        }`}
-                      >
-                        {u.role}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                            u.role === "ADMIN"
+                              ? "bg-sky-50 text-sky-700 border-sky-200"
+                              : u.role === "GARAGE"
+                              ? "bg-amber-50 text-amber-700 border-amber-200"
+                              : "bg-slate-100 text-slate-700 border-slate-200"
+                          }`}
+                        >
+                          {u.role}
+                        </span>
+                        {u.role === "GARAGE" && (
+                          u.partner_code ? (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded border bg-emerald-50 text-emerald-700 border-emerald-200 font-mono">
+                              {dict.users.partnerLinked}: {u.partner_code}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded border bg-slate-50 text-slate-500 border-slate-200">
+                              {dict.users.partnerNotLinked}
+                            </span>
+                          )
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4">
                       <span
@@ -346,6 +658,47 @@ export default function UsersManager({ dict }: UsersManagerProps) {
           onPageChange={setPage}
         />
       </div>
+        </>
+      )}
+
+      {/* Support OTP One-Time Display Modal */}
+      {supportOtpModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 border border-slate-200 space-y-4 text-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-sm font-black text-slate-900">{dict.users.otpSupportModalTitle}</h3>
+              <button
+                type="button"
+                onClick={() => setSupportOtpModal(null)}
+                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">{dict.users.otpSupportModalDesc}</p>
+            <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-center space-y-1.5">
+              <div className="text-[11px] font-semibold text-slate-600">{supportOtpModal.email}</div>
+              <div className="text-3xl font-mono font-black tracking-[0.35em] text-sky-700">
+                {supportOtpModal.otp}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                {dict.users.otpExpiresLabel}: <span className="font-mono font-semibold">{formatDateTimeDetail(supportOtpModal.expires_at)}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(supportOtpModal.otp);
+                toast.success(dict.users.otpCopiedToast);
+              }}
+              className="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              <span>{dict.users.otpCopyBtn}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Create / Edit User Modal */}
       {isModalOpen && (

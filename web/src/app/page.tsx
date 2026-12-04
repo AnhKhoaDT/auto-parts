@@ -1,43 +1,60 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
 import { catalogApi, HomeOverview, Product as ApiProduct } from "@/lib/api";
+import { readActiveCarFilter, saveActiveCarFilter, clearActiveCarFilter } from "@/lib/carFilter";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import HeroBannerCarousel from "@/components/home/HeroBannerCarousel";
 import ValuePillars from "@/components/home/ValuePillars";
 import CategoriesGrid from "@/components/home/CategoriesGrid";
-import FeaturedProductTabs from "@/components/home/FeaturedProductTabs";
+import FeaturedProductTabs, { DisplayProduct } from "@/components/home/FeaturedProductTabs";
 import BrandsGrid from "@/components/home/BrandsGrid";
 
 // HomePage composes decoupled architectural components in a balanced Sky Blue, White, and Black theme.
 export default function HomePage() {
+  const router = useRouter();
   const dict = getDictionary("vi");
   const { user, fetchUser, logout, isLoading } = useAuth();
 
   // Vehicle selector filter states
-  const [selectedYear, setSelectedYear] = useState("2021");
-  const [selectedMake, setSelectedMake] = useState("Toyota");
-  const [selectedModel, setSelectedModel] = useState("Vios");
-  const [selectedEngine, setSelectedEngine] = useState("1.5L 2NR-FE");
+  const [selectedYear, setSelectedYear] = useState("");
+  const [selectedMake, setSelectedMake] = useState("");
+  const [selectedModel, setSelectedModel] = useState("");
+  const [selectedEngine, setSelectedEngine] = useState("");
   const [activeCarFilter, setActiveCarFilter] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const { cartCount, addToCart } = useCart();
   const [overview, setOverview] = useState<HomeOverview | null>(null);
   const [apiProducts, setApiProducts] = useState<ApiProduct[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
 
   useEffect(() => {
     fetchUser();
 
-    // Check active car filter from garage storage
-    const savedFilter = localStorage.getItem("kv_active_car_filter");
+    let savedMake = "";
+    let savedModel = "";
+    const { filter: savedFilter, meta } = readActiveCarFilter();
     if (savedFilter) {
       setActiveCarFilter(savedFilter);
+      if (meta) {
+        if (meta.year) setSelectedYear(meta.year);
+        if (meta.make) {
+          setSelectedMake(meta.make);
+          savedMake = meta.make;
+        }
+        if (meta.model) {
+          setSelectedModel(meta.model);
+          savedModel = meta.model;
+        }
+        if (meta.engine) setSelectedEngine(meta.engine);
+      }
     }
 
     // Load unified home overview with ETag caching (single consolidated request)
@@ -46,29 +63,43 @@ export default function HomePage() {
       .then((data) => {
         if (data) {
           setOverview(data);
-          if (data.featuredProducts && data.featuredProducts.length > 0) {
+          if (!savedMake && data.featuredProducts && data.featuredProducts.length > 0) {
             setApiProducts(data.featuredProducts);
           }
         }
       })
-      .catch(() => {
-        catalogApi
-          .getProducts({ limit: 12 })
-          .then((res) => {
-            if (res?.products && res.products.length > 0) {
-              setApiProducts(res.products);
-            }
-          })
-          .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (savedMake) {
+          catalogApi
+            .getProducts({ make: savedMake, model: savedModel || undefined, limit: 12 })
+            .then((res) => setApiProducts(res?.products || []))
+            .catch(() => {})
+            .finally(() => setProductsLoading(false));
+        } else {
+          setProductsLoading(false);
+        }
       });
   }, [fetchUser]);
 
   const handleApplyVehicle = (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedMake && selectedModel) {
-      const formatted = `${selectedMake} ${selectedModel} (${selectedYear}) ${selectedEngine}`;
+      const yearPart = selectedYear ? `(${selectedYear}) ` : "";
+      const formatted = `${selectedMake} ${selectedModel} ${yearPart}${selectedEngine}`.trim();
       setActiveCarFilter(formatted);
-      localStorage.setItem("kv_active_car_filter", formatted);
+      saveActiveCarFilter(formatted, {
+        year: selectedYear,
+        make: selectedMake,
+        model: selectedModel,
+        engine: selectedEngine,
+      });
+      setProductsLoading(true);
+      catalogApi
+        .getProducts({ make: selectedMake, model: selectedModel, limit: 12 })
+        .then((res) => setApiProducts(res?.products || []))
+        .catch(() => {})
+        .finally(() => setProductsLoading(false));
     }
   };
 
@@ -78,7 +109,17 @@ export default function HomePage() {
     setSelectedModel("");
     setSelectedEngine("");
     setActiveCarFilter("");
-    localStorage.removeItem("kv_active_car_filter");
+    clearActiveCarFilter();
+    if (overview?.featuredProducts && overview.featuredProducts.length > 0) {
+      setApiProducts(overview.featuredProducts);
+    } else {
+      setProductsLoading(true);
+      catalogApi
+        .getProducts({ limit: 12 })
+        .then((res) => setApiProducts(res?.products || []))
+        .catch(() => {})
+        .finally(() => setProductsLoading(false));
+    }
   };
 
   return (
@@ -132,24 +173,26 @@ export default function HomePage() {
         {/* Featured Products with Tabs */}
         <FeaturedProductTabs
           dict={dict}
-          onAddToCart={() => {
-            const first = apiProducts?.[0];
-            if (first) {
-              addToCart({
-                id: first.id,
-                slug: first.slug,
-                oem_number: first.oem_number,
-                name: first.name,
-                brand_name: first.brand_name || "OEM Parts",
-                grade: first.grade,
-                retail_price: first.retail_price,
-                wholesale_price: first.wholesale_price,
-                stock_quantity: first.stock_quantity,
-                warranty_months: first.warranty_months,
-              });
-            }
+          onAddToCart={(p: DisplayProduct) => {
+            const src = p.raw;
+            addToCart({
+              id: src?.id ?? p.id,
+              slug: src?.slug ?? p.slug,
+              oem_number: src?.oem_number ?? p.oem,
+              name: src?.name ?? p.name,
+              brand_name: src?.brand_name ?? p.brand,
+              grade: src?.grade ?? p.grade,
+              retail_price: src?.retail_price ?? p.price,
+              wholesale_price: src?.wholesale_price ?? p.price,
+              stock_quantity: src?.stock_quantity ?? 10,
+              warranty_months: src?.warranty_months ?? p.warrantyMonths,
+            });
+          }}
+          onBuyNow={(p: DisplayProduct) => {
+            router.push(`/phu-tung/${p.slug}`);
           }}
           apiProducts={apiProducts}
+          isLoading={productsLoading}
         />
 
         {/* Global Partner Brands */}

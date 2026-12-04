@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ChevronRight,
   ShoppingBag,
@@ -23,6 +24,7 @@ import {
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart, CartItem } from "@/features/cart/useCart";
+import { getSelectedCartIds, setSelectedCartIds } from "@/lib/checkoutSession";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -31,20 +33,22 @@ import MobileBottomNav from "@/components/layout/MobileBottomNav";
 export default function CartPage() {
   const dict = getDictionary("vi");
   const cdict = dict.cart;
+  const router = useRouter();
   const { user, fetchUser, logout, isLoading: authLoading } = useAuth();
   const {
     items,
     isLoaded,
     cartCount,
-    subtotalRetail,
-    subtotalWholesale,
     updateQuantity,
     removeFromCart,
+    removeMultipleFromCart,
     clearCart,
     checkFitment,
   } = useCart();
 
   const [activeCarFilter, setActiveCarFilter] = useState<string>("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectionReady, setSelectionReady] = useState(false);
   const [requestVat, setRequestVat] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
@@ -57,13 +61,59 @@ export default function CartPage() {
     }
   }, [fetchUser]);
 
+  // Keep selected item IDs valid and default to all items on initial load.
+  useEffect(() => {
+    if (!isLoaded) return;
+    const validIds = new Set(items.map((i) => i.id));
+    if (!selectionReady) {
+      const saved = getSelectedCartIds();
+      const initial = saved ? saved.filter((id) => validIds.has(id)) : items.map((i) => i.id);
+      setSelectedIds(initial);
+      setSelectionReady(true);
+      return;
+    }
+    setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
+  }, [isLoaded, items, selectionReady]);
+
+  const toggleSelectAll = () => {
+    const next = selectedIds.length === items.length ? [] : items.map((i) => i.id);
+    setSelectedIds(next);
+    setSelectedCartIds(next);
+  };
+
+  const toggleSelectItem = (id: string) => {
+    const next = selectedIds.includes(id)
+      ? selectedIds.filter((itemId) => itemId !== id)
+      : [...selectedIds, id];
+    setSelectedIds(next);
+    setSelectedCartIds(next);
+  };
+
+  const handleRemoveSelected = () => {
+    if (selectedIds.length === 0) return;
+    removeMultipleFromCart(selectedIds);
+    setSelectedIds([]);
+    setSelectedCartIds([]);
+  };
+
+  const handleProceedToCheckout = () => {
+    if (selectedIds.length === 0) return;
+    setSelectedCartIds(selectedIds);
+    router.push(user ? "/thanh-toan" : "/dang-nhap?redirect=/thanh-toan");
+  };
+
+  const selectedItems = items.filter((i) => selectedIds.includes(i.id));
+  const selectedCount = selectedItems.reduce((sum, i) => sum + i.quantity, 0);
+  const selectedRetail = selectedItems.reduce((sum, i) => sum + i.retail_price * i.quantity, 0);
+  const selectedWholesale = selectedItems.reduce((sum, i) => sum + i.wholesale_price * i.quantity, 0);
+
   const isGarageUser = user?.role === "GARAGE";
-  const subtotal = isGarageUser ? subtotalWholesale : subtotalRetail;
-  const wholesaleSavings = subtotalRetail - subtotalWholesale;
+  const subtotal = isGarageUser ? selectedWholesale : selectedRetail;
+  const wholesaleSavings = selectedRetail - selectedWholesale;
 
   // Free 2H shipping for orders > 1.000.000 VND or partner garages
-  const isFreeShipping = subtotal >= 1000000 || isGarageUser;
-  const shippingFee = isFreeShipping ? 0 : 35000;
+  const isFreeShipping = selectedItems.length > 0 && (subtotal >= 1000000 || isGarageUser);
+  const shippingFee = selectedItems.length === 0 || isFreeShipping ? 0 : 35000;
   const totalAmount = subtotal + shippingFee;
 
   const formatVnd = (amount: number) =>
@@ -215,12 +265,37 @@ export default function CartPage() {
                 </div>
               )}
 
+              {/* Select All Bar */}
+              <div className="bg-white border border-slate-200 rounded-2xl px-4 sm:px-5 py-3 flex items-center justify-between gap-3 shadow-xs">
+                <label className="flex items-center gap-3 cursor-pointer select-none text-xs font-bold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={items.length > 0 && selectedIds.length === items.length}
+                    onChange={toggleSelectAll}
+                    className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
+                  />
+                  <span>{cdict.selectAll.replace("{count}", String(items.length))}</span>
+                </label>
+
+                {selectedIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveSelected}
+                    className="text-xs font-bold text-rose-600 hover:text-rose-700 transition flex items-center gap-1"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{cdict.removeSelected}</span>
+                  </button>
+                )}
+              </div>
+
               {/* Items List */}
               <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100 shadow-xs overflow-hidden">
                 {items.map((item) => {
                   const fitStatus = checkFitment(item, activeCarFilter);
                   const isItemIncompatible = fitStatus === "INCOMPATIBLE";
                   const isItemCompatible = fitStatus === "COMPATIBLE";
+                  const isSelected = selectedIds.includes(item.id);
                   const itemPrice = isGarageUser ? item.wholesale_price : item.retail_price;
                   const lineTotal = itemPrice * item.quantity;
 
@@ -228,11 +303,23 @@ export default function CartPage() {
                     <div
                       key={item.id}
                       className={`p-4 sm:p-5 transition flex flex-col sm:flex-row gap-4 justify-between items-start ${
-                        isItemIncompatible ? "bg-rose-50/40" : "hover:bg-slate-50/60"
+                        isItemIncompatible
+                          ? "bg-rose-50/40"
+                          : isSelected
+                          ? "bg-sky-50/20 hover:bg-slate-50/60"
+                          : "hover:bg-slate-50/60"
                       }`}
                     >
-                      {/* Left: Info */}
-                      <div className="flex-1">
+                      {/* Checkbox + Left Info */}
+                      <div className="flex items-start gap-3 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectItem(item.id)}
+                          aria-label={item.name}
+                          className="mt-1 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer shrink-0"
+                        />
+                        <div className="flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-1.5">
                           <span
                             className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
@@ -296,6 +383,7 @@ export default function CartPage() {
                           <span>
                             {cdict.warranty.replace("{months}", item.warranty_months.toString())}
                           </span>
+                        </div>
                         </div>
                       </div>
 
@@ -373,7 +461,7 @@ export default function CartPage() {
                 <h3 className="text-base font-black text-slate-900 tracking-tight pb-3 border-b border-slate-100 flex items-center justify-between">
                   <span>{cdict.summaryTitle}</span>
                   <span className="text-xs font-bold text-slate-500">
-                    {cartCount} sản phẩm
+                    {selectedCount} {cdict.itemUnitSuffix}
                   </span>
                 </h3>
 
@@ -435,13 +523,21 @@ export default function CartPage() {
                 </div>
 
                 {/* Checkout CTA */}
-                <Link
-                  href={user ? "/thanh-toan" : "/dang-nhap?redirect=/thanh-toan"}
-                  className="w-full min-h-[48px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-sm"
+                <button
+                  type="button"
+                  onClick={handleProceedToCheckout}
+                  disabled={selectedItems.length === 0}
+                  className="w-full min-h-[48px] rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-sm"
                 >
-                  <span>{user ? cdict.checkoutBtn : cdict.loginToCheckout}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                  <span>
+                    {selectedItems.length === 0
+                      ? cdict.selectAtLeastOne
+                      : user
+                      ? `${cdict.checkoutBtn} (${selectedCount})`
+                      : cdict.loginToCheckout}
+                  </span>
+                  {selectedItems.length > 0 && <ArrowRight className="h-4 w-4" />}
+                </button>
 
                 {/* Trust Pillars */}
                 <div className="pt-4 border-t border-slate-100 space-y-2 text-[11px] text-slate-500">

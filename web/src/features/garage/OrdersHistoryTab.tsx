@@ -43,6 +43,18 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
         </p>
       </div>
 
+      {orders.length === 0 ? (
+        <div className="py-12 text-center border border-dashed border-slate-200 rounded-2xl bg-slate-50/50 space-y-3">
+          <ShoppingBag className="h-9 w-9 text-slate-300 mx-auto" />
+          <p className="text-xs font-semibold text-slate-500">{dict.hoSoPage.noOrders}</p>
+          <Link
+            href="/phu-tung"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition"
+          >
+            <span>{dict.hoSoPage.shopNow}</span>
+          </Link>
+        </div>
+      ) : (
       <div className="space-y-4">
         {orders.map((ord) => (
           <div key={ord.orderCode} className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/60">
@@ -102,47 +114,8 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
             </div>
           </div>
         ))}
-
-        {/* Demo order to showcase completed warranty history */}
-        <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/60">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-mono font-bold text-sky-700">#ORD-2026-9812</span>
-              <span className="text-xs text-slate-400">•</span>
-              <span className="text-xs text-slate-500">14/11/2026</span>
-            </div>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-              {dict.hoSoPage.statusDelivered}
-            </span>
-          </div>
-
-          <div className="py-3 text-xs text-slate-800 font-medium space-y-1">
-            <p className="flex justify-between">
-              <span>2x Bộ má phanh trước Denso Japan (04465-0D150)</span>
-              <span className="font-bold">900.000 đ</span>
-            </p>
-            <p className="flex justify-between text-slate-500 text-[11px]">
-              <span>4x Bugi Iridium Denso SC20HR11</span>
-              <span className="font-bold text-slate-700">880.000 đ</span>
-            </p>
-          </div>
-
-          <OrderStatusTracker status="HOAN_THANH" dict={dict} className="my-3" />
-
-          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-slate-900">
-              {dict.hoSoPage.totalPayment} <strong className="text-sky-600 text-sm">1.780.000 đ</strong>
-            </span>
-            <Link
-              href="/bao-hanh?code=KV-WAR-2026-04465"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition"
-            >
-              <QrCode className="h-3.5 w-3.5 text-sky-600" />
-              <span>{dict.hoSoPage.viewWarrantyQr}</span>
-            </Link>
-          </div>
-        </div>
       </div>
+      )}
     </div>
   );
 }

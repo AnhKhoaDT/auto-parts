@@ -23,6 +23,7 @@ import {
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
+import { triggerFlyToCart } from "@/lib/flyToCart";
 import { catalogApi, Product, Category, Brand } from "@/lib/api";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -295,27 +296,41 @@ const BRANDS_LIST = [
 
 const MAKES_LIST = [
   "ALL",
+  "VinFast",
+  "BYD",
   "Toyota",
   "Honda",
-  "VinFast",
   "Mazda",
   "Hyundai",
   "Kia",
   "Ford",
   "Mitsubishi",
+  "MG",
+  "Suzuki",
+  "Isuzu",
+  "BMW",
+  "Lexus",
   "Mercedes-Benz",
+  "Wuling",
 ];
 
 const MODELS_BY_MAKE: Record<string, string[]> = {
-  Toyota: ["Vios", "Corolla Cross", "Camry", "Fortuner", "Innova", "Hilux", "Yaris Cross"],
-  Honda: ["City", "CR-V", "Civic", "HR-V", "BR-V", "Accord"],
-  VinFast: ["VF 3", "VF 5", "VF e34", "VF 7", "VF 8", "VF 9", "Lux A2.0", "Lux SA2.0", "Fadil"],
-  Mazda: ["Mazda 3", "CX-5", "Mazda 2", "CX-8", "Mazda 6", "CX-30"],
-  Hyundai: ["Accent", "Santa Fe", "Tucson", "Creta", "Grand i10", "Elantra", "Custin"],
-  Kia: ["Seltos", "Sonet", "Carnival", "K3", "Morning", "Sorento", "Carens"],
-  Ford: ["Ranger", "Everest", "Territory", "Explorer", "Transit"],
-  Mitsubishi: ["Xpander", "Xforce", "Outlander", "Attrage", "Triton", "Pajero Sport"],
-  "Mercedes-Benz": ["C-Class", "E-Class", "GLC 200/300", "S-Class", "GLB"],
+  VinFast: ["VF 3", "VF 5 Plus", "VF 6", "VF 7", "VF 8", "VF 9", "VF e34", "Lux A2.0", "Lux SA2.0", "Fadil"],
+  BYD: ["Atto 3", "Dolphin", "Seal", "M6"],
+  Toyota: ["Vios", "Corolla Cross", "Camry", "Fortuner", "Innova Cross", "Veloz Cross", "Yaris Cross", "Raize", "Hilux"],
+  Honda: ["City", "CR-V", "CR-V e:HEV", "Civic", "Civic e:HEV", "HR-V", "BR-V"],
+  Mazda: ["Mazda 3", "CX-5", "CX-3", "CX-8", "Mazda 2", "Mazda 6"],
+  Hyundai: ["Accent", "Ioniq 5", "Santa Fe", "Tucson", "Creta", "Custin", "Stargazer", "Palisade"],
+  Kia: ["Seltos", "Sonet", "Carnival", "K3", "Sorento", "Sportage", "EV6"],
+  Ford: ["Ranger", "Everest", "Territory", "Transit"],
+  Mitsubishi: ["Xpander", "Xforce", "Outlander", "Attrage", "Triton"],
+  MG: ["MG5", "ZS", "MG4 EV"],
+  Suzuki: ["XL7", "Swift"],
+  Isuzu: ["D-Max", "mu-X"],
+  BMW: ["320i / 330i (G20)", "X3 (G01)", "iX3"],
+  Lexus: ["RX 350 / 350h", "ES 250 / 300h"],
+  "Mercedes-Benz": ["C-Class", "E-Class (W213)", "GLC 200 / 300"],
+  Wuling: ["HongGuang MiniEV"],
 };
 
 // Inner Catalog Component reading search params
@@ -556,6 +571,10 @@ function CatalogContent() {
     });
     setJustAddedId(p.id);
     setTimeout(() => setJustAddedId(null), 2000);
+  };
+
+  const handleBuyNow = (p: CatalogItem) => {
+    router.push(`/phu-tung/${p.slug}`);
   };
 
   return (
@@ -945,9 +964,25 @@ function CatalogContent() {
                       {/* Pricing and Action */}
                       <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                         <div>
-                          <div className="text-sm font-black text-slate-900">
-                            {formatVnd(displayPrice)}
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-sm font-black text-slate-900">
+                              {formatVnd(displayPrice)}
+                            </span>
+                            {(p.original_price ?? 0) > displayPrice && (
+                              <span className="text-[10px] text-slate-400 line-through">
+                                {formatVnd(p.original_price!)}
+                              </span>
+                            )}
                           </div>
+                          <span
+                            className={`text-[10px] font-bold block ${
+                              p.stock_quantity > 0 ? "text-emerald-700" : "text-rose-600"
+                            }`}
+                          >
+                            {p.stock_quantity > 0
+                              ? dict.featured.stockLeft.replace("{qty}", String(p.stock_quantity))
+                              : dict.featured.outOfStock}
+                          </span>
                           {isGarageUser && (
                             <span className="text-[9px] font-bold text-amber-700 bg-amber-50 px-1 py-0.5 rounded border border-amber-200 block mt-0.5">
                               {cp.wholesalePrice}
@@ -955,27 +990,40 @@ function CatalogContent() {
                           )}
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleQuickAdd(p)}
-                          className={`min-h-[36px] px-3 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                            isItemJustAdded
-                              ? "bg-emerald-600 text-white"
-                              : "bg-sky-600 hover:bg-sky-500 text-white shadow-xs"
-                          }`}
-                        >
-                          {isItemJustAdded ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" />
-                              <span>{cp.added}</span>
-                            </>
-                          ) : (
-                            <>
-                              <ShoppingBag className="h-3.5 w-3.5" />
-                              <span>{cp.addToCart}</span>
-                            </>
-                          )}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={p.stock_quantity <= 0}
+                            onClick={(e) => {
+                              triggerFlyToCart(e.currentTarget);
+                              handleQuickAdd(p);
+                            }}
+                            className={`min-h-[36px] px-2.5 rounded-xl text-xs font-bold transition flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed ${
+                              isItemJustAdded
+                                ? "bg-emerald-600 text-white"
+                                : "bg-slate-900 hover:bg-slate-800 text-white shadow-xs"
+                            }`}
+                          >
+                            {isItemJustAdded ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" />
+                                <span>{cp.added}</span>
+                              </>
+                            ) : (
+                              <>
+                                <ShoppingBag className="h-3.5 w-3.5" />
+                                <span>{cp.addToCart}</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleBuyNow(p)}
+                            className="min-h-[36px] px-2.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white shadow-xs transition"
+                          >
+                            {cp.buyNow}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );

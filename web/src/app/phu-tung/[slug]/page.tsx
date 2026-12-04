@@ -20,11 +20,15 @@ import {
   Star,
   Building2,
   Info,
+  Minus,
+  Plus,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
-import { catalogApi, ProductDetail, Product, VehicleCompatibility } from "@/lib/api";
+import { setBuyNowItem } from "@/lib/checkoutSession";
+import { catalogApi, ProductDetail, Product, ProductTier, VehicleCompatibility } from "@/lib/api";
+import { triggerFlyToCart } from "@/lib/flyToCart";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -98,6 +102,8 @@ export default function ProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [cartQuantity, setCartQuantity] = useState(0);
+  const [selectedQty, setSelectedQty] = useState(1);
+  const [selectedTier, setSelectedTier] = useState<ProductTier | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
 
@@ -161,21 +167,35 @@ export default function ProductDetailPage() {
     setFitmentStatus(match ? "compatible" : "incompatible");
   };
 
+  const activeRetailPrice = selectedTier ? selectedTier.retail_price : product?.retail_price ?? 0;
+  const activeWholesalePrice = selectedTier ? selectedTier.wholesale_price : product?.wholesale_price ?? 0;
+  const activeOriginalPrice = selectedTier ? selectedTier.original_price : product?.original_price ?? 0;
+  const activeStock = selectedTier ? selectedTier.stock_quantity : product?.stock_quantity ?? 0;
+  const activeWarranty = selectedTier ? selectedTier.warranty_months : product?.warranty_months ?? 12;
+  const activeBrand = selectedTier ? selectedTier.brand_name : product?.brand_name || "OEM Parts";
+  const activeGrade = selectedTier ? selectedTier.tier_key : product?.grade || "OEM_GENUINE";
+  const activeCartId = selectedTier && product ? `${product.id}-${selectedTier.tier_key}` : product?.id ?? "";
+  const activeDisplayName = selectedTier && product ? `${product.name} [${selectedTier.name}]` : product?.name ?? "";
+
+  const activeTierId =
+    selectedTier && !selectedTier.id.startsWith("fallback-") ? selectedTier.id : undefined;
+
   // handleAddToCartDirect adds the product to cart with an explicit quantity.
   const handleAddToCartDirect = (qty: number) => {
     if (!product) return;
     const payload = {
-      id: product.id,
+      id: activeCartId,
+      tier_id: activeTierId,
       slug: product.slug,
       oem_number: product.oem_number,
-      name: product.name,
-      brand_name: product.brand_name || "OEM Parts",
+      name: activeDisplayName,
+      brand_name: activeBrand,
       image_url: product.image_url,
-      grade: product.grade,
-      retail_price: product.retail_price,
-      wholesale_price: product.wholesale_price,
-      stock_quantity: product.stock_quantity,
-      warranty_months: product.warranty_months,
+      grade: activeGrade,
+      retail_price: activeRetailPrice,
+      wholesale_price: activeWholesalePrice,
+      stock_quantity: activeStock,
+      warranty_months: activeWarranty,
       compatibilities: product.compatibilities?.map((c) => ({
         make: c.make,
         model: c.model,
@@ -191,8 +211,9 @@ export default function ProductDetailPage() {
   // handleConfirmModal replaces the quantity when product is already in cart, adds otherwise.
   const handleConfirmModal = (qty: number) => {
     if (!product) return;
+    triggerFlyToCart(document.getElementById("kv-detail-add-cart-btn"));
     if (cartQuantity > 0) {
-      updateQuantity(product.id, qty);
+      updateQuantity(activeCartId, qty);
       setCartQuantity(qty);
     } else {
       handleAddToCartDirect(qty);
@@ -226,15 +247,30 @@ export default function ProductDetailPage() {
   };
 
   const handleOrderNow = () => {
-    // Set quantity to 1; branch to avoid accumulation when already in cart.
     if (!product) return;
-    if (cartQuantity > 0) {
-      updateQuantity(product.id, 1);
-      setCartQuantity(1);
-    } else {
-      handleAddToCartDirect(1);
-    }
-    router.push("/thanh-toan");
+    setBuyNowItem({
+      id: activeCartId,
+      tier_id: activeTierId,
+      slug: product.slug,
+      oem_number: product.oem_number,
+      name: activeDisplayName,
+      brand_name: activeBrand,
+      image_url: product.image_url,
+      grade: activeGrade,
+      retail_price: activeRetailPrice,
+      wholesale_price: activeWholesalePrice,
+      quantity: selectedQty,
+      stock_quantity: activeStock,
+      warranty_months: activeWarranty,
+      compatibilities: product.compatibilities?.map((c) => ({
+        make: c.make,
+        model: c.model,
+        year_from: c.year_from,
+        year_to: c.year_to,
+        engine: c.engine,
+      })),
+    });
+    router.push("/thanh-toan?mode=buy-now");
   };
 
   const formatVnd = (amount: number) =>
@@ -432,13 +468,13 @@ export default function ProductDetailPage() {
                 {[
                   { label: pd.oemNumber, value: product.oem_number, mono: true },
                   { label: pd.sku, value: product.sku, mono: true },
-                  { label: pd.brand, value: product.brand_name },
+                  { label: pd.brand, value: activeBrand },
                   { label: pd.category, value: product.category_name },
-                  { label: pd.warrantyMonths, value: pd.warrantyMonthsValue.replace("{months}", String(product.warranty_months)) },
+                  { label: pd.warrantyMonths, value: pd.warrantyMonthsValue.replace("{months}", String(activeWarranty)) },
                   {
                     label: pd.stockStatus,
-                    value: product.stock_quantity > 0
-                      ? pd.inStock.replace("{qty}", String(product.stock_quantity))
+                    value: activeStock > 0
+                      ? pd.inStock.replace("{qty}", String(activeStock))
                       : pd.outOfStock,
                   },
                 ].map((spec) => (
@@ -453,14 +489,27 @@ export default function ProductDetailPage() {
                 ))}
               </div>
 
+              {selectedTier && (
+                <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800">
+                  <span>{pd.tierActiveLabel.replace("{name}", selectedTier.name)}</span>
+                </div>
+              )}
+
               {/* Pricing */}
               <div className="border-t border-slate-100 pt-5">
                 <div className="flex flex-wrap items-end gap-6">
                   <div>
                     <span className="block text-xs font-bold text-slate-500 mb-0.5">{pd.retailPrice}</span>
-                    <span className="text-2xl sm:text-3xl font-black text-sky-700">
-                      {formatVnd(product.retail_price)}
-                    </span>
+                    <div className="flex items-baseline gap-2.5">
+                      <span className="text-2xl sm:text-3xl font-black text-sky-700">
+                        {formatVnd(activeRetailPrice)}
+                      </span>
+                      {activeOriginalPrice > activeRetailPrice && (
+                        <span className="text-sm text-slate-400 line-through">
+                          {formatVnd(activeOriginalPrice)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div>
                     <span className="block text-xs font-bold text-slate-500 mb-0.5">
@@ -468,16 +517,50 @@ export default function ProductDetailPage() {
                       <span className="text-amber-600 ml-1">({pd.wholesalePriceNote})</span>
                     </span>
                     <span className="text-lg font-black text-amber-700">
-                      {formatVnd(product.wholesale_price)}
+                      {formatVnd(activeWholesalePrice)}
                     </span>
                   </div>
                 </div>
               </div>
 
+              {/* Inline Quantity Selector */}
+              <div className="mt-5 flex items-center gap-4">
+                <span className="text-xs font-bold text-slate-600 uppercase tracking-wide">
+                  {pd.quantityLabel}
+                </span>
+                <div className="inline-flex items-center border border-slate-200 rounded-xl bg-slate-50 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedQty((q) => Math.max(1, q - 1))}
+                    disabled={selectedQty <= 1}
+                    className="h-10 w-10 flex items-center justify-center text-slate-700 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed transition"
+                    aria-label="-"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <span className="w-12 text-center text-sm font-black text-slate-900 tabular-nums">
+                    {selectedQty}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedQty((q) => Math.min(Math.max(1, product.stock_quantity), q + 1))
+                    }
+                    disabled={selectedQty >= Math.max(1, product.stock_quantity)}
+                    className="h-10 w-10 flex items-center justify-center text-slate-700 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed transition"
+                    aria-label="+"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
               {/* CTA Buttons */}
-              <div className="flex flex-col sm:flex-row gap-3 mt-5">
+              <div className="flex flex-col sm:flex-row gap-3 mt-4">
                 <button
+                  id="kv-detail-add-cart-btn"
                   type="button"
+                  disabled={activeStock <= 0}
                   onClick={() => setIsAddModalOpen(true)}
                   title={cartQuantity > 0 ? pd.clickToChangeQty : pd.addToCart}
                   className={`flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-xl text-sm font-black transition shadow-sm ${
@@ -580,6 +663,12 @@ export default function ProductDetailPage() {
             dict={dict}
             onAddToCart={handleAddTierToCart}
             isGarageUser={isGarageUser}
+            selectedTierId={selectedTier?.id ?? null}
+            onSelectTier={(tier) => {
+              setSelectedTier(tier);
+              setSelectedQty(1);
+              window.scrollTo({ top: 120, behavior: "smooth" });
+            }}
           />
         </div>
 
@@ -712,7 +801,7 @@ export default function ProductDetailPage() {
         onClose={() => setIsAddModalOpen(false)}
         onConfirm={handleConfirmModal}
         productName={product.name}
-        initialQuantity={cartQuantity > 0 ? cartQuantity : 1}
+        initialQuantity={cartQuantity > 0 ? cartQuantity : selectedQty}
         maxQuantity={product.stock_quantity}
         dict={dict}
         isUpdate={cartQuantity > 0}

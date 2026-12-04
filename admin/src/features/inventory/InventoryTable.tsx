@@ -12,6 +12,7 @@ import {
   X,
   Save,
   Filter,
+  Layers,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import {
@@ -23,6 +24,7 @@ import {
   AdminCategory,
   AdminBrand,
 } from "@/lib/api";
+import ProductTiersModal from "./ProductTiersModal";
 import { exportToCsv } from "@/lib/exportCsv";
 import Pagination from "@/components/ui/Pagination";
 import { toast } from "@/components/ui/ToastProvider";
@@ -48,6 +50,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
+  const [tierModalProduct, setTierModalProduct] = useState<AdminProduct | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [formOem, setFormOem] = useState("");
@@ -58,6 +61,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
   const [formLocation, setFormLocation] = useState("HCM-A1-K01");
   const [formRetailPrice, setFormRetailPrice] = useState(0);
   const [formWholesalePrice, setFormWholesalePrice] = useState(0);
+  const [formOriginalPrice, setFormOriginalPrice] = useState(0);
   const [formStock, setFormStock] = useState(0);
   const [formMinThreshold, setFormMinThreshold] = useState(10);
   const [formImageUrl, setFormImageUrl] = useState("");
@@ -123,6 +127,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
     setFormLocation("HCM-A1-K01");
     setFormRetailPrice(0);
     setFormWholesalePrice(0);
+    setFormOriginalPrice(0);
     setFormStock(10);
     setFormMinThreshold(10);
     setFormImageUrl("");
@@ -140,6 +145,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
     setFormLocation(p.warehouse_location || "HCM-A1-K01");
     setFormRetailPrice(p.retail_price);
     setFormWholesalePrice(p.wholesale_price);
+    setFormOriginalPrice(p.original_price || 0);
     setFormStock(p.stock_quantity);
     setFormMinThreshold(p.min_stock_threshold || 10);
     setFormImageUrl(p.image_url || "");
@@ -175,6 +181,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
         warehouse_location: formLocation.trim(),
         retail_price: Number(formRetailPrice) || 0,
         wholesale_price: Number(formWholesalePrice) || 0,
+        original_price: Number(formOriginalPrice) || 0,
         stock_quantity: Number(formStock) || 0,
         min_stock_threshold: Number(formMinThreshold) || 10,
         image_url: formImageUrl.trim() || undefined,
@@ -418,6 +425,11 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                           <Plus className="h-3 w-3" />
                         </button>
                       </div>
+                      {(p.reserved_quantity ?? 0) > 0 && (
+                        <span className="block text-[9px] text-sky-700 font-bold mt-0.5">
+                          {dict.inventory.reservedBadge.replace("{qty}", String(p.reserved_quantity))}
+                        </span>
+                      )}
                       {p.stock_quantity <= 0 ? (
                         <span className="block text-[9px] text-rose-600 font-bold mt-0.5">
                           {dict.inventory.outWarning}
@@ -432,6 +444,14 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setTierModalProduct(p)}
+                          title={dict.inventory.manageTiersBtn}
+                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-sky-50 hover:text-sky-700 transition cursor-pointer"
+                        >
+                          <Layers className="h-3.5 w-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => openEditModal(p)}
@@ -580,6 +600,16 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 />
               </div>
               <div>
+                <label className="font-bold text-slate-700 block mb-1">{dict.inventory.fieldOriginalPrice}</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={formOriginalPrice}
+                  onChange={(e) => setFormOriginalPrice(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                />
+              </div>
+              <div>
                 <label className="font-bold text-slate-700 block mb-1">{dict.inventory.fieldStock}</label>
                 <input
                   type="number"
@@ -671,6 +701,11 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
           </form>
         </div>
       )}
+      <ProductTiersModal
+        product={tierModalProduct}
+        onClose={() => setTierModalProduct(null)}
+        dict={dict}
+      />
     </div>
   );
 }

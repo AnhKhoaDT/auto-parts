@@ -66,7 +66,9 @@ export interface Product {
   grade: string;
   retail_price: number;
   wholesale_price: number;
+  original_price?: number;
   stock_quantity: number;
+  reserved_quantity?: number;
   warranty_months: number;
   image_url?: string;
   description?: string;
@@ -103,9 +105,30 @@ export interface VehicleCompatibility {
   notes?: string;
 }
 
+export interface ProductTier {
+  id: string;
+  product_id: string;
+  tier_key: string;
+  name: string;
+  badge: string;
+  brand_name: string;
+  country: string;
+  retail_price: number;
+  wholesale_price: number;
+  original_price: number;
+  stock_quantity: number;
+  reserved_quantity?: number;
+  warranty_months: number;
+  durability: string;
+  description: string;
+  is_recommended: boolean;
+  sort_order: number;
+}
+
 export interface ProductDetail extends Product {
   brand_country?: string;
   compatibilities: VehicleCompatibility[];
+  tiers?: ProductTier[];
 }
 
 export interface MaintenanceMilestone {
@@ -327,6 +350,20 @@ export const authApi = {
 
   // logout terminates the current session and clears cookies.
   logout: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
+
+  // forgotPassword triggers OTP generation for account recovery.
+  forgotPassword: (email: string) =>
+    request<{ sent: boolean; dev_otp?: string }>("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+
+  // resetPassword verifies OTP and sets a new password.
+  resetPassword: (payload: { email: string; otp: string; new_password: string }) =>
+    request<{ reset: boolean }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 // catalogApi fetches parts, vehicle compatibility, and customer garage records.
@@ -450,7 +487,49 @@ export const ordersApi = {
 
   getOrderByCode: (code: string) =>
     request<{ order: WebOrder }>(`/orders/${encodeURIComponent(code)}`, { method: "GET" }),
+
+  getCoupons: () => request<{ coupons: Coupon[] }>("/coupons", { method: "GET" }),
+
+  validateCoupon: (payload: { code: string; subtotal: number }) =>
+    request<ValidateCouponResult>("/orders/validate-coupon", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getMyGarage: () => request<{ garage: B2BGarage | null }>("/b2b/my-garage", { method: "GET" }),
 };
+
+export interface B2BGarage {
+  id: string;
+  code: string;
+  name: string;
+  tier: string;
+  discount_percent: number;
+  credit_limit: number;
+  current_debt: number;
+  status: string;
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  description: string;
+  discount_type: "PERCENT" | "FIXED";
+  discount_value: number;
+  max_discount: number;
+  min_order_amount: number;
+  usage_limit: number;
+  used_count: number;
+  expires_at?: string | null;
+  is_active: boolean;
+}
+
+export interface ValidateCouponResult {
+  valid: boolean;
+  discount_amount: number;
+  coupon?: Coupon;
+  message?: string;
+}
 
 export const api = {
   ...catalogApi,
@@ -473,8 +552,13 @@ export interface WebOrder {
   address: string;
   vinNote: string;
   totalAmount: number;
+  shippingMethod?: string;
+  shippingFee?: number;
+  discountAmount?: number;
+  couponCode?: string | null;
   paymentMethod: string;
   status: string;
+  paymentExpiresAt?: string;
   items: WebOrderItem[];
   createdAt: string;
   updatedAt: string;
@@ -486,8 +570,12 @@ export interface CreateOrderPayload {
   address: string;
   vinNote: string;
   paymentMethod: string;
+  shippingMethod?: string;
+  couponCode?: string;
   totalAmount: number;
   items: {
+    product_id?: string;
+    tier_id?: string;
     name: string;
     oem: string;
     quantity: number;
@@ -524,6 +612,13 @@ export interface SiteSettings {
   customer_support_links: FooterLinkItem[];
   about_links: FooterLinkItem[];
   value_props: ValuePropItem[];
+  express_shipping_fee?: number;
+  standard_shipping_fee?: number;
+  free_ship_threshold?: number;
+  bank_code?: string;
+  bank_name?: string;
+  bank_account_number?: string;
+  bank_account_name?: string;
   updated_at: string;
 }
 
@@ -661,4 +756,93 @@ export const postsApi = {
     if (!res.ok) throw new Error("Failed to like comment");
     return res.json() as Promise<{ likesCount: number; liked: boolean }>;
   },
+};
+
+export interface SupportOrderSnapshot {
+  order_code: string;
+  total_amount: number;
+  status: string;
+  payment_method: string;
+  items_count: number;
+  created_at: string;
+}
+
+export interface SupportConversation {
+  id: string;
+  user_id: string;
+  last_message_preview: string;
+  last_message_at: string;
+  unread_user_count: number;
+}
+
+export interface SupportMessage {
+  id: string;
+  conversation_id: string;
+  sender_id?: string;
+  sender_role: "USER" | "ADMIN" | "SYSTEM";
+  message_type: "TEXT" | "ORDER_CARD";
+  content: string;
+  order_code?: string;
+  order_snapshot?: SupportOrderSnapshot;
+  created_at: string;
+}
+
+export const chatApi = {
+  getMyChat: (markRead = true) =>
+    request<{ conversation: SupportConversation; messages: SupportMessage[] }>(
+      `/chat/my?mark_read=${markRead ? "true" : "false"}`,
+      { method: "GET" }
+    ),
+  sendMessage: (content: string, orderCode?: string) =>
+    request<{ message: SupportMessage }>("/chat/my/messages", {
+      method: "POST",
+      body: JSON.stringify(orderCode ? { content, order_code: orderCode } : { content }),
+    }),
+};
+
+export interface WarrantyRecord {
+  id: string;
+  warranty_code: string;
+  order_id: string;
+  order_code: string;
+  part_name: string;
+  oem_number: string;
+  brand_name: string;
+  warranty_months: number;
+  status: "PENDING" | "ACTIVE" | "EXPIRED";
+  vehicle_model: string;
+  license_plate: string;
+  vin: string;
+  odometer_km: string;
+  installed_garage: string;
+  activated_at?: string;
+  expires_at?: string;
+  created_at: string;
+}
+
+export const warrantyApi = {
+  lookup: (code: string) =>
+    request<{ warranties: WarrantyRecord[] }>(
+      `/warranties/lookup?code=${encodeURIComponent(code)}`,
+      { method: "GET" }
+    ),
+  getMy: () =>
+    request<{ warranties: WarrantyRecord[] }>("/warranties/my", { method: "GET" }),
+  activate: (
+    code: string,
+    payload: {
+      vehicle_model?: string;
+      license_plate: string;
+      vin?: string;
+      odometer_km?: string;
+      installed_garage?: string;
+    }
+  ) =>
+    request<{ warranty: WarrantyRecord }>(
+      `/warranties/${encodeURIComponent(code)}/activate`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
 };

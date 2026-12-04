@@ -19,11 +19,13 @@ import BrandsManager from "@/features/brands/BrandsManager";
 import InventoryTable from "@/features/inventory/InventoryTable";
 import GaragesTable from "@/features/b2b/GaragesTable";
 import UsersManager from "@/features/users/UsersManager";
+import ConversationsManager from "@/features/chat/ConversationsManager";
 import BannersManager from "@/features/banners/BannersManager";
 import CommunityPostsManager from "@/features/community/CommunityPostsManager";
 import CategoriesManager from "@/features/categories/CategoriesManager";
 import AnalyticsView from "@/features/analytics/AnalyticsView";
 import AuditLogsView from "@/features/audit/AuditLogsView";
+import CouponsManager from "@/features/coupons/CouponsManager";
 import SiteSettingsManager from "@/features/settings/SiteSettingsManager";
 import NotificationsManager, { AdminNotification } from "@/features/notifications/NotificationsManager";
 import { toast } from "@/components/ui/ToastProvider";
@@ -561,6 +563,13 @@ function DashboardContent() {
 
           {activeTab === "users" && <UsersManager dict={dict} />}
 
+          {activeTab === "chat" && (
+            <ConversationsManager
+              dict={dict}
+              onNavigateToOrder={() => handleTabChange("orders")}
+            />
+          )}
+
           {activeTab === "banners" && <BannersManager dict={dict} />}
 
           {activeTab === "community" && <CommunityPostsManager dict={dict} />}
@@ -574,6 +583,8 @@ function DashboardContent() {
           )}
 
           {activeTab === "audit" && <AuditLogsView dict={dict} />}
+
+          {activeTab === "coupons" && <CouponsManager dict={dict} />}
 
           {activeTab === "settings" && <SiteSettingsManager dict={dict} />}
         </main>

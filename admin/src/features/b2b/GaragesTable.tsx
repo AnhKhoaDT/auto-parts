@@ -16,9 +16,16 @@ import {
   Save,
   Phone,
   ArrowUpRight,
+  Loader2,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
-import { adminB2bApi, B2BGarage, B2BMetrics, B2BGarageDetail } from "@/lib/api";
+import {
+  adminB2bApi,
+  B2BGarage,
+  B2BMetrics,
+  B2BGarageDetail,
+  UnlinkedGarageUser,
+} from "@/lib/api";
 import Pagination from "@/components/ui/Pagination";
 import { toast } from "@/components/ui/ToastProvider";
 import LoadingOverlay from "@/components/ui/LoadingOverlay";
@@ -56,17 +63,34 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
   const [editTier, setEditTier] = useState("GOLD");
   const [editDiscount, setEditDiscount] = useState(15);
   const [editCreditLimit, setEditCreditLimit] = useState(50000000);
+  const [editCurrentDebt, setEditCurrentDebt] = useState(0);
   const [editStatus, setEditStatus] = useState("ACTIVE");
   const [editProvince, setEditProvince] = useState("TP. Hồ Chí Minh");
   const [savingDetail, setSavingDetail] = useState(false);
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [unlinkedUsers, setUnlinkedUsers] = useState<UnlinkedGarageUser[]>([]);
+  const [loadingUnlinkedUsers, setLoadingUnlinkedUsers] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [newCode, setNewCode] = useState("");
   const [newName, setNewName] = useState("");
   const [newManager, setNewManager] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newAddress, setNewAddress] = useState("");
   const [newProvince, setNewProvince] = useState("TP. Hồ Chí Minh");
+  const [newTier, setNewTier] = useState("GOLD");
+  const [newDiscount, setNewDiscount] = useState(15);
+  const [newCreditLimit, setNewCreditLimit] = useState(50000000);
+  const [newCurrentDebt, setNewCurrentDebt] = useState(0);
+
+  const tierPresets: Record<string, { discount: number; creditLimit: number }> = {
+    BRONZE: { discount: 5, creditLimit: 20000000 },
+    SILVER: { discount: 10, creditLimit: 30000000 },
+    GOLD: { discount: 15, creditLimit: 50000000 },
+    VIP: { discount: 22, creditLimit: 100000000 },
+  };
 
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
@@ -125,6 +149,7 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
       setEditTier(res.garage.tier);
       setEditDiscount(res.garage.discount_percent);
       setEditCreditLimit(res.garage.credit_limit);
+      setEditCurrentDebt(res.garage.current_debt);
       setEditStatus(res.garage.status);
       setEditProvince(res.garage.province || "TP. Hồ Chí Minh");
     } catch {
@@ -141,6 +166,7 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
         tier: editTier,
         discount_percent: Number(editDiscount),
         credit_limit: Number(editCreditLimit),
+        current_debt: Number(editCurrentDebt),
         status: editStatus,
         province: editProvince,
       });
@@ -154,25 +180,87 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
     }
   };
 
+  const openAddModal = async () => {
+    setSelectedUserId("");
+    setNewEmail("");
+    setNewPassword("");
+    setNewCode("");
+    setNewName("");
+    setNewManager("");
+    setNewPhone("");
+    setNewAddress("");
+    setNewTier("GOLD");
+    setNewDiscount(15);
+    setNewCreditLimit(50000000);
+    setNewCurrentDebt(0);
+    setShowAddModal(true);
+    setLoadingUnlinkedUsers(true);
+    try {
+      const res = await adminB2bApi.listUnlinkedUsers();
+      setUnlinkedUsers(res.users || []);
+    } catch {
+      setUnlinkedUsers([]);
+    } finally {
+      setLoadingUnlinkedUsers(false);
+    }
+  };
+
+  const handleSelectAccount = (val: string) => {
+    setSelectedUserId(val);
+    if (val === "__NEW__" || !val) {
+      return;
+    }
+    const found = unlinkedUsers.find((u) => u.id === val);
+    if (found) {
+      setNewName(found.full_name || "");
+      setNewManager(found.full_name || "");
+      setNewPhone(found.phone || "");
+    }
+  };
+
+  const handleSelectNewTier = (tier: string) => {
+    setNewTier(tier);
+    const preset = tierPresets[tier];
+    if (preset) {
+      setNewDiscount(preset.discount);
+      setNewCreditLimit(preset.creditLimit);
+    }
+  };
+
   const handleCreateGarage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || !newPhone.trim() || !newCode.trim()) return;
+    if (!selectedUserId || !newName.trim() || !newPhone.trim() || !newCode.trim()) return;
+    if (selectedUserId === "__NEW__" && (!newEmail.trim() || newPassword.length < 8)) return;
     try {
       await adminB2bApi.createGarage({
+        user_id: selectedUserId !== "__NEW__" ? selectedUserId : undefined,
+        email: selectedUserId === "__NEW__" ? newEmail.trim() : undefined,
+        password: selectedUserId === "__NEW__" ? newPassword : undefined,
         code: newCode.trim(),
         name: newName.trim(),
         manager_name: newManager.trim(),
         phone: newPhone.trim(),
         address: newAddress.trim(),
         province: newProvince.trim(),
+        tier: newTier,
+        discount_percent: Number(newDiscount) || 0,
+        credit_limit: Number(newCreditLimit) || 0,
+        current_debt: Number(newCurrentDebt) || 0,
       });
       toast.success(dict.b2b.garageSaved);
       setShowAddModal(false);
+      setSelectedUserId("");
+      setNewEmail("");
+      setNewPassword("");
       setNewCode("");
       setNewName("");
       setNewManager("");
       setNewPhone("");
       setNewAddress("");
+      setNewTier("GOLD");
+      setNewDiscount(15);
+      setNewCreditLimit(50000000);
+      setNewCurrentDebt(0);
       loadData(1, statusFilter, provinceFilter);
     } catch {
       toast.error(dict.b2b.garageError);
@@ -200,7 +288,7 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
+            onClick={openAddModal}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs cursor-pointer"
           >
             <Plus className="h-4 w-4" />
@@ -552,6 +640,27 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
                   />
                 </div>
                 <div>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className="font-bold text-slate-700">{dict.b2b.currentDebt}</label>
+                    {editCurrentDebt > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setEditCurrentDebt(0)}
+                        className="text-[10px] font-bold text-sky-600 hover:underline"
+                      >
+                        {dict.b2b.clearDebtBtn}
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editCurrentDebt}
+                    onChange={(e) => setEditCurrentDebt(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  />
+                </div>
+                <div>
                   <label className="font-bold text-slate-700 block mb-1">{dict.b2b.provinceLabel}</label>
                   <input
                     type="text"
@@ -616,7 +725,7 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateGarage}
-            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-3 text-xs"
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-3 text-xs"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-black text-slate-900">{dict.b2b.addGarage}</h3>
@@ -628,6 +737,58 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
                 <X className="h-4 w-4" />
               </button>
             </div>
+            <div className="space-y-1">
+              <label className="block font-bold text-slate-700">
+                {dict.b2b.selectGarageAccount}
+              </label>
+              {loadingUnlinkedUsers ? (
+                <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-500">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600" />
+                  <span>{dict.b2b.loadingGarageAccounts}</span>
+                </div>
+              ) : (
+                <>
+                  <select
+                    required
+                    value={selectedUserId}
+                    onChange={(e) => handleSelectAccount(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white text-slate-800 font-medium"
+                  >
+                    <option value="">-- {dict.b2b.selectGarageAccount} --</option>
+                    {unlinkedUsers.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.full_name} ({u.email}){u.phone ? ` — ${u.phone}` : ""}
+                      </option>
+                    ))}
+                    <option value="__NEW__">+ {dict.b2b.createNewAccountOption}</option>
+                  </select>
+                  {unlinkedUsers.length === 0 && (
+                    <p className="text-[11px] text-amber-600">{dict.b2b.noUnlinkedAccounts}</p>
+                  )}
+                </>
+              )}
+            </div>
+            {selectedUserId === "__NEW__" && (
+              <div className="space-y-2 rounded-2xl bg-slate-50 p-3 border border-slate-200">
+                <input
+                  type="email"
+                  required
+                  placeholder={dict.b2b.loginEmail}
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  placeholder={dict.b2b.loginPassword}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2"
+                />
+              </div>
+            )}
             <input
               type="text"
               required
@@ -676,6 +837,54 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
               onChange={(e) => setNewAddress(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2"
             />
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">{dict.b2b.tier}</label>
+                <select
+                  value={newTier}
+                  onChange={(e) => handleSelectNewTier(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white font-bold"
+                >
+                  <option value="BRONZE">BRONZE</option>
+                  <option value="SILVER">SILVER</option>
+                  <option value="GOLD">GOLD</option>
+                  <option value="VIP">VIP</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">{dict.b2b.discount} (%)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={newDiscount}
+                  onChange={(e) => setNewDiscount(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">{dict.b2b.creditLimit}</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000000}
+                  value={newCreditLimit}
+                  onChange={(e) => setNewCreditLimit(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">{dict.b2b.currentDebt}</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={100000}
+                  value={newCurrentDebt}
+                  onChange={(e) => setNewCurrentDebt(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono font-bold"
+                />
+              </div>
+            </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"

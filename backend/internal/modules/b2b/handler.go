@@ -29,9 +29,16 @@ func NewHandler(svc *Service, auditSvc ...*audit.Service) *Handler {
 	return &Handler{svc: svc, audit: a}
 }
 
+// RegisterCustomerRoutes registers authenticated GARAGE user endpoints under /api/v1.
+func (h *Handler) RegisterCustomerRoutes(r chi.Router) {
+	r.Get("/b2b/my-garage", h.GetMyGarage)
+}
+
 // RegisterRoutes registers B2B endpoints on the router.
 func (h *Handler) RegisterRoutes(r chi.Router) {
 	r.Route("/b2b", func(r chi.Router) {
+		r.Get("/my-garage", h.GetMyGarage)
+		r.Get("/unlinked-users", h.ListUnlinkedGarageUsers)
 		r.Get("/garages", h.ListGarages)
 		r.Get("/garages/{id}", h.GetGarageDetail)
 		r.Get("/metrics", h.GetMetrics)
@@ -39,6 +46,36 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 		r.Put("/garages/{id}", h.UpdateGarage)
 		r.Patch("/garages/{id}/status", h.UpdateStatus)
 	})
+}
+
+// GetMyGarage returns the authenticated GARAGE user's B2B credit limit and current debt.
+func (h *Handler) GetMyGarage(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "GARAGE") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Partner garage account required")
+		return
+	}
+	garage, err := h.svc.GetGarageByUserID(r.Context(), actor.ID)
+	if err != nil {
+		httpx.JSON(w, http.StatusOK, map[string]any{"garage": nil})
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"garage": garage})
+}
+
+// ListUnlinkedGarageUsers returns registered GARAGE accounts not yet linked to a B2B partner.
+func (h *Handler) ListUnlinkedGarageUsers(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin permission required")
+		return
+	}
+	users, err := h.svc.ListUnlinkedGarageUsers(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"users": users})
 }
 
 // ListGarages returns paginated verified partner workshops filtered by status, province, and search.

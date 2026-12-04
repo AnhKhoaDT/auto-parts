@@ -26,7 +26,7 @@ func (r *pgRepo) ListProducts(ctx context.Context, f ProductFilter) ([]Product, 
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
 			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
-			p.stock_quantity, p.warranty_months, p.image_url, p.description, p.is_active,
+			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.warranty_months, p.image_url, p.description, p.is_active,
 			p.created_at, p.updated_at
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
@@ -57,7 +57,7 @@ func (r *pgRepo) ListProducts(ctx context.Context, f ProductFilter) ([]Product, 
 		if err := rows.Scan(
 			&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
 			&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
-			&p.StockQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
+			&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
 			&p.CreatedAt, &p.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan product: %w", err)
@@ -109,7 +109,7 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 			SELECT 
 				p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
 				p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
-				p.stock_quantity, p.min_stock_threshold, p.warehouse_location,
+				COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.min_stock_threshold, p.warehouse_location,
 				p.warranty_months, p.image_url, p.video_url, p.description, p.is_active,
 				p.created_at, p.updated_at
 			FROM products p
@@ -137,7 +137,7 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 			if err := rows.Scan(
 				&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
 				&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
-				&p.StockQuantity, &p.MinStockThreshold, &p.WarehouseLocation,
+				&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.MinStockThreshold, &p.WarehouseLocation,
 				&p.WarrantyMonths, &p.ImageURL, &p.VideoURL, &p.Description, &p.IsActive,
 				&p.CreatedAt, &p.UpdatedAt,
 			); err != nil {
@@ -191,15 +191,15 @@ func (r *pgRepo) CreateProduct(ctx context.Context, in CreateProductInput) (*Pro
 	query := `
 		INSERT INTO products (
 			oem_number, sku, name, slug, brand_id, category_id, grade,
-			retail_price, wholesale_price, stock_quantity, min_stock_threshold,
+			retail_price, wholesale_price, original_price, stock_quantity, min_stock_threshold,
 			warehouse_location, warranty_months, image_url, video_url, description
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		RETURNING id
 	`
 	var id uuid.UUID
 	err := r.pool.QueryRow(ctx, query,
 		in.OEMNumber, in.SKU, in.Name, slug, in.BrandID, in.CategoryID, in.Grade,
-		in.RetailPrice, in.WholesalePrice, in.StockQuantity, in.MinStockThreshold,
+		in.RetailPrice, in.WholesalePrice, in.OriginalPrice, in.StockQuantity, in.MinStockThreshold,
 		in.WarehouseLocation, in.WarrantyMonths, in.ImageURL, in.VideoURL, in.Description,
 	).Scan(&id)
 	if err != nil {
@@ -220,14 +220,15 @@ func (r *pgRepo) UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProdu
 			grade = COALESCE($7, grade),
 			retail_price = COALESCE($8, retail_price),
 			wholesale_price = COALESCE($9, wholesale_price),
-			stock_quantity = COALESCE($10, stock_quantity),
-			min_stock_threshold = COALESCE($11, min_stock_threshold),
-			warehouse_location = COALESCE($12, warehouse_location),
-			warranty_months = COALESCE($13, warranty_months),
-			image_url = COALESCE($14, image_url),
-			video_url = COALESCE($15, video_url),
-			description = COALESCE($16, description),
-			is_active = COALESCE($17, is_active),
+			original_price = COALESCE($10, original_price),
+			stock_quantity = COALESCE($11, stock_quantity),
+			min_stock_threshold = COALESCE($12, min_stock_threshold),
+			warehouse_location = COALESCE($13, warehouse_location),
+			warranty_months = COALESCE($14, warranty_months),
+			image_url = COALESCE($15, image_url),
+			video_url = COALESCE($16, video_url),
+			description = COALESCE($17, description),
+			is_active = COALESCE($18, is_active),
 			updated_at = NOW()
 		WHERE id = $1
 		RETURNING id
@@ -235,7 +236,7 @@ func (r *pgRepo) UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProdu
 	var updatedID uuid.UUID
 	err := r.pool.QueryRow(ctx, query,
 		id, in.OEMNumber, in.SKU, in.Name, in.BrandID, in.CategoryID, in.Grade,
-		in.RetailPrice, in.WholesalePrice, in.StockQuantity, in.MinStockThreshold,
+		in.RetailPrice, in.WholesalePrice, in.OriginalPrice, in.StockQuantity, in.MinStockThreshold,
 		in.WarehouseLocation, in.WarrantyMonths, in.ImageURL, in.VideoURL, in.Description, in.IsActive,
 	).Scan(&updatedID)
 	if err != nil {
@@ -290,7 +291,7 @@ func (r *pgRepo) getAdminProductByID(ctx context.Context, id uuid.UUID) (*Produc
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
 			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
-			p.stock_quantity, p.min_stock_threshold, p.warehouse_location,
+			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.min_stock_threshold, p.warehouse_location,
 			p.warranty_months, p.image_url, p.video_url, p.description, p.is_active,
 			p.created_at, p.updated_at
 		FROM products p
@@ -302,7 +303,7 @@ func (r *pgRepo) getAdminProductByID(ctx context.Context, id uuid.UUID) (*Produc
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
 		&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
-		&p.StockQuantity, &p.MinStockThreshold, &p.WarehouseLocation,
+		&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.MinStockThreshold, &p.WarehouseLocation,
 		&p.WarrantyMonths, &p.ImageURL, &p.VideoURL, &p.Description, &p.IsActive,
 		&p.CreatedAt, &p.UpdatedAt,
 	)
@@ -349,7 +350,7 @@ func (r *pgRepo) ListFitmentMatrix(ctx context.Context, search string, page, lim
 			SELECT 
 				p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
 				p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
-				p.stock_quantity, p.min_stock_threshold, p.warehouse_location,
+				COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.min_stock_threshold, p.warehouse_location,
 				p.warranty_months, p.image_url, p.video_url, p.description, p.is_active,
 				p.created_at, p.updated_at
 			FROM products p
@@ -371,7 +372,7 @@ func (r *pgRepo) ListFitmentMatrix(ctx context.Context, search string, page, lim
 			if err := rows.Scan(
 				&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
 				&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
-				&p.StockQuantity, &p.MinStockThreshold, &p.WarehouseLocation,
+				&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.MinStockThreshold, &p.WarehouseLocation,
 				&p.WarrantyMonths, &p.ImageURL, &p.VideoURL, &p.Description, &p.IsActive,
 				&p.CreatedAt, &p.UpdatedAt,
 			); err != nil {
@@ -464,7 +465,7 @@ func (r *pgRepo) GetProductByID(ctx context.Context, id uuid.UUID) (*Product, er
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
 			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
-			p.stock_quantity, p.warranty_months, p.image_url, p.description, p.is_active,
+			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.warranty_months, p.image_url, p.description, p.is_active,
 			p.created_at, p.updated_at
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
@@ -475,7 +476,7 @@ func (r *pgRepo) GetProductByID(ctx context.Context, id uuid.UUID) (*Product, er
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
 		&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
-		&p.StockQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
+		&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
 		&p.CreatedAt, &p.UpdatedAt,
 	)
 	if err != nil {
@@ -493,7 +494,7 @@ func (r *pgRepo) GetProductBySlug(ctx context.Context, slug string) (*ProductDet
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
 			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
-			p.stock_quantity, p.warranty_months, p.image_url, p.description, p.is_active,
+			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.warranty_months, p.image_url, p.description, p.is_active,
 			p.created_at, p.updated_at, b.country AS brand_country
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
@@ -505,7 +506,7 @@ func (r *pgRepo) GetProductBySlug(ctx context.Context, slug string) (*ProductDet
 	err := r.pool.QueryRow(ctx, productQuery, slug).Scan(
 		&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
 		&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
-		&p.StockQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
+		&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
 		&p.CreatedAt, &p.UpdatedAt, &detail.BrandCountry,
 	)
 	if err != nil {
@@ -542,7 +543,111 @@ func (r *pgRepo) GetProductBySlug(ctx context.Context, slug string) (*ProductDet
 		detail.Compatibilities = append(detail.Compatibilities, c)
 	}
 
+	tiers, err := r.ListProductTiers(ctx, p.ID)
+	if err == nil {
+		detail.Tiers = tiers
+	} else {
+		detail.Tiers = make([]ProductTier, 0)
+	}
+
 	return &detail, nil
+}
+
+// ListProductTiers returns admin-managed quality/price tiers for a product.
+func (r *pgRepo) ListProductTiers(ctx context.Context, productID uuid.UUID) ([]ProductTier, error) {
+	query := `
+		SELECT id, product_id, tier_key, name, badge, brand_name, country,
+		       retail_price, wholesale_price, original_price, stock_quantity, COALESCE(reserved_quantity, 0),
+		       warranty_months, durability, description, is_recommended, sort_order
+		FROM product_tiers
+		WHERE product_id = $1
+		ORDER BY sort_order ASC, created_at ASC
+	`
+	rows, err := r.pool.Query(ctx, query, productID)
+	if err != nil {
+		return nil, fmt.Errorf("list product tiers: %w", err)
+	}
+	defer rows.Close()
+
+	tiers := make([]ProductTier, 0)
+	for rows.Next() {
+		var t ProductTier
+		if err := rows.Scan(
+			&t.ID, &t.ProductID, &t.TierKey, &t.Name, &t.Badge, &t.BrandName, &t.Country,
+			&t.RetailPrice, &t.WholesalePrice, &t.OriginalPrice, &t.StockQuantity, &t.ReservedQuantity,
+			&t.WarrantyMonths, &t.Durability, &t.Description, &t.IsRecommended, &t.SortOrder,
+		); err != nil {
+			return nil, fmt.Errorf("scan product tier: %w", err)
+		}
+		tiers = append(tiers, t)
+	}
+	return tiers, nil
+}
+
+// CreateProductTier inserts a new tier option under a product.
+func (r *pgRepo) CreateProductTier(ctx context.Context, productID uuid.UUID, in UpsertProductTierInput) (*ProductTier, error) {
+	query := `
+		INSERT INTO product_tiers (
+			product_id, tier_key, name, badge, brand_name, country,
+			retail_price, wholesale_price, original_price, stock_quantity,
+			warranty_months, durability, description, is_recommended, sort_order
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		RETURNING id, product_id, tier_key, name, badge, brand_name, country,
+		          retail_price, wholesale_price, original_price, stock_quantity, COALESCE(reserved_quantity, 0),
+		          warranty_months, durability, description, is_recommended, sort_order
+	`
+	var t ProductTier
+	err := r.pool.QueryRow(ctx, query,
+		productID, in.TierKey, in.Name, in.Badge, in.BrandName, in.Country,
+		in.RetailPrice, in.WholesalePrice, in.OriginalPrice, in.StockQuantity,
+		in.WarrantyMonths, in.Durability, in.Description, in.IsRecommended, in.SortOrder,
+	).Scan(
+		&t.ID, &t.ProductID, &t.TierKey, &t.Name, &t.Badge, &t.BrandName, &t.Country,
+		&t.RetailPrice, &t.WholesalePrice, &t.OriginalPrice, &t.StockQuantity, &t.ReservedQuantity,
+		&t.WarrantyMonths, &t.Durability, &t.Description, &t.IsRecommended, &t.SortOrder,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create product tier: %w", err)
+	}
+	return &t, nil
+}
+
+// UpdateProductTier updates an existing product tier row.
+func (r *pgRepo) UpdateProductTier(ctx context.Context, tierID uuid.UUID, in UpsertProductTierInput) (*ProductTier, error) {
+	query := `
+		UPDATE product_tiers SET
+			tier_key = $2, name = $3, badge = $4, brand_name = $5, country = $6,
+			retail_price = $7, wholesale_price = $8, original_price = $9, stock_quantity = $10,
+			warranty_months = $11, durability = $12, description = $13, is_recommended = $14,
+			sort_order = $15, updated_at = NOW()
+		WHERE id = $1
+		RETURNING id, product_id, tier_key, name, badge, brand_name, country,
+		          retail_price, wholesale_price, original_price, stock_quantity, COALESCE(reserved_quantity, 0),
+		          warranty_months, durability, description, is_recommended, sort_order
+	`
+	var t ProductTier
+	err := r.pool.QueryRow(ctx, query,
+		tierID, in.TierKey, in.Name, in.Badge, in.BrandName, in.Country,
+		in.RetailPrice, in.WholesalePrice, in.OriginalPrice, in.StockQuantity,
+		in.WarrantyMonths, in.Durability, in.Description, in.IsRecommended, in.SortOrder,
+	).Scan(
+		&t.ID, &t.ProductID, &t.TierKey, &t.Name, &t.Badge, &t.BrandName, &t.Country,
+		&t.RetailPrice, &t.WholesalePrice, &t.OriginalPrice, &t.StockQuantity, &t.ReservedQuantity,
+		&t.WarrantyMonths, &t.Durability, &t.Description, &t.IsRecommended, &t.SortOrder,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("update product tier: %w", err)
+	}
+	return &t, nil
+}
+
+// DeleteProductTier removes a tier row by ID.
+func (r *pgRepo) DeleteProductTier(ctx context.Context, tierID uuid.UUID) error {
+	_, err := r.pool.Exec(ctx, `DELETE FROM product_tiers WHERE id = $1`, tierID)
+	if err != nil {
+		return fmt.Errorf("delete product tier: %w", err)
+	}
+	return nil
 }
 
 // ListRelatedProducts returns other parts in the same category, excluding current product.
@@ -554,7 +659,7 @@ func (r *pgRepo) ListRelatedProducts(ctx context.Context, categoryID uuid.UUID, 
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
 			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
-			p.stock_quantity, p.warranty_months, p.image_url, p.description, p.is_active,
+			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.warranty_months, p.image_url, p.description, p.is_active,
 			p.created_at, p.updated_at
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
@@ -575,7 +680,7 @@ func (r *pgRepo) ListRelatedProducts(ctx context.Context, categoryID uuid.UUID, 
 		if err := rows.Scan(
 			&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
 			&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
-			&p.StockQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
+			&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
 			&p.CreatedAt, &p.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan related product: %w", err)

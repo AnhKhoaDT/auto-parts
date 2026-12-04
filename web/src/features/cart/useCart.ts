@@ -14,6 +14,7 @@ export interface CartCompatibility {
 
 export interface CartItem {
   id: string;
+  tier_id?: string;
   slug: string;
   oem_number: string;
   name: string;
@@ -182,6 +183,16 @@ export function useCart() {
     toast.info(getDictionary("vi").toast.removedFromCart);
   };
 
+  // Remove checked-out or batch-deleted items in one write without spamming per-item toasts.
+  const removeMultipleFromCart = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const current = readCartFromStorage();
+    const updated = current.filter((i) => !idSet.has(i.id));
+    writeCartToStorage(updated);
+    setItems(updated);
+  };
+
   const clearCart = () => {
     writeCartToStorage([]);
     setItems([]);
@@ -200,6 +211,7 @@ export function useCart() {
     addToCart,
     updateQuantity,
     removeFromCart,
+    removeMultipleFromCart,
     clearCart,
     checkFitment: checkFitmentAgainstCar,
   };

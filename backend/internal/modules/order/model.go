@@ -11,6 +11,7 @@ type OrderItem struct {
 	ID          uuid.UUID  `json:"id"`
 	OrderID     uuid.UUID  `json:"order_id"`
 	ProductID   *uuid.UUID `json:"product_id,omitempty"`
+	TierID      *uuid.UUID `json:"tier_id,omitempty"`
 	ProductName string     `json:"name"`
 	OEMNumber   string     `json:"oem"`
 	Quantity    int        `json:"quantity"`
@@ -27,10 +28,15 @@ type Order struct {
 	Phone         string         `json:"phone"`
 	Address       string         `json:"address"`
 	VINNote       string         `json:"vinNote"`
-	TotalAmount   int64          `json:"totalAmount"`
-	PaymentMethod string         `json:"paymentMethod"`
-	Status        string         `json:"status"`
-	VATInfo       map[string]any `json:"vatInfo,omitempty"`
+	TotalAmount    int64          `json:"totalAmount"`
+	ShippingMethod string         `json:"shippingMethod"`
+	ShippingFee    int64          `json:"shippingFee"`
+	DiscountAmount int64          `json:"discountAmount"`
+	CouponCode     *string        `json:"couponCode,omitempty"`
+	PaymentMethod    string         `json:"paymentMethod"`
+	Status           string         `json:"status"`
+	PaymentExpiresAt *time.Time     `json:"paymentExpiresAt,omitempty"`
+	VATInfo          map[string]any `json:"vatInfo,omitempty"`
 	Items         []OrderItem    `json:"items"`
 	CreatedAt     time.Time      `json:"createdAt"`
 	UpdatedAt     time.Time      `json:"updatedAt"`
@@ -39,6 +45,7 @@ type Order struct {
 // CreateOrderItemInput defines payload for item in checkout request.
 type CreateOrderItemInput struct {
 	ProductID   *uuid.UUID `json:"product_id"`
+	TierID      *uuid.UUID `json:"tier_id"`
 	ProductName string     `json:"name"`
 	OEMNumber   string     `json:"oem"`
 	Quantity    int        `json:"quantity"`
@@ -51,8 +58,10 @@ type CreateOrderInput struct {
 	Phone         string                 `json:"phone"`
 	Address       string                 `json:"address"`
 	VINNote       string                 `json:"vinNote"`
-	PaymentMethod string                 `json:"paymentMethod"`
-	TotalAmount   int64                  `json:"totalAmount"`
+	PaymentMethod  string                 `json:"paymentMethod"`
+	ShippingMethod string                 `json:"shippingMethod"`
+	CouponCode     string                 `json:"couponCode"`
+	TotalAmount    int64                  `json:"totalAmount"`
 	Items         []CreateOrderItemInput `json:"items"`
 	VATInfo       map[string]any         `json:"vatInfo"`
 }
@@ -102,4 +111,50 @@ type AdminOverview struct {
 	RecentOrders           []Order             `json:"recentOrders"`
 	RevenueChart           []DailyRevenueItem  `json:"revenueChart"`
 	CategoryShares         []CategoryShareItem `json:"categoryShares"`
+}
+
+// Coupon represents a promotional discount code managed by administrators.
+type Coupon struct {
+	ID             uuid.UUID  `json:"id"`
+	Code           string     `json:"code"`
+	Description    string     `json:"description"`
+	DiscountType   string     `json:"discount_type"`
+	DiscountValue  int64      `json:"discount_value"`
+	MaxDiscount    int64      `json:"max_discount"`
+	MinOrderAmount int64      `json:"min_order_amount"`
+	UsageLimit     int        `json:"usage_limit"`
+	UsedCount      int        `json:"used_count"`
+	StartsAt       *time.Time `json:"starts_at,omitempty"`
+	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
+	IsActive       bool       `json:"is_active"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+// UpsertCouponInput defines payload for creating or updating a coupon code.
+type UpsertCouponInput struct {
+	Code           string     `json:"code"`
+	Description    string     `json:"description"`
+	DiscountType   string     `json:"discount_type"`
+	DiscountValue  int64      `json:"discount_value"`
+	MaxDiscount    int64      `json:"max_discount"`
+	MinOrderAmount int64      `json:"min_order_amount"`
+	UsageLimit     int        `json:"usage_limit"`
+	StartsAt       *time.Time `json:"starts_at,omitempty"`
+	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
+	IsActive       bool       `json:"is_active"`
+}
+
+// ValidateCouponInput defines payload for checking a coupon against an order subtotal.
+type ValidateCouponInput struct {
+	Code     string `json:"code"`
+	Subtotal int64  `json:"subtotal"`
+}
+
+// ValidateCouponResult returns the computed discount when a coupon is valid.
+type ValidateCouponResult struct {
+	Valid          bool    `json:"valid"`
+	DiscountAmount int64   `json:"discount_amount"`
+	Coupon         *Coupon `json:"coupon,omitempty"`
+	Message        string  `json:"message,omitempty"`
 }

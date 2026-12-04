@@ -1,6 +1,6 @@
 # UI Fixes — Navigation, Cart & Product Detail
 
-## Status: COMPLETE (iteration 1)
+## Status: COMPLETE (iteration 2)
 
 ---
 
@@ -40,7 +40,38 @@ Added inside `"productDetail"`:
 
 ---
 
+---
+
+## Iteration 2 — Review Findings Fixed
+
+### Finding 1: handleOrderNow accumulation (blocking)
+**File:** `web/src/app/phu-tung/[slug]/page.tsx`
+
+`handleOrderNow` was calling `handleAddToCartDirect(1)` unconditionally. `addToCart` accumulates quantities (`existing.quantity + quantity`), so if the product was already in the cart it would add 1 on top of the existing count instead of setting it to 1.
+
+Fixed by branching on `cartQuantity > 0`:
+- If already in cart → `updateQuantity(product.id, 1)` + `setCartQuantity(1)` (sets to 1 exactly)
+- If not in cart → `handleAddToCartDirect(1)` (original path)
+
+### Finding 2: Hardcoded loading string (minor)
+**File:** `web/src/app/phu-tung/[slug]/page.tsx`, `web/src/locales/vi.json`, `web/src/locales/en.json`
+
+Loading spinner had hardcoded `"Đang tải thông tin phụ tùng..."`. Added `loadingText` key to both locale files and replaced the literal with `{pd.loadingText}`.
+
+---
+
 ## Commands Run
+
+```
+# Iteration 2
+cd /home/kai/Personal/auto-parts/auto-parts/web && npm run build
+```
+
+**Result:** ✅ Build successful — TypeScript compiled without errors, all 18 static pages generated. Commit: `954a32f`.
+
+---
+
+
 
 ```
 cd /home/kai/Personal/auto-parts/auto-parts/web && npm run build

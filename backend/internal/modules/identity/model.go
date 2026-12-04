@@ -22,10 +22,12 @@ type User struct {
 	PasswordHash string    `json:"-"`
 	FullName     string    `json:"full_name"`
 	Phone        *string   `json:"phone,omitempty"`
-	Role         Role      `json:"role"`
-	IsActive     bool      `json:"is_active"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	Role          Role      `json:"role"`
+	IsActive      bool      `json:"is_active"`
+	PartnerCode   *string   `json:"partner_code,omitempty"`
+	PartnerStatus *string   `json:"partner_status,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // RefreshToken tracks active sessions and prevents token replay.
@@ -91,5 +93,30 @@ type AdminUpdateUserInput struct {
 // AdminResetPasswordInput defines password reset payload by admin.
 type AdminResetPasswordInput struct {
 	NewPassword string `json:"new_password"`
+}
+
+// PasswordResetOTP tracks password reset OTP lifecycle and email delivery status.
+type PasswordResetOTP struct {
+	ID             uuid.UUID  `json:"id"`
+	UserID         *uuid.UUID `json:"user_id,omitempty"`
+	Email          string     `json:"email"`
+	OTPHash        string     `json:"-"`
+	Status         string     `json:"status"`
+	DeliveryStatus string     `json:"delivery_status"`
+	DeliveryError  *string    `json:"delivery_error,omitempty"`
+	Attempts       int        `json:"attempts"`
+	IssuedBy       string     `json:"issued_by"`
+	ExpiresAt      time.Time  `json:"expires_at"`
+	UsedAt         *time.Time `json:"used_at,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
+// PaginatedOTPs wraps paginated OTP reset logs for admin portal.
+type PaginatedOTPs struct {
+	Items      []PasswordResetOTP `json:"items"`
+	Total      int                `json:"total"`
+	Page       int                `json:"page"`
+	Limit      int                `json:"limit"`
+	TotalPages int                `json:"totalPages"`
 }
 
