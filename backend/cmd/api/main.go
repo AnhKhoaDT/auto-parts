@@ -17,6 +17,7 @@ import (
 	"autoparts-backend/internal/modules/community"
 	"autoparts-backend/internal/modules/identity"
 	"autoparts-backend/internal/modules/order"
+	"autoparts-backend/internal/modules/quote"
 	"autoparts-backend/internal/modules/warranty"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/config"
@@ -104,6 +105,10 @@ func main() {
 	warrantySvc := warranty.NewService(warrantyRepo, auditSvc)
 	warrantyHandler := warranty.NewHandler(warrantySvc)
 
+	quoteRepo := quote.NewRepository(pool)
+	quoteSvc := quote.NewService(quoteRepo, r2Client, cloudinaryClient)
+	quoteHandler := quote.NewHandler(quoteSvc)
+
 	orderSvc.SetOrderCreatedHook(func(ctx context.Context, userID uuid.UUID, o *order.Order) {
 		_ = warrantySvc.CreateForOrder(ctx, o.ID)
 		if userID != uuid.Nil {
@@ -144,6 +149,7 @@ func main() {
 		chatHandler.RegisterRoutes(api, authMiddleware)
 		warrantyHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		api.With(authMiddleware, httpx.RateLimit(10, time.Minute)).Post("/warranties/upload", mediaHandler.UploadCustomerProof)
+		quoteHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		api.Group(func(b2bUser chi.Router) {
 			b2bUser.Use(authMiddleware)
 			b2bHandler.RegisterCustomerRoutes(b2bUser)
@@ -162,6 +168,7 @@ func main() {
 			communityHandler.RegisterAdminRoutes(admin, authMiddleware)
 			chatHandler.RegisterAdminRoutes(admin, authMiddleware)
 			warrantyHandler.RegisterAdminRoutes(admin, authMiddleware)
+			quoteHandler.RegisterAdminRoutes(admin, authMiddleware)
 			admin.Group(func(b2bGroup chi.Router) {
 				b2bGroup.Use(authMiddleware)
 				b2bHandler.RegisterRoutes(b2bGroup)

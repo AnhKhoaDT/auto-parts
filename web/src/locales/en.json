@@ -162,7 +162,12 @@
     "successTitle": "Wholesale Quote Request Received!",
     "successDesc": "Ticket reference: ",
     "successNote": "KV parts specialists are cross-referencing OEM numbers and will message wholesale pricing via Zalo/Hotline within 5 minutes.",
-    "close": "Done"
+    "close": "Done",
+    "uploadImages": "Attach registration or old part photos (max 3)",
+    "selectedImages": "{count} image(s) selected",
+    "removeImage": "Remove",
+    "submitting": "Submitting...",
+    "uploadError": "Could not upload images, but your request was saved."
   },
   "featured": {
     "title": "Recommended Spare Parts for Popular Cars",
@@ -397,7 +402,15 @@
     "statusProcessingVietQr": "Processing (VietQR)",
     "statusProcessingCod": "Processing (COD)",
     "totalPayment": "Total Payment:",
-    "viewWarrantyQr": "View Warranty QR"
+    "viewWarrantyQr": "View Warranty QR",
+    "tabQuotes": "Quote History",
+    "quoteHistoryTitle": "Quick Quote Request History",
+    "noQuotes": "You have not submitted any quote requests yet.",
+    "quoteStatusPending": "Awaiting reply",
+    "quoteStatusReplied": "Quote received",
+    "quoteStatusClosed": "Closed",
+    "quoteUrgentBadge": "Express 2H",
+    "quoteReplyLabel": "Reply from KV:"
   },
   "productDetail": {
     "breadcrumbHome": "Home",
