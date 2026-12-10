@@ -1132,3 +1132,45 @@ export const adminChatApi = {
 
 
 
+
+export interface AdminQuoteRequest {
+  id: string;
+  code: string;
+  garageName: string;
+  phone: string;
+  vehicleInfo: string;
+  partList: string;
+  isUrgent: boolean;
+  imageUrls: string[];
+  status: "PENDING" | "REPLIED" | "CLOSED";
+  adminReply: string | null;
+  repliedAt: string | null;
+  userId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginatedQuotes {
+  quotes: AdminQuoteRequest[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export const adminQuotesApi = {
+  getQuotes: (params?: { status?: string; search?: string; page?: number; limit?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.status && params.status !== "ALL") sp.set("status", params.status);
+    if (params?.search) sp.set("search", params.search);
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.limit) sp.set("limit", String(params.limit));
+    const qs = sp.toString();
+    return request<PaginatedQuotes>(`/admin/quotes${qs ? `?${qs}` : ""}`, { method: "GET" });
+  },
+  updateStatus: (id: string, status: string, adminReply: string) =>
+    request<{ status: string }>(`/admin/quotes/${encodeURIComponent(id)}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, admin_reply: adminReply }),
+    }),
+};

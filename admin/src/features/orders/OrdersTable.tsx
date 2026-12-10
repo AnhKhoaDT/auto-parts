@@ -129,6 +129,7 @@ export default function OrdersTable({
         <div className="flex flex-wrap items-center gap-4 border-b border-slate-200">
           {[
             { key: "ALL", label: dict.orders.allFilter },
+            { key: "CHO_THANH_TOAN", label: dict.orders.pendingPayment },
             { key: "DANG_XU_LY", label: dict.orders.processing },
             { key: "DANG_GIAO_2H", label: dict.orders.dispatching },
             { key: "HOAN_THANH", label: dict.orders.completed },
@@ -279,6 +280,8 @@ export default function OrdersTable({
                             ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
                             : ord.status === "CHO_THANH_TOAN"
                             ? "bg-sky-100 text-sky-800 border border-sky-200"
+                            : ord.status === "DA_HUY"
+                            ? "bg-rose-100 text-rose-800 border border-rose-200"
                             : "bg-slate-100 text-slate-800 border border-slate-200"
                         }`}
                       >
@@ -290,12 +293,23 @@ export default function OrdersTable({
                           ? dict.orders.completed
                           : ord.status === "CHO_THANH_TOAN"
                           ? dict.orders.pendingPayment
+                          : ord.status === "DA_HUY"
+                          ? dict.orders.cancelled
                           : dict.orders.processing}
                       </span>
                     </td>
 
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        {ord.status === "CHO_THANH_TOAN" && (
+                          <button
+                            type="button"
+                            onClick={() => onUpdateStatus(ord.orderCode, "DANG_XU_LY")}
+                            className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold transition shadow-xs"
+                          >
+                            {dict.orders.confirmVietQr}
+                          </button>
+                        )}
                         {ord.status === "DANG_XU_LY" && (
                           <button
                             type="button"
@@ -305,7 +319,6 @@ export default function OrdersTable({
                             {dict.orders.approve2H}
                           </button>
                         )}
-
                         {ord.status === "DANG_GIAO_2H" && (
                           <button
                             type="button"
@@ -315,7 +328,15 @@ export default function OrdersTable({
                             {dict.orders.confirmPaid}
                           </button>
                         )}
-
+                        {(ord.status === "CHO_THANH_TOAN" || ord.status === "DANG_XU_LY") && (
+                          <button
+                            type="button"
+                            onClick={() => onUpdateStatus(ord.orderCode, "DA_HUY")}
+                            className="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 text-slate-600 hover:text-rose-700 text-[11px] font-bold transition"
+                          >
+                            {dict.orders.cancelOrder}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onPrintSlip(ord)}

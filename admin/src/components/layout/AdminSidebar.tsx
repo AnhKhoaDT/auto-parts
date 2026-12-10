@@ -18,12 +18,14 @@ import {
   MessageCircle,
   UserCog,
   Ticket,
+  FileText,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { AdminUser } from "@/lib/api";
 
 export type AdminTab =
   | "orders"
+  | "quotes"
   | "chat"
   | "notifications"
   | "vehicles"
@@ -82,6 +84,12 @@ export default function AdminSidebar({
           label: dict.nav.orders,
           icon: ClipboardCheck,
           badge: pendingOrdersCount > 0 ? pendingOrdersCount : null,
+        },
+        {
+          key: "quotes" as AdminTab,
+          label: dict.nav.quotes,
+          icon: FileText,
+          badge: null,
         },
         {
           key: "chat" as AdminTab,

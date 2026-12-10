@@ -162,7 +162,12 @@
     "successTitle": "Đã Tiếp Nhận Yêu Cầu Báo Giá Sỉ!",
     "successDesc": "Mã phiếu yêu cầu: ",
     "successNote": "Chuyên viên kỹ thuật phụ tùng KV đang đối chiếu kho và sẽ liên hệ gửi báo giá chiết khấu đại lý qua Zalo/Hotline trong vòng 5 phút.",
-    "close": "Hoàn tất"
+    "close": "Hoàn tất",
+    "uploadImages": "Đính kèm ảnh đăng kiểm hoặc phụ tùng cũ (tối đa 3 ảnh)",
+    "selectedImages": "{count} ảnh đã chọn",
+    "removeImage": "Xóa",
+    "submitting": "Đang gửi...",
+    "uploadError": "Không thể tải ảnh lên, nhưng yêu cầu đã được ghi nhận."
   },
   "featured": {
     "title": "Phụ Tùng Khuyên Dùng Cho Dòng Xe Phổ Biến",
@@ -397,7 +402,15 @@
     "statusProcessingVietQr": "Đang Xử Lý (VietQR)",
     "statusProcessingCod": "Đang Xử Lý (COD)",
     "totalPayment": "Tổng thanh toán:",
-    "viewWarrantyQr": "Xem Tem Bảo Hành QR"
+    "viewWarrantyQr": "Xem Tem Bảo Hành QR",
+    "tabQuotes": "Lịch Sử Báo Giá",
+    "quoteHistoryTitle": "Lịch Sử Yêu Cầu Báo Giá Nhanh",
+    "noQuotes": "Bạn chưa gửi yêu cầu báo giá nào.",
+    "quoteStatusPending": "Đang chờ phản hồi",
+    "quoteStatusReplied": "Đã có báo giá",
+    "quoteStatusClosed": "Đã đóng",
+    "quoteUrgentBadge": "Hỏa tốc 2H",
+    "quoteReplyLabel": "Phản hồi từ KV:"
   },
   "productDetail": {
     "breadcrumbHome": "Trang chủ",

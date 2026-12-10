@@ -71,7 +71,8 @@
     "analytics": "Financial Analytics",
     "audit": "System Audit Log",
     "coupons": "Coupons & Promotions",
-    "settings": "Website & Footer Settings"
+    "settings": "Website & Footer Settings",
+    "quotes": "Quick Quotes B2B"
   },
   "fitment": {
     "title": "Parts & Fitment Compatibility Matrix",
@@ -134,7 +135,8 @@
     "packingSlipTitle": "WAREHOUSE PACKING SLIP & 2H EXPRESS DISPATCH NOTE",
     "packingSlipCompany": "KV AUTO PARTS SUPPLY CO., LTD",
     "packingSlipNote": "Dispatched with anti-counterfeit QR seals. Direct delivery to workshop lifts within 120 minutes.",
-    "close": "Close"
+    "close": "Close",
+    "confirmVietQr": "Confirm VietQR Payment"
   },
   "b2b": {
     "title": "B2B Partner Garage Network & Credit Facilities",
@@ -405,16 +407,46 @@
     "bankAccountNumber": "Bank Account Number",
     "bankAccountName": "Account Holder Name (ASCII)",
     "bankOptions": [
-      { "code": "ICB", "label": "ICB - VietinBank" },
-      { "code": "VCB", "label": "VCB - Vietcombank" },
-      { "code": "MB", "label": "MB - MB Bank" },
-      { "code": "TCB", "label": "TCB - Techcombank" },
-      { "code": "ACB", "label": "ACB - Asia Commercial Bank" },
-      { "code": "BIDV", "label": "BIDV - Bank for Investment & Development" },
-      { "code": "VPB", "label": "VPB - VPBank" },
-      { "code": "TPB", "label": "TPB - TPBank" },
-      { "code": "STB", "label": "STB - Sacombank" },
-      { "code": "VIB", "label": "VIB - Vietnam International Bank" }
+      {
+        "code": "ICB",
+        "label": "ICB - VietinBank"
+      },
+      {
+        "code": "VCB",
+        "label": "VCB - Vietcombank"
+      },
+      {
+        "code": "MB",
+        "label": "MB - MB Bank"
+      },
+      {
+        "code": "TCB",
+        "label": "TCB - Techcombank"
+      },
+      {
+        "code": "ACB",
+        "label": "ACB - Asia Commercial Bank"
+      },
+      {
+        "code": "BIDV",
+        "label": "BIDV - Bank for Investment & Development"
+      },
+      {
+        "code": "VPB",
+        "label": "VPB - VPBank"
+      },
+      {
+        "code": "TPB",
+        "label": "TPB - TPBank"
+      },
+      {
+        "code": "STB",
+        "label": "STB - Sacombank"
+      },
+      {
+        "code": "VIB",
+        "label": "VIB - Vietnam International Bank"
+      }
     ],
     "zalo": "Zalo Technical Support",
     "workingHours": "Operating Hours",
@@ -683,5 +715,29 @@
     "sendBtn": "Send",
     "loadError": "Failed to load messages",
     "sendError": "Failed to send message"
+  },
+  "quotes": {
+    "title": "B2B Quick Quote Requests",
+    "subtitle": "Quote requests from partner garages and B2B customers",
+    "searchPlaceholder": "Search by garage name, phone...",
+    "allStatuses": "All statuses",
+    "statusPending": "Pending",
+    "statusReplied": "Replied",
+    "statusClosed": "Closed",
+    "colDate": "Date",
+    "colGarage": "Garage / Contact",
+    "colVehicle": "Vehicle Info",
+    "colParts": "Parts List",
+    "colImages": "Attachments",
+    "colStatus": "Status",
+    "colActions": "Actions",
+    "replyBtn": "Reply",
+    "closeBtn": "Close Request",
+    "replyModalTitle": "Send Quote / Reply",
+    "replyPlaceholder": "Enter quote or reply content...",
+    "sendReply": "Send Reply",
+    "urgentBadge": "Express 2H",
+    "empty": "No quote requests yet.",
+    "viewImages": "View images"
   }
 }

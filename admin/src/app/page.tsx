@@ -10,6 +10,7 @@ import { adminOrdersApi, adminOverviewApi, adminNotificationsApi, AdminOverview 
 import AdminSidebar, { AdminTab } from "@/components/layout/AdminSidebar";
 import AdminTopHeader from "@/components/layout/AdminTopHeader";
 import OrdersTable from "@/features/orders/OrdersTable";
+import QuotesManager from "@/features/quotes/QuotesManager";
 import PackingSlipModal, { AdminOrder } from "@/features/orders/PackingSlipModal";
 import FitmentMatrixTable, { InventoryPart } from "@/features/fitment/FitmentMatrixTable";
 import AddPartModal from "@/features/fitment/AddPartModal";
@@ -562,6 +563,7 @@ function DashboardContent() {
           {activeTab === "b2b" && <GaragesTable dict={dict} />}
 
           {activeTab === "users" && <UsersManager dict={dict} />}
+          {activeTab === "quotes" && <QuotesManager dict={dict} />}
 
           {activeTab === "chat" && (
             <ConversationsManager

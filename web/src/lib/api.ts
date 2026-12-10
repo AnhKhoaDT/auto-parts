@@ -846,3 +846,37 @@ export const warrantyApi = {
       }
     ),
 };
+
+export interface QuoteRequest {
+  id: string;
+  code: string;
+  garageName: string;
+  phone: string;
+  vehicleInfo: string;
+  partList: string;
+  isUrgent: boolean;
+  imageUrls: string[];
+  status: "PENDING" | "REPLIED" | "CLOSED";
+  adminReply: string | null;
+  repliedAt: string | null;
+  userId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const quoteApi = {
+  // Uses raw fetch so browser can set multipart boundary automatically
+  create: async (formData: FormData): Promise<{ quote: QuoteRequest }> => {
+    const res = await fetch(
+      `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080"}/api/v1/quotes`,
+      { method: "POST", body: formData, credentials: "include" }
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error((err as { error?: { message?: string } }).error?.message ?? "Quote submission failed");
+    }
+    return res.json() as Promise<{ quote: QuoteRequest }>;
+  },
+  getMyQuotes: (): Promise<{ quotes: QuoteRequest[] }> =>
+    request<{ quotes: QuoteRequest[] }>("/quotes/my", { method: "GET" }),
+};

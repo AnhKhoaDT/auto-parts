@@ -9,11 +9,12 @@ import {
   ShoppingBag,
   Wrench,
   ChevronRight,
+  MessageSquare,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
-import { catalogApi, api, UserVehicle } from "@/lib/api";
+import { catalogApi, api, UserVehicle, quoteApi, QuoteRequest } from "@/lib/api";
 import { saveActiveCarFilter, clearActiveCarFilter } from "@/lib/carFilter";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -22,9 +23,10 @@ import GarageVehicleTab from "@/features/garage/GarageVehicleTab";
 import UserProfileTab from "@/features/garage/UserProfileTab";
 import OrdersHistoryTab, { UserOrder } from "@/features/garage/OrdersHistoryTab";
 import MaintenanceBookTab from "@/features/garage/MaintenanceBookTab";
+import QuoteHistoryTab from "@/features/garage/QuoteHistoryTab";
 import AuthRequiredModal from "@/features/auth/AuthRequiredModal";
 
-type TabKey = "garage" | "profile" | "orders" | "maintenance";
+type TabKey = "garage" | "profile" | "orders" | "maintenance" | "quotes";
 
 // HoSoPage renders member profile and composes decoupled garage and operations tabs.
 export default function HoSoPage() {
@@ -48,6 +50,7 @@ function HoSoContent() {
   const [vehicles, setVehicles] = useState<UserVehicle[]>([]);
   const [activeCarFilter, setActiveCarFilter] = useState<string>("");
   const [userOrders, setUserOrders] = useState<UserOrder[]>([]);
+  const [userQuotes, setUserQuotes] = useState<QuoteRequest[]>([]);
 
   useEffect(() => {
     if (urlTab && urlTab !== activeTab) {
@@ -77,6 +80,10 @@ function HoSoContent() {
       .catch(() => {
         setUserOrders([]);
       });
+    quoteApi
+      .getMyQuotes()
+      .then((res) => setUserQuotes(res?.quotes ?? []))
+      .catch(() => setUserQuotes([]));
   }, [fetchUser]);
 
   // loadGarageVehicles pulls cars from backend when authenticated or falls back to localStorage.
@@ -380,6 +387,19 @@ function HoSoContent() {
               <Wrench className="h-4 w-4" />
               <span>{dict.hoSoPage.tabMaintenance}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => handleTabChange("quotes")}
+              className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
+                activeTab === "quotes"
+                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <MessageSquare className="h-4 w-4" />
+              <span>{dict.hoSoPage.tabQuotes}</span>
+            </button>
           </div>
 
           {/* Active Tab Content Panel */}
@@ -406,6 +426,10 @@ function HoSoContent() {
                 activeCarFilter={activeCarFilter}
                 user={user}
               />
+            )}
+
+            {activeTab === "quotes" && (
+              <QuoteHistoryTab dict={dict} quotes={userQuotes} />
             )}
           </div>
         </div>
