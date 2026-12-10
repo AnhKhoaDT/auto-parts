@@ -1,11 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { MessageCircle, X, Send, Package, ArrowUpRight, Building2 } from "lucide-react";
+import {
+  MessageCircle,
+  X,
+  Send,
+  Package,
+  ArrowUpRight,
+  Building2,
+  Reply,
+  Loader2,
+  ArrowDown,
+} from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
-import { chatApi, SupportMessage } from "@/lib/api";
+import { chatApi, getApiUrl, SupportMessage } from "@/lib/api";
+import { toast } from "@/components/ui/ToastProvider";
 
 export default function SupportChatWidget() {
   const dict = getDictionary("vi");
@@ -13,14 +24,56 @@ export default function SupportChatWidget() {
   const { user, fetchUser } = useAuth();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<SupportMessage[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [showNewMsgBtn, setShowNewMsgBtn] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [text, setText] = useState("");
+  const [replyTo, setReplyTo] = useState<SupportMessage | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
+
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const openRef = useRef(open);
+  const isNearBottomRef = useRef(true);
+  const scrollActionRef = useRef<
+    | { type: "instant" }
+    | { type: "smooth" }
+    | { type: "preserve"; prevHeight: number; prevTop: number }
+    | null
+  >(null);
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+
+  const getReplyLabel = (m: SupportMessage) =>
+    m.message_type === "ORDER_CARD" && m.order_snapshot
+      ? `#${m.order_snapshot.order_code}`
+      : m.content;
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const action = scrollActionRef.current;
+    const el = listRef.current;
+    if (!action || !el) return;
+    scrollActionRef.current = null;
+
+    if (action.type === "instant") {
+      el.scrollTop = el.scrollHeight;
+      isNearBottomRef.current = true;
+      setShowNewMsgBtn(false);
+    } else if (action.type === "smooth") {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      isNearBottomRef.current = true;
+      setShowNewMsgBtn(false);
+    } else if (action.type === "preserve") {
+      el.scrollTop = el.scrollHeight - action.prevHeight + action.prevTop;
+    }
+  }, [messages, open]);
 
   useEffect(() => {
     fetchUser();
@@ -29,27 +82,107 @@ export default function SupportChatWidget() {
   const loadChat = async (markRead: boolean) => {
     if (!user) return;
     try {
-      const res = await chatApi.getMyChat(markRead);
+      const res = await chatApi.getMyChat(markRead, { limit: 30 });
+      if (markRead) {
+        scrollActionRef.current = { type: "instant" };
+      }
       setMessages(res.messages || []);
+      setHasMore(Boolean(res.has_more));
       setUnreadCount(markRead ? 0 : res.conversation?.unread_user_count || 0);
     } catch {
       // Ignore background fetch errors
     }
   };
 
+  const loadOlderMessages = async () => {
+    if (!hasMore || loadingOlder || messages.length === 0) return;
+    const oldest = messages[0];
+    const el = listRef.current;
+    const prevHeight = el?.scrollHeight || 0;
+    const prevTop = el?.scrollTop || 0;
+
+    setLoadingOlder(true);
+    try {
+      const res = await chatApi.getMyChat(true, { before: oldest.created_at, limit: 30 });
+      const older = res.messages || [];
+      if (older.length > 0) {
+        scrollActionRef.current = { type: "preserve", prevHeight, prevTop };
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m.id));
+          return [...older.filter((m) => !existingIds.has(m.id)), ...prev];
+        });
+      }
+      setHasMore(Boolean(res.has_more));
+    } catch {
+      // Ignore older load error
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
   useEffect(() => {
     if (!user) return;
     loadChat(open);
-    const intervalMs = open ? 5000 : 15000;
-    const timer = setInterval(() => loadChat(open), intervalMs);
-    return () => clearInterval(timer);
+    if (open && typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
   }, [user?.id, open]);
 
+  // Realtime SSE stream for instant (<100ms) message & order-card updates
   useEffect(() => {
-    if (open) {
-      endRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (!user) return;
+    const es = new EventSource(`${getApiUrl()}/chat/stream`, { withCredentials: true });
+    es.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data?.type !== "message" || !data?.message) return;
+        const msg = data.message as SupportMessage;
+
+        if (openRef.current) {
+          if (isNearBottomRef.current || msg.sender_role === "USER") {
+            scrollActionRef.current = { type: "smooth" };
+          } else {
+            setShowNewMsgBtn(true);
+          }
+          if (msg.sender_role === "ADMIN") {
+            chatApi.getMyChat(true, { limit: 30 }).catch(() => {});
+          }
+          setUnreadCount(0);
+        } else if (msg.sender_role === "ADMIN") {
+          setUnreadCount((prev) => prev + 1);
+          toast.info(`${cdict.newReplyToast}: ${msg.content}`);
+        }
+
+        setMessages((prev) =>
+          prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]
+        );
+
+        if (
+          msg.sender_role === "ADMIN" &&
+          typeof window !== "undefined" &&
+          "Notification" in window &&
+          Notification.permission === "granted" &&
+          (document.hidden || !openRef.current)
+        ) {
+          new Notification(cdict.newReplyToast, { body: msg.content });
+        }
+      } catch {
+        // Ignore malformed SSE event
+      }
+    };
+    return () => es.close();
+  }, [user?.id]);
+
+  const handleScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+    isNearBottomRef.current = nearBottom;
+    if (nearBottom) setShowNewMsgBtn(false);
+    if (el.scrollTop < 24 && hasMore && !loadingOlder) {
+      loadOlderMessages();
     }
-  }, [open, messages.length]);
+  };
 
   if (!user) return null;
 
@@ -59,9 +192,13 @@ export default function SupportChatWidget() {
     setSending(true);
     setSendError(null);
     try {
-      const res = await chatApi.sendMessage(text.trim());
-      setMessages((prev) => [...prev, res.message]);
+      const res = await chatApi.sendMessage(text.trim(), undefined, replyTo?.id);
+      scrollActionRef.current = { type: "smooth" };
+      setMessages((prev) =>
+        prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message]
+      );
       setText("");
+      setReplyTo(null);
     } catch {
       setSendError(cdict.sendError);
     } finally {
@@ -72,7 +209,7 @@ export default function SupportChatWidget() {
   return (
     <div className="fixed bottom-5 right-5 z-40">
       {open ? (
-        <div className="w-[340px] sm:w-[380px] h-[500px] bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+        <div className="w-[340px] sm:w-[380px] h-[500px] bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden relative">
           {/* Header */}
           <div className="px-4 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -98,9 +235,27 @@ export default function SupportChatWidget() {
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50">
+          <div
+            ref={listRef}
+            onScroll={handleScroll}
+            className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50"
+          >
+            {hasMore && (
+              <div className="flex justify-center pb-1">
+                <button
+                  type="button"
+                  onClick={loadOlderMessages}
+                  disabled={loadingOlder}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-slate-200 hover:bg-slate-50 text-[10px] font-semibold text-slate-600 cursor-pointer"
+                >
+                  {loadingOlder && <Loader2 className="h-3 w-3 animate-spin" />}
+                  <span>{loadingOlder ? cdict.loadingOlder : cdict.loadOlder}</span>
+                </button>
+              </div>
+            )}
+
             {messages.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 text-xs text-slate-600 leading-relaxed shadow-xs">
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 text-xs text-slate-600 leading-relaxed">
                 {cdict.emptyState}
               </div>
             ) : (
@@ -109,7 +264,7 @@ export default function SupportChatWidget() {
                   const snap = m.order_snapshot;
                   return (
                     <div key={m.id} className="flex justify-center">
-                      <div className="w-full rounded-2xl border border-sky-200 bg-white p-3 shadow-xs space-y-1.5">
+                      <div className="w-full rounded-2xl border border-sky-200 bg-white p-3 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1 text-[11px] font-black text-sky-700">
                             <Package className="h-3.5 w-3.5" />
@@ -120,20 +275,30 @@ export default function SupportChatWidget() {
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-100">
-                          <span className="text-slate-500">
+                          <span className="text-slate-500 tabular-nums">
                             {snap.items_count} {cdict.itemsUnit} • {snap.payment_method}
                           </span>
-                          <span className="font-black text-slate-900 font-mono">
+                          <span className="font-black text-slate-900 font-mono tabular-nums">
                             {formatVnd(snap.total_amount)}
                           </span>
                         </div>
-                        <Link
-                          href="/don-hang"
-                          className="w-full mt-1 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-bold inline-flex items-center justify-center gap-1 transition"
-                        >
-                          <span>{cdict.trackOrder}</span>
-                          <ArrowUpRight className="h-3 w-3" />
-                        </Link>
+                        <div className="flex items-center gap-2 pt-1">
+                          <Link
+                            href="/don-hang"
+                            className="flex-1 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-bold inline-flex items-center justify-center gap-1 transition"
+                          >
+                            <span>{cdict.trackOrder}</span>
+                            <ArrowUpRight className="h-3 w-3" />
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => setReplyTo(m)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition"
+                          >
+                            <Reply className="h-3 w-3" />
+                            <span>{cdict.replyAction}</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -141,17 +306,41 @@ export default function SupportChatWidget() {
 
                 const isMe = m.sender_role === "USER";
                 return (
-                  <div key={m.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
+                  <div
+                    key={m.id}
+                    className={`group flex items-end gap-1 ${isMe ? "justify-end" : "justify-start"}`}
+                  >
+                    {isMe && (
+                      <button
+                        type="button"
+                        onClick={() => setReplyTo(m)}
+                        title={cdict.replyAction}
+                        className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
+                      >
+                        <Reply className="h-3 w-3" />
+                      </button>
+                    )}
                     <div
-                      className={`max-w-[80%] rounded-2xl px-3 py-2 text-xs shadow-xs ${
+                      className={`max-w-[80%] rounded-2xl px-3 py-2 text-xs ${
                         isMe
                           ? "bg-sky-600 text-white rounded-br-xs"
                           : "bg-white border border-slate-200 text-slate-800 rounded-bl-xs"
                       }`}
                     >
+                      {m.reply_preview && (
+                        <div
+                          className={`mb-1 px-2 py-0.5 rounded border-l-2 text-[10px] truncate ${
+                            isMe
+                              ? "bg-sky-700/60 border-sky-200 text-sky-100"
+                              : "bg-slate-50 border-sky-600 text-slate-500"
+                          }`}
+                        >
+                          {m.reply_preview}
+                        </div>
+                      )}
                       <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
                       <p
-                        className={`text-[9px] mt-1 ${
+                        className={`text-[9px] mt-1 tabular-nums ${
                           isMe ? "text-sky-100 text-right" : "text-slate-400"
                         }`}
                       >
@@ -161,12 +350,55 @@ export default function SupportChatWidget() {
                         })}
                       </p>
                     </div>
+                    {!isMe && (
+                      <button
+                        type="button"
+                        onClick={() => setReplyTo(m)}
+                        title={cdict.replyAction}
+                        className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
+                      >
+                        <Reply className="h-3 w-3" />
+                      </button>
+                    )}
                   </div>
                 );
               })
             )}
-            <div ref={endRef} />
           </div>
+
+          {showNewMsgBtn && (
+            <button
+              type="button"
+              onClick={() => {
+                if (listRef.current) {
+                  listRef.current.scrollTop = listRef.current.scrollHeight;
+                }
+                setShowNewMsgBtn(false);
+              }}
+              className="absolute bottom-14 right-4 px-2.5 py-1 rounded-full bg-slate-900 text-white text-[10px] font-bold shadow-lg inline-flex items-center gap-1 cursor-pointer"
+            >
+              <ArrowDown className="h-3 w-3" />
+              <span>{cdict.newMessagesBtn}</span>
+            </button>
+          )}
+
+          {replyTo && (
+            <div className="px-3 py-1.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-[11px]">
+              <div className="min-w-0 flex items-center gap-1.5">
+                <Reply className="h-3 w-3 text-sky-600 shrink-0" />
+                <span className="font-semibold text-slate-700 shrink-0">{cdict.replyingTo}:</span>
+                <span className="text-slate-500 truncate">{getReplyLabel(replyTo)}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReplyTo(null)}
+                aria-label={cdict.cancelReply}
+                className="p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )}
 
           {sendError && (
             <div className="px-3 py-1.5 bg-rose-50 text-rose-700 text-[11px] font-semibold border-t border-rose-100">
@@ -202,7 +434,7 @@ export default function SupportChatWidget() {
           <MessageCircle className="h-5 w-5 text-sky-400" />
           <span>{cdict.buttonLabel}</span>
           {unreadCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none">
+            <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none tabular-nums">
               {unreadCount}
             </span>
           )}

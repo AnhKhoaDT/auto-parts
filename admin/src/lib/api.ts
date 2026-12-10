@@ -1101,6 +1101,8 @@ export interface SupportMessage {
   content: string;
   order_code?: string;
   order_snapshot?: SupportOrderSnapshot;
+  reply_to_id?: string;
+  reply_preview?: string;
   created_at: string;
 }
 
@@ -1114,15 +1116,103 @@ export const adminChatApi = {
       method: "GET",
     });
   },
-  getMessages: (convId: string) =>
-    request<{ conversation: SupportConversation; messages: SupportMessage[] }>(
-      `/admin/chat/conversations/${convId}/messages`,
+  getMessages: (convId: string, params?: { before?: string; limit?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.before) sp.set("before", params.before);
+    if (params?.limit) sp.set("limit", String(params.limit));
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{ conversation: SupportConversation; messages: SupportMessage[]; has_more: boolean }>(
+      `/admin/chat/conversations/${convId}/messages${q}`,
       { method: "GET" }
-    ),
-  sendMessage: (convId: string, content: string) =>
+    );
+  },
+  sendMessage: (convId: string, content: string, replyToId?: string) =>
     request<{ message: SupportMessage }>(`/admin/chat/conversations/${convId}/messages`, {
       method: "POST",
-      body: JSON.stringify({ content }),
+      body: JSON.stringify(replyToId ? { content, reply_to_id: replyToId } : { content }),
+    }),
+};
+
+export interface AdminWarrantyClaim {
+  id: string;
+  rma_code: string;
+  warranty_id: string;
+  warranty_code: string;
+  status: string;
+  claim_quantity: number;
+  defect_group: string;
+  description: string;
+  media_urls: string[];
+  return_method: string;
+  inbound_tracking_code: string;
+  outbound_tracking_code: string;
+  quote_amount: number;
+  quote_note: string;
+  resolution_type: string;
+  replacement_serial: string;
+  reject_reason: string;
+  admin_note: string;
+  part_name?: string;
+  oem_number?: string;
+  order_code?: string;
+  vehicle_model?: string;
+  license_plate?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminWarrantyRecord {
+  id: string;
+  warranty_code: string;
+  order_code: string;
+  part_name: string;
+  oem_number: string;
+  brand_name: string;
+  quantity: number;
+  warranty_months: number;
+  status: string;
+  vehicle_model: string;
+  license_plate: string;
+  activated_at?: string;
+  expires_at?: string;
+  created_at: string;
+}
+
+export const adminWarrantyApi = {
+  listWarranties: (params?: { status?: string; search?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.status) sp.set("status", params.status);
+    if (params?.search) sp.set("search", params.search);
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{ warranties: AdminWarrantyRecord[] }>(`/admin/warranties${q}`, {
+      method: "GET",
+    });
+  },
+  listClaims: (params?: { status?: string; search?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.status) sp.set("status", params.status);
+    if (params?.search) sp.set("search", params.search);
+    const q = sp.toString() ? `?${sp.toString()}` : "";
+    return request<{ claims: AdminWarrantyClaim[] }>(`/admin/warranties/claims${q}`, {
+      method: "GET",
+    });
+  },
+  updateClaimStatus: (
+    id: string,
+    payload: {
+      status: string;
+      quote_amount?: number;
+      quote_note?: string;
+      resolution_type?: string;
+      replacement_serial?: string;
+      outbound_tracking_code?: string;
+      reject_reason?: string;
+      admin_note?: string;
+    }
+  ) =>
+    request<{ claim: AdminWarrantyClaim }>(`/admin/warranties/claims/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
     }),
 };
 

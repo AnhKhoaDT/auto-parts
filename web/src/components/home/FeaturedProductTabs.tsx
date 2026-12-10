@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Check, CheckCircle2, PackageCheck, Zap } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { Product as ApiProduct } from "@/lib/api";
-import { triggerFlyToCart } from "@/lib/flyToCart";
+import type { CartItem } from "@/features/cart/useCart";
 
 export interface DisplayProduct {
   id: string;
@@ -24,9 +24,10 @@ export interface DisplayProduct {
 
 interface FeaturedProductTabsProps {
   dict: ReturnType<typeof getDictionary>;
-  onAddToCart: (product: DisplayProduct) => void;
+  onAddToCart: (product: DisplayProduct, sourceEl?: HTMLElement | null) => void;
   onBuyNow?: (product: DisplayProduct) => void;
   apiProducts?: ApiProduct[];
+  cartItems?: CartItem[];
   isLoading?: boolean;
 }
 
@@ -36,10 +37,10 @@ export default function FeaturedProductTabs({
   onAddToCart,
   onBuyNow,
   apiProducts,
+  cartItems,
   isLoading = false,
 }: FeaturedProductTabsProps) {
   const [activeTab, setActiveTab] = useState<"COMPATIBLE" | "MAINTENANCE" | "WHOLESALE">("COMPATIBLE");
-  const [justAddedId, setJustAddedId] = useState<string | null>(null);
 
   const displayList: DisplayProduct[] = (apiProducts ?? []).map((p, idx) => ({
     id: p.id,
@@ -154,6 +155,19 @@ export default function FeaturedProductTabs({
                 </span>
               </div>
 
+              {p.raw?.image_url && (
+                <Link
+                  href={`/phu-tung/${p.slug}`}
+                  className="block mb-3 aspect-[4/3] rounded-lg overflow-hidden bg-slate-50 border border-slate-100"
+                >
+                  <img
+                    src={p.raw.image_url}
+                    alt={p.name}
+                    className="w-full h-full object-contain"
+                  />
+                </Link>
+              )}
+
               <Link href={`/phu-tung/${p.slug}`}>
                 <h3 className="font-bold text-slate-900 text-sm mb-1 leading-snug line-clamp-2 hover:text-sky-600 transition">
                   {p.name}
@@ -199,33 +213,36 @@ export default function FeaturedProductTabs({
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={(p.raw?.stock_quantity ?? 1) <= 0}
-                  onClick={(e) => {
-                    triggerFlyToCart(e.currentTarget);
-                    onAddToCart(p);
-                    setJustAddedId(p.id);
-                    setTimeout(() => setJustAddedId(null), 1500);
-                  }}
-                  className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
-                    justAddedId === p.id
-                      ? "bg-emerald-600 text-white"
-                      : "bg-slate-900 hover:bg-slate-800 text-white"
-                  }`}
-                >
-                  {justAddedId === p.id ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 shrink-0" />
-                      <span>{dict.catalogPage.added}</span>
-                    </>
-                  ) : (
-                    <>
-                      <PackageCheck className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{dict.featured.addToCart}</span>
-                    </>
-                  )}
-                </button>
+                {(() => {
+                  const targetId = p.raw?.id ?? p.id;
+                  const inCartItem = cartItems?.find((i) => i.id === targetId);
+                  return (
+                    <button
+                      type="button"
+                      disabled={(p.raw?.stock_quantity ?? 1) <= 0}
+                      onClick={(e) => onAddToCart(p, e.currentTarget)}
+                      className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
+                        inCartItem
+                          ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                          : "bg-slate-900 hover:bg-slate-800 text-white"
+                      }`}
+                    >
+                      {inCartItem ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">
+                            {dict.catalogPage.added} ({inCartItem.quantity})
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{dict.featured.addToCart}</span>
+                        </>
+                      )}
+                    </button>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() => (onBuyNow ? onBuyNow(p) : onAddToCart(p))}

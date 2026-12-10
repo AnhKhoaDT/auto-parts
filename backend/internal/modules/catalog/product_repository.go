@@ -494,7 +494,7 @@ func (r *pgRepo) GetProductBySlug(ctx context.Context, slug string) (*ProductDet
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
 			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
-			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.warranty_months, p.image_url, p.description, p.is_active,
+			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.warranty_months, p.image_url, p.video_url, p.description, p.is_active,
 			p.created_at, p.updated_at, b.country AS brand_country
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
@@ -506,7 +506,7 @@ func (r *pgRepo) GetProductBySlug(ctx context.Context, slug string) (*ProductDet
 	err := r.pool.QueryRow(ctx, productQuery, slug).Scan(
 		&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
 		&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
-		&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
+		&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.WarrantyMonths, &p.ImageURL, &p.VideoURL, &p.Description, &p.IsActive,
 		&p.CreatedAt, &p.UpdatedAt, &detail.BrandCountry,
 	)
 	if err != nil {

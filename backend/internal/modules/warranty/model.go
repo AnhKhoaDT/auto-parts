@@ -18,6 +18,7 @@ type Warranty struct {
 	PartName        string     `json:"part_name"`
 	OEMNumber       string     `json:"oem_number"`
 	BrandName       string     `json:"brand_name"`
+	Quantity        int        `json:"quantity"`
 	WarrantyMonths  int        `json:"warranty_months"`
 	Status          string     `json:"status"`
 	VehicleModel    string     `json:"vehicle_model"`
@@ -38,4 +39,89 @@ type ActivateInput struct {
 	VIN             string `json:"vin"`
 	OdometerKM      string `json:"odometer_km"`
 	InstalledGarage string `json:"installed_garage"`
+}
+
+// RMA claim status constants.
+const (
+	ClaimPendingApproval    = "PENDING_APPROVAL"
+	ClaimApprovedWaitShip   = "APPROVED_WAIT_SHIP"
+	ClaimInTransitToHub     = "IN_TRANSIT_TO_HUB"
+	ClaimReceivedInspecting = "RECEIVED_INSPECTING"
+	ClaimQuotePending       = "QUOTE_PENDING"
+	ClaimRepairing          = "REPAIRING"
+	ClaimReplacing          = "REPLACING"
+	ClaimShippingBack       = "SHIPPING_BACK"
+	ClaimCompleted          = "COMPLETED"
+	ClaimRejected           = "REJECTED"
+	ClaimCancelled          = "CANCELLED"
+)
+
+// WarrantyClaim represents a Return Merchandise Authorization (RMA) ticket linked to a warranty.
+type WarrantyClaim struct {
+	ID                   uuid.UUID  `json:"id"`
+	RMACode              string     `json:"rma_code"`
+	WarrantyID           uuid.UUID  `json:"warranty_id"`
+	WarrantyCode         string     `json:"warranty_code"`
+	UserID               *uuid.UUID `json:"user_id,omitempty"`
+	Status               string     `json:"status"`
+	ClaimQuantity        int        `json:"claim_quantity"`
+	DefectGroup          string     `json:"defect_group"`
+	Description          string     `json:"description"`
+	MediaURLs            []string   `json:"media_urls"`
+	ReturnMethod         string     `json:"return_method"`
+	InboundTrackingCode  string     `json:"inbound_tracking_code"`
+	OutboundTrackingCode string     `json:"outbound_tracking_code"`
+	QuoteAmount          int64      `json:"quote_amount"`
+	QuoteNote            string     `json:"quote_note"`
+	ResolutionType       string     `json:"resolution_type"`
+	ReplacementSerial    string     `json:"replacement_serial"`
+	RejectReason         string     `json:"reject_reason"`
+	AdminNote            string     `json:"admin_note"`
+	UpdatedBy            *uuid.UUID `json:"updated_by,omitempty"`
+	PartName             string     `json:"part_name,omitempty"`
+	OEMNumber            string     `json:"oem_number,omitempty"`
+	OrderCode            string     `json:"order_code,omitempty"`
+	VehicleModel         string     `json:"vehicle_model,omitempty"`
+	LicensePlate         string     `json:"license_plate,omitempty"`
+	VIN                  string     `json:"vin,omitempty"`
+	OdometerKM           string     `json:"odometer_km,omitempty"`
+	InstalledGarage      string     `json:"installed_garage,omitempty"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+}
+
+// CreateClaimInput holds customer submission fields for a new RMA ticket.
+type CreateClaimInput struct {
+	ClaimQuantity   int      `json:"claim_quantity"`
+	DefectGroup     string   `json:"defect_group"`
+	Description     string   `json:"description"`
+	MediaURLs       []string `json:"media_urls"`
+	ReturnMethod    string   `json:"return_method"`
+	VehicleModel    string   `json:"vehicle_model"`
+	LicensePlate    string   `json:"license_plate"`
+	VIN             string   `json:"vin"`
+	OdometerKM      string   `json:"odometer_km"`
+	InstalledGarage string   `json:"installed_garage"`
+}
+
+// InboundTrackingInput holds the customer's return shipment tracking number.
+type InboundTrackingInput struct {
+	TrackingCode string `json:"tracking_code"`
+}
+
+// QuoteDecisionInput records the customer's acceptance or rejection of a repair quote.
+type QuoteDecisionInput struct {
+	Accept bool `json:"accept"`
+}
+
+// AdminUpdateClaimStatusInput holds admin/technician state transition parameters.
+type AdminUpdateClaimStatusInput struct {
+	Status               string `json:"status"`
+	QuoteAmount          *int64 `json:"quote_amount,omitempty"`
+	QuoteNote            string `json:"quote_note"`
+	ResolutionType       string `json:"resolution_type"`
+	ReplacementSerial    string `json:"replacement_serial"`
+	OutboundTrackingCode string `json:"outbound_tracking_code"`
+	RejectReason         string `json:"reject_reason"`
+	AdminNote            string `json:"admin_note"`
 }

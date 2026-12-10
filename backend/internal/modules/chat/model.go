@@ -46,11 +46,14 @@ type Message struct {
 	Content        string         `json:"content"`
 	OrderCode      string         `json:"order_code,omitempty"`
 	OrderSnapshot  *OrderSnapshot `json:"order_snapshot,omitempty"`
+	ReplyToID      *uuid.UUID     `json:"reply_to_id,omitempty"`
+	ReplyPreview   string         `json:"reply_preview,omitempty"`
 	CreatedAt      time.Time      `json:"created_at"`
 }
 
 // SendMessageInput defines the request body for posting a chat message.
 type SendMessageInput struct {
-	Content   string `json:"content"`
-	OrderCode string `json:"order_code,omitempty"`
+	Content   string     `json:"content"`
+	OrderCode string     `json:"order_code,omitempty"`
+	ReplyToID *uuid.UUID `json:"reply_to_id,omitempty"`
 }

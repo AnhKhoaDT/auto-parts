@@ -157,6 +157,97 @@ func (c *R2Client) PresignPutObject(objectKey, contentType string, ttl time.Dura
 	return presignedURL, c.PublicURL(objectKey), nil
 }
 
+// ObjectKeyFromURL extracts the R2 object key if rawURL points to this R2 bucket.
+func (c *R2Client) ObjectKeyFromURL(rawURL string) string {
+	clean := strings.TrimSpace(rawURL)
+	if clean == "" {
+		return ""
+	}
+	if c.PublicBaseURL != "" {
+		prefix := strings.TrimRight(c.PublicBaseURL, "/") + "/"
+		if strings.HasPrefix(clean, prefix) {
+			return strings.TrimLeft(strings.TrimPrefix(clean, prefix), "/")
+		}
+	}
+	directPrefix := fmt.Sprintf("https://%s.r2.cloudflarestorage.com/%s/", c.AccountID, c.BucketName)
+	if strings.HasPrefix(clean, directPrefix) {
+		return strings.TrimLeft(strings.TrimPrefix(clean, directPrefix), "/")
+	}
+	return ""
+}
+
+// DeleteObject removes an object from Cloudflare R2 by key.
+func (c *R2Client) DeleteObject(ctx context.Context, objectKey string) error {
+	if !c.IsConfigured() || strings.TrimSpace(objectKey) == "" {
+		return nil
+	}
+
+	now := time.Now().UTC()
+	amzDate := now.Format("20060102T150405Z")
+	dateStamp := now.Format("20060102")
+	host := fmt.Sprintf("%s.r2.cloudflarestorage.com", c.AccountID)
+	canonicalURI := "/" + path.Join(c.BucketName, objectKey)
+	payloadHash := sha256Hex(nil)
+
+	canonicalHeaders := fmt.Sprintf("host:%s\nx-amz-content-sha256:%s\nx-amz-date:%s\n",
+		host, payloadHash, amzDate)
+	signedHeaders := "host;x-amz-content-sha256;x-amz-date"
+	canonicalRequest := strings.Join([]string{
+		http.MethodDelete,
+		canonicalURI,
+		"",
+		canonicalHeaders,
+		signedHeaders,
+		payloadHash,
+	}, "\n")
+
+	credentialScope := fmt.Sprintf("%s/auto/s3/aws4_request", dateStamp)
+	stringToSign := strings.Join([]string{
+		"AWS4-HMAC-SHA256",
+		amzDate,
+		credentialScope,
+		sha256Hex([]byte(canonicalRequest)),
+	}, "\n")
+
+	signingKey := deriveSigningKey(c.SecretAccessKey, dateStamp, "auto", "s3")
+	signature := hex.EncodeToString(hmacSHA256(signingKey, stringToSign))
+	authHeader := fmt.Sprintf("AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%s",
+		c.AccessKeyID, credentialScope, signedHeaders, signature)
+
+	endpoint := fmt.Sprintf("https://%s%s", host, canonicalURI)
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, endpoint, nil)
+	if err != nil {
+		return fmt.Errorf("create r2 delete request: %w", err)
+	}
+	req.Header.Set("x-amz-content-sha256", payloadHash)
+	req.Header.Set("x-amz-date", amzDate)
+	req.Header.Set("Authorization", authHeader)
+
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("execute r2 delete: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 300 && resp.StatusCode != http.StatusNotFound {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return fmt.Errorf("r2 delete failed (%d): %s", resp.StatusCode, string(errBody))
+	}
+	return nil
+}
+
+// DeleteByURL deletes an R2 object if rawURL belongs to the configured bucket.
+func (c *R2Client) DeleteByURL(ctx context.Context, rawURL string) error {
+	if !c.IsConfigured() {
+		return nil
+	}
+	key := c.ObjectKeyFromURL(rawURL)
+	if key == "" {
+		return nil
+	}
+	return c.DeleteObject(ctx, key)
+}
+
 // PublicURL resolves the public CDN URL for an uploaded object key.
 func (c *R2Client) PublicURL(objectKey string) string {
 	if c.PublicBaseURL != "" {

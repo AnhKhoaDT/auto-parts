@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/platform/authz"
@@ -34,9 +35,10 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware, optionalAuthMiddl
 	r.With(optionalAuthMiddleware).Post("/posts/{slug}/like", h.LikePost)
 	r.With(optionalAuthMiddleware).Post("/comments/{id}/like", h.LikeComment)
 
+	commentLimiter := httpx.RateLimit(20, time.Minute)
 	r.Group(func(auth chi.Router) {
 		auth.Use(authMiddleware)
-		auth.Post("/posts/{slug}/comments", h.CreateComment)
+		auth.With(commentLimiter).Post("/posts/{slug}/comments", h.CreateComment)
 	})
 }
 

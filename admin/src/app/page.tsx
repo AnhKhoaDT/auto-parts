@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAdminAuth } from "@/features/auth/useAdminAuth";
-import { adminOrdersApi, adminOverviewApi, adminNotificationsApi, AdminOverview } from "@/lib/api";
+import { adminOrdersApi, adminOverviewApi, adminNotificationsApi, adminChatApi, getApiUrl, AdminOverview } from "@/lib/api";
 import AdminSidebar, { AdminTab } from "@/components/layout/AdminSidebar";
 import AdminTopHeader from "@/components/layout/AdminTopHeader";
 import OrdersTable from "@/features/orders/OrdersTable";
@@ -25,6 +25,7 @@ import CommunityPostsManager from "@/features/community/CommunityPostsManager";
 import CategoriesManager from "@/features/categories/CategoriesManager";
 import AnalyticsView from "@/features/analytics/AnalyticsView";
 import AuditLogsView from "@/features/audit/AuditLogsView";
+import WarrantyClaimsManager from "@/features/warranty/WarrantyClaimsManager";
 import CouponsManager from "@/features/coupons/CouponsManager";
 import SiteSettingsManager from "@/features/settings/SiteSettingsManager";
 import NotificationsManager, { AdminNotification } from "@/features/notifications/NotificationsManager";
@@ -230,6 +231,8 @@ function DashboardContent() {
   const [ordersTotalPages, setOrdersTotalPages] = useState<number>(1);
   const [parts, setParts] = useState<InventoryPart[]>(INITIAL_PARTS);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+  const activeTabRef = useRef<AdminTab>(activeTab);
 
   const [printingOrder, setPrintingOrder] = useState<AdminOrder | null>(null);
   const [showAddPartModal, setShowAddPartModal] = useState(false);
@@ -237,6 +240,63 @@ function DashboardContent() {
   // Collapsible sidebar state persisted in localStorage
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  const refreshUnreadChatCount = () => {
+    adminChatApi
+      .listConversations({ filter: "UNREAD" })
+      .then((res) => {
+        const sum = (res.conversations || []).reduce((acc, c) => acc + (c.unread_admin_count || 0), 0);
+        setUnreadChatCount(sum);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    if (!admin) return;
+    refreshUnreadChatCount();
+
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+
+    const es = new EventSource(`${getApiUrl()}/admin/chat/stream`, { withCredentials: true });
+    es.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data?.type !== "message" || !data?.message) return;
+        const msg = data.message;
+        const conv = data.conversation;
+        if (msg.sender_role !== "ADMIN") {
+          refreshUnreadChatCount();
+          const senderLabel = conv?.partner_code
+            ? `${conv.user_name} (${conv.partner_code})`
+            : conv?.user_name || "";
+          const prefix =
+            msg.message_type === "ORDER_CARD" ? dict.chat.newOrderCardToast : dict.chat.newMessageToast;
+          const bodyPreview =
+            msg.message_type === "ORDER_CARD" ? `#${msg.order_code}` : msg.content;
+          if (activeTabRef.current !== "chat") {
+            toast.info(`${prefix} ${senderLabel}: ${bodyPreview}`);
+          }
+          if (
+            typeof window !== "undefined" &&
+            "Notification" in window &&
+            Notification.permission === "granted" &&
+            (document.hidden || activeTabRef.current !== "chat")
+          ) {
+            new Notification(`${prefix} ${senderLabel}`, { body: bodyPreview });
+          }
+        }
+      } catch {
+        // Ignore malformed SSE frame
+      }
+    };
+    return () => es.close();
+  }, [admin?.id]);
 
   useEffect(() => {
     if (urlTab && urlTab !== activeTab) {
@@ -439,6 +499,7 @@ function DashboardContent() {
         onTabChange={handleTabChange}
         pendingOrdersCount={orders.filter((o) => o.status === "DANG_XU_LY").length}
         unreadNotificationsCount={unreadNotificationsCount}
+        unreadChatCount={unreadChatCount}
         onLogout={handleLogout}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={handleToggleSidebarCollapse}
@@ -567,6 +628,7 @@ function DashboardContent() {
             <ConversationsManager
               dict={dict}
               onNavigateToOrder={() => handleTabChange("orders")}
+              onUnreadChange={refreshUnreadChatCount}
             />
           )}
 
@@ -583,6 +645,7 @@ function DashboardContent() {
           )}
 
           {activeTab === "audit" && <AuditLogsView dict={dict} />}
+          {activeTab === "warranty" && <WarrantyClaimsManager dict={dict} />}
 
           {activeTab === "coupons" && <CouponsManager dict={dict} />}
 

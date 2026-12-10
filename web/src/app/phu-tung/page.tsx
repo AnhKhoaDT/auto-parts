@@ -24,6 +24,8 @@ import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
 import { triggerFlyToCart } from "@/lib/flyToCart";
+import AddToCartModal from "@/components/product/AddToCartModal";
+import { toast } from "@/components/ui/ToastProvider";
 import { catalogApi, Product, Category, Brand } from "@/lib/api";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -341,7 +343,7 @@ function CatalogContent() {
   const searchParams = useSearchParams();
 
   const { user, fetchUser, logout, isLoading: authLoading } = useAuth();
-  const { cartCount, addToCart } = useCart();
+  const { items: cartItems, cartCount, addToCart, updateQuantity } = useCart();
 
   // URL state sync
   const initialCategory = searchParams.get("category") || "ALL";
@@ -366,7 +368,10 @@ function CatalogContent() {
   const [products, setProducts] = useState<CatalogItem[]>(FALLBACK_PRODUCTS);
   const [isApiVehicleFiltered, setIsApiVehicleFiltered] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const [modalProduct, setModalProduct] = useState<{
+    product: CatalogItem;
+    sourceEl: HTMLElement | null;
+  } | null>(null);
 
   useEffect(() => {
     setSelectedMake(searchParams.get("make") || "ALL");
@@ -555,22 +560,8 @@ function CatalogContent() {
     router.push("/phu-tung", { scroll: false });
   };
 
-  const handleQuickAdd = (p: CatalogItem) => {
-    addToCart({
-      id: p.id,
-      slug: p.slug,
-      oem_number: p.oem_number,
-      name: p.name,
-      brand_name: p.brand_name || "OEM Parts",
-      grade: p.grade,
-      retail_price: p.retail_price,
-      wholesale_price: p.wholesale_price,
-      stock_quantity: p.stock_quantity,
-      warranty_months: p.warranty_months,
-      compatibilities: p.compatibilities,
-    });
-    setJustAddedId(p.id);
-    setTimeout(() => setJustAddedId(null), 2000);
+  const handleOpenAddModal = (p: CatalogItem, sourceEl: HTMLElement | null) => {
+    setModalProduct({ product: p, sourceEl });
   };
 
   const handleBuyNow = (p: CatalogItem) => {
@@ -894,7 +885,7 @@ function CatalogContent() {
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                 {filteredProducts.map((p) => {
                   const fitStatus = getFitmentStatus(p);
-                  const isItemJustAdded = justAddedId === p.id;
+                  const inCartItem = cartItems.find((i) => i.id === p.id);
                   const displayPrice = isGarageUser ? p.wholesale_price : p.retail_price;
 
                   return (
@@ -903,6 +894,18 @@ function CatalogContent() {
                       className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between hover:border-slate-400 transition group"
                     >
                       <div>
+                        {p.image_url && (
+                          <Link
+                            href={`/phu-tung/${p.slug}`}
+                            className="block mb-3 aspect-[4/3] rounded-lg overflow-hidden bg-slate-50 border border-slate-100"
+                          >
+                            <img
+                              src={p.image_url}
+                              alt={p.name}
+                              className="w-full h-full object-contain group-hover:scale-[1.02] transition-transform duration-200"
+                            />
+                          </Link>
+                        )}
                         {/* Grade and OEM Code */}
                         <div className="flex items-center justify-between gap-2 mb-2">
                           <span
@@ -994,20 +997,19 @@ function CatalogContent() {
                           <button
                             type="button"
                             disabled={p.stock_quantity <= 0}
-                            onClick={(e) => {
-                              triggerFlyToCart(e.currentTarget);
-                              handleQuickAdd(p);
-                            }}
+                            onClick={(e) => handleOpenAddModal(p, e.currentTarget)}
                             className={`min-h-[36px] px-2.5 rounded-xl text-xs font-bold transition flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed ${
-                              isItemJustAdded
-                                ? "bg-emerald-600 text-white"
+                              inCartItem
+                                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
                                 : "bg-slate-900 hover:bg-slate-800 text-white shadow-xs"
                             }`}
                           >
-                            {isItemJustAdded ? (
+                            {inCartItem ? (
                               <>
                                 <Check className="h-3.5 w-3.5" />
-                                <span>{cp.added}</span>
+                                <span>
+                                  {cp.added} ({inCartItem.quantity})
+                                </span>
                               </>
                             ) : (
                               <>
@@ -1041,6 +1043,50 @@ function CatalogContent() {
         cartCount={cartCount}
         onOpenProfile={() => router.push("/ho-so")}
       />
+
+      {modalProduct && (() => {
+        const p = modalProduct.product;
+        const existing = cartItems.find((i) => i.id === p.id);
+        return (
+          <AddToCartModal
+            isOpen={true}
+            onClose={() => setModalProduct(null)}
+            productName={p.name}
+            initialQuantity={existing ? existing.quantity : 1}
+            maxQuantity={p.stock_quantity}
+            dict={dict}
+            isUpdate={Boolean(existing)}
+            onConfirm={(qty) => {
+              if (existing) {
+                updateQuantity(p.id, qty);
+              } else {
+                addToCart(
+                  {
+                    id: p.id,
+                    slug: p.slug,
+                    oem_number: p.oem_number,
+                    name: p.name,
+                    brand_name: p.brand_name || "OEM Parts",
+                    image_url: p.image_url,
+                    grade: p.grade,
+                    retail_price: p.retail_price,
+                    wholesale_price: p.wholesale_price,
+                    stock_quantity: p.stock_quantity,
+                    warranty_months: p.warranty_months,
+                    compatibilities: p.compatibilities,
+                  },
+                  qty,
+                  { silentToast: true }
+                );
+              }
+              setModalProduct(null);
+              triggerFlyToCart(modalProduct.sourceEl, () => {
+                toast.success(`${dict.toast.addedToCart}: ${p.name}`);
+              });
+            }}
+          />
+        );
+      })()}
     </div>
   );
 }

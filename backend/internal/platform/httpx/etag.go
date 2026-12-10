@@ -141,6 +141,10 @@ func (st *statusTracker) WriteHeader(code int) {
 // ETag middleware provides pure Redis-backed caching with instant pass-through fallback.
 func ETag(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/chat/") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			tracker := &statusTracker{ResponseWriter: w, statusCode: http.StatusOK}
 			next.ServeHTTP(tracker, r)

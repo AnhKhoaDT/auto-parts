@@ -15,6 +15,9 @@ import ValuePillars from "@/components/home/ValuePillars";
 import CategoriesGrid from "@/components/home/CategoriesGrid";
 import FeaturedProductTabs, { DisplayProduct } from "@/components/home/FeaturedProductTabs";
 import BrandsGrid from "@/components/home/BrandsGrid";
+import AddToCartModal from "@/components/product/AddToCartModal";
+import { triggerFlyToCart } from "@/lib/flyToCart";
+import { toast } from "@/components/ui/ToastProvider";
 
 // HomePage composes decoupled architectural components in a balanced Sky Blue, White, and Black theme.
 export default function HomePage() {
@@ -30,10 +33,14 @@ export default function HomePage() {
   const [activeCarFilter, setActiveCarFilter] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const { cartCount, addToCart } = useCart();
+  const { items, cartCount, addToCart, updateQuantity } = useCart();
   const [overview, setOverview] = useState<HomeOverview | null>(null);
   const [apiProducts, setApiProducts] = useState<ApiProduct[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
+  const [modalProduct, setModalProduct] = useState<{
+    product: DisplayProduct;
+    sourceEl: HTMLElement | null;
+  } | null>(null);
 
   useEffect(() => {
     fetchUser();
@@ -173,25 +180,14 @@ export default function HomePage() {
         {/* Featured Products with Tabs */}
         <FeaturedProductTabs
           dict={dict}
-          onAddToCart={(p: DisplayProduct) => {
-            const src = p.raw;
-            addToCart({
-              id: src?.id ?? p.id,
-              slug: src?.slug ?? p.slug,
-              oem_number: src?.oem_number ?? p.oem,
-              name: src?.name ?? p.name,
-              brand_name: src?.brand_name ?? p.brand,
-              grade: src?.grade ?? p.grade,
-              retail_price: src?.retail_price ?? p.price,
-              wholesale_price: src?.wholesale_price ?? p.price,
-              stock_quantity: src?.stock_quantity ?? 10,
-              warranty_months: src?.warranty_months ?? p.warrantyMonths,
-            });
+          onAddToCart={(p: DisplayProduct, sourceEl?: HTMLElement | null) => {
+            setModalProduct({ product: p, sourceEl: sourceEl ?? null });
           }}
           onBuyNow={(p: DisplayProduct) => {
             router.push(`/phu-tung/${p.slug}`);
           }}
           apiProducts={apiProducts}
+          cartItems={items}
           isLoading={productsLoading}
         />
 
@@ -211,6 +207,52 @@ export default function HomePage() {
           window.location.href = "/ho-so";
         }}
       />
+
+      {modalProduct && (() => {
+        const p = modalProduct.product;
+        const src = p.raw;
+        const targetId = src?.id ?? p.id;
+        const existing = items.find((i) => i.id === targetId);
+        return (
+          <AddToCartModal
+            isOpen={true}
+            onClose={() => setModalProduct(null)}
+            productName={src?.name ?? p.name}
+            initialQuantity={existing ? existing.quantity : 1}
+            maxQuantity={src?.stock_quantity ?? 50}
+            dict={dict}
+            isUpdate={Boolean(existing)}
+            onConfirm={(qty) => {
+              const displayName = src?.name ?? p.name;
+              if (existing) {
+                updateQuantity(targetId, qty);
+              } else {
+                addToCart(
+                  {
+                    id: targetId,
+                    slug: src?.slug ?? p.slug,
+                    oem_number: src?.oem_number ?? p.oem,
+                    name: displayName,
+                    brand_name: src?.brand_name ?? p.brand,
+                    grade: src?.grade ?? p.grade,
+                    retail_price: src?.retail_price ?? p.price,
+                    wholesale_price: src?.wholesale_price ?? p.price,
+                    stock_quantity: src?.stock_quantity ?? 10,
+                    warranty_months: src?.warranty_months ?? p.warrantyMonths,
+                    image_url: src?.image_url,
+                  },
+                  qty,
+                  { silentToast: true }
+                );
+              }
+              setModalProduct(null);
+              triggerFlyToCart(modalProduct.sourceEl, () => {
+                toast.success(`${dict.toast.addedToCart}: ${displayName}`);
+              });
+            }}
+          />
+        );
+      })()}
     </div>
   );
 }

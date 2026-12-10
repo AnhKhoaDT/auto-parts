@@ -47,6 +47,61 @@ func (h *MediaHandler) RegisterAdminRoutes(r chi.Router, authMiddleware func(htt
 	})
 }
 
+// UploadCustomerProof allows authenticated users to upload defect photos/videos (max 20MB) for RMA claims.
+func (h *MediaHandler) UploadCustomerProof(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.ID == uuid.Nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 20<<20)
+	if err := r.ParseMultipartForm(20 << 20); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "FILE_TOO_LARGE", "Maximum file size is 20MB")
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "MISSING_FILE", "Multipart field 'file' is required")
+		return
+	}
+	defer file.Close()
+
+	ct := header.Header.Get("Content-Type")
+	mediaKind, ok := allowedMediaTypes[ct]
+	if !ok {
+		httpx.Error(w, http.StatusBadRequest, "UNSUPPORTED_MEDIA", "Only JPG, PNG, WEBP, AVIF, MP4, WEBM, MOV are supported")
+		return
+	}
+
+	ext := filepath.Ext(header.Filename)
+	objectKey := fmt.Sprintf("rma-proof/%s-%s%s", time.Now().Format("20060102"), uuid.New().String()[:8], ext)
+
+	var uploadedURL, provider string
+	if h.r2 != nil && h.r2.IsConfigured() {
+		uploadedURL, err = h.r2.UploadObject(r.Context(), file, objectKey, ct)
+		provider = "cloudflare_r2"
+	} else if h.cloudinary != nil && h.cloudinary.IsConfigured() && mediaKind == "image" {
+		uploadedURL, err = h.cloudinary.UploadImage(r.Context(), file, header.Filename, "rma-proof")
+		provider = "cloudinary"
+	} else {
+		httpx.Error(w, http.StatusServiceUnavailable, "ERR_STORAGE_NOT_CONFIGURED", "Storage is not configured")
+		return
+	}
+
+	if err != nil {
+		httpx.Error(w, http.StatusBadGateway, "UPLOAD_FAILED", err.Error())
+		return
+	}
+
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"url":       uploadedURL,
+		"mediaType": mediaKind,
+		"provider":  provider,
+	})
+}
+
 // Upload accepts multipart image or video files up to 50MB and stores them in R2 or Cloudinary.
 func (h *MediaHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())

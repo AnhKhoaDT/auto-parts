@@ -89,6 +89,7 @@ func main() {
 	b2bHandler := b2b.NewHandler(b2bSvc, auditSvc)
 
 	r2Client := storage.NewR2Client(cfg.R2AccountID, cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2BucketName, cfg.R2PublicBaseURL)
+	catalogSvc.SetMediaDeleter(r2Client)
 	cloudinaryClient := storage.NewCloudinaryClient(cfg.CloudinaryCloudName, cfg.CloudinaryAPIKey, cfg.CloudinaryAPISecret, cfg.CloudinaryUploadPreset)
 	mediaHandler := storage.NewMediaHandler(r2Client, cloudinaryClient, auditSvc)
 
@@ -100,7 +101,7 @@ func main() {
 	chatHandler := chat.NewHandler(chatSvc)
 
 	warrantyRepo := warranty.NewRepository(pool)
-	warrantySvc := warranty.NewService(warrantyRepo)
+	warrantySvc := warranty.NewService(warrantyRepo, auditSvc)
 	warrantyHandler := warranty.NewHandler(warrantySvc)
 
 	orderSvc.SetOrderCreatedHook(func(ctx context.Context, userID uuid.UUID, o *order.Order) {
@@ -123,6 +124,7 @@ func main() {
 	r.Use(middleware.Recoverer)
 	r.Use(httpx.RequestLogger)
 	r.Use(httpx.Cors)
+	r.Use(httpx.SecurityHeaders(cfg.Environment == "production"))
 	r.Use(httpx.ETag)
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +142,8 @@ func main() {
 		orderHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		communityHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		chatHandler.RegisterRoutes(api, authMiddleware)
-		warrantyHandler.RegisterRoutes(api, authMiddleware)
+		warrantyHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
+		api.With(authMiddleware, httpx.RateLimit(10, time.Minute)).Post("/warranties/upload", mediaHandler.UploadCustomerProof)
 		api.Group(func(b2bUser chi.Router) {
 			b2bUser.Use(authMiddleware)
 			b2bHandler.RegisterCustomerRoutes(b2bUser)
@@ -158,6 +161,7 @@ func main() {
 			mediaHandler.RegisterAdminRoutes(admin, authMiddleware)
 			communityHandler.RegisterAdminRoutes(admin, authMiddleware)
 			chatHandler.RegisterAdminRoutes(admin, authMiddleware)
+			warrantyHandler.RegisterAdminRoutes(admin, authMiddleware)
 			admin.Group(func(b2bGroup chi.Router) {
 				b2bGroup.Use(authMiddleware)
 				b2bHandler.RegisterRoutes(b2bGroup)

@@ -22,6 +22,9 @@ import {
   Info,
   Minus,
   Plus,
+  Image as ImageIcon,
+  Film,
+  X,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
@@ -110,6 +113,8 @@ export default function ProductDetailPage() {
   // Active car from garage stored in localStorage
   const [activeCarFilter, setActiveCarFilter] = useState<string>("");
   const [fitmentStatus, setFitmentStatus] = useState<"compatible" | "incompatible" | "unknown">("unknown");
+  const [activeMediaTab, setActiveMediaTab] = useState<"image" | "video">("image");
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   useEffect(() => {
     fetchUser();
@@ -181,7 +186,7 @@ export default function ProductDetailPage() {
     selectedTier && !selectedTier.id.startsWith("fallback-") ? selectedTier.id : undefined;
 
   // handleAddToCartDirect adds the product to cart with an explicit quantity.
-  const handleAddToCartDirect = (qty: number) => {
+  const handleAddToCartDirect = (qty: number, silentToast = false) => {
     if (!product) return;
     const payload = {
       id: activeCartId,
@@ -204,20 +209,23 @@ export default function ProductDetailPage() {
         engine: c.engine,
       })),
     };
-    addToCart(payload, qty);
+    addToCart(payload, qty, { silentToast });
     setCartQuantity(qty);
   };
 
   // handleConfirmModal replaces the quantity when product is already in cart, adds otherwise.
-  const handleConfirmModal = (qty: number) => {
+  const handleConfirmModal = async (qty: number) => {
     if (!product) return;
-    triggerFlyToCart(document.getElementById("kv-detail-add-cart-btn"));
     if (cartQuantity > 0) {
       updateQuantity(activeCartId, qty);
       setCartQuantity(qty);
     } else {
-      handleAddToCartDirect(qty);
+      handleAddToCartDirect(qty, true);
     }
+    const { toast } = await import("@/components/ui/ToastProvider");
+    triggerFlyToCart(document.getElementById("kv-detail-add-cart-btn"), () => {
+      toast.success(`${dict.toast.addedToCart}: ${activeDisplayName}`);
+    });
   };
 
   const isGarageUser = user?.role === "GARAGE";
@@ -275,6 +283,41 @@ export default function ProductDetailPage() {
 
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+
+  const resolveVideoSource = (
+    rawUrl: string
+  ): { kind: "embed" | "video" | "external"; src: string } => {
+    const clean = rawUrl.trim();
+    try {
+      const u = new URL(clean);
+      const host = u.hostname.replace(/^www\./, "");
+      if (host === "youtu.be") {
+        const id = u.pathname.slice(1).split("/")[0];
+        if (id) return { kind: "embed", src: `https://www.youtube.com/embed/${id}` };
+      } else if (host === "youtube.com" || host === "m.youtube.com") {
+        const id =
+          u.pathname === "/watch"
+            ? u.searchParams.get("v") || ""
+            : u.pathname.startsWith("/shorts/") || u.pathname.startsWith("/embed/")
+            ? u.pathname.split("/")[2] || ""
+            : "";
+        if (id) return { kind: "embed", src: `https://www.youtube.com/embed/${id}` };
+      } else if (host === "tiktok.com" || host === "m.tiktok.com") {
+        const match = u.pathname.match(/\/video\/(\d+)/);
+        if (match?.[1]) return { kind: "embed", src: `https://www.tiktok.com/embed/v2/${match[1]}` };
+      } else if (host === "vt.tiktok.com" || host === "vm.tiktok.com") {
+        return { kind: "external", src: clean };
+      } else if (host === "facebook.com" || host === "m.facebook.com" || host === "fb.watch") {
+        return {
+          kind: "embed",
+          src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(clean)}&show_text=false`,
+        };
+      }
+    } catch {
+      // Fall back to HTML5 video tag
+    }
+    return { kind: "video", src: clean };
+  };
 
   const gradeLabel = (grade: string) => {
     if (grade === "OEM_GENUINE") return pd.gradeOEM;
@@ -422,10 +465,85 @@ export default function ProductDetailPage() {
                 {gradeLabel(product.grade)}
               </span>
 
-              {/* Product visual placeholder (no image_url yet) */}
-              <div className="w-40 h-40 rounded-2xl bg-slate-100 flex items-center justify-center mb-4">
-                <Package className="h-16 w-16 text-slate-300" />
-              </div>
+              {/* Product image / video media viewer */}
+              {activeMediaTab === "video" && product.video_url ? (() => {
+                const resolved = resolveVideoSource(product.video_url);
+                return (
+                  <div className="w-full aspect-square max-h-72 rounded-2xl overflow-hidden bg-black mb-4 border border-slate-200 flex items-center justify-center">
+                    {resolved.kind === "embed" ? (
+                      <iframe
+                        src={resolved.src}
+                        title={product.name}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        className="w-full h-full"
+                      />
+                    ) : resolved.kind === "external" ? (
+                      <a
+                        href={resolved.src}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center gap-2 transition"
+                      >
+                        <Film className="h-4 w-4" />
+                        <span>{pd.openVideoExternal}</span>
+                      </a>
+                    ) : (
+                      <video
+                        src={resolved.src}
+                        controls
+                        playsInline
+                        className="w-full h-full object-contain"
+                      />
+                    )}
+                  </div>
+                );
+              })() : product.image_url ? (
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  className="w-full aspect-square max-h-72 rounded-2xl overflow-hidden bg-slate-50 mb-4 border border-slate-100 flex items-center justify-center cursor-zoom-in hover:border-sky-300 transition"
+                >
+                  <img
+                    src={product.image_url}
+                    alt={product.name}
+                    className="w-full h-full object-contain"
+                  />
+                </button>
+              ) : (
+                <div className="w-40 h-40 rounded-2xl bg-slate-100 flex items-center justify-center mb-4">
+                  <Package className="h-16 w-16 text-slate-300" />
+                </div>
+              )}
+
+              {product.video_url && (
+                <div className="flex items-center gap-1.5 mb-3">
+                  <button
+                    type="button"
+                    onClick={() => setActiveMediaTab("image")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                      activeMediaTab === "image"
+                        ? "bg-sky-700 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    <span>{pd.mediaImageTab}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveMediaTab("video")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                      activeMediaTab === "video"
+                        ? "bg-sky-700 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    <Film className="h-3.5 w-3.5" />
+                    <span>{pd.mediaVideoTab}</span>
+                  </button>
+                </div>
+              )}
 
               <div className="flex items-center gap-2 mt-2">
                 <span className="text-xs font-mono bg-slate-100 px-3 py-1 rounded-lg text-slate-700 font-bold">
@@ -806,6 +924,36 @@ export default function ProductDetailPage() {
         dict={dict}
         isUpdate={cartQuantity > 0}
       />
+
+      {lightboxOpen && product.image_url && (
+        <div
+          onClick={() => setLightboxOpen(false)}
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 cursor-zoom-out"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-3xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 cursor-default"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+              <p className="text-xs font-bold text-slate-900 truncate pr-4">{product.name}</p>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="bg-slate-50 p-4 flex items-center justify-center max-h-[80vh]">
+              <img
+                src={product.image_url}
+                alt={product.name}
+                className="max-h-[72vh] w-auto object-contain rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

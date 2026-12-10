@@ -621,9 +621,6 @@ function MegaCategoryNav({
             <Sparkles className="h-3 w-3" />
             <span>{dict.megaNav.wholesalePolicy}</span>
           </button>
-          <Link href="/bao-hanh" className="text-slate-400 hover:text-sky-400 transition">
-            {dict.megaNav.warrantyCheck}
-          </Link>
         </div>
       </div>
     </nav>

@@ -64,12 +64,49 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
   const [formOriginalPrice, setFormOriginalPrice] = useState(0);
   const [formStock, setFormStock] = useState(0);
   const [formMinThreshold, setFormMinThreshold] = useState(10);
+  const [formWarrantyMonths, setFormWarrantyMonths] = useState(12);
   const [formImageUrl, setFormImageUrl] = useState("");
   const [formVideoUrl, setFormVideoUrl] = useState("");
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [previewMedia, setPreviewMedia] = useState<{ url: string; title: string } | null>(null);
 
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+
+  const resolveVideoSource = (
+    rawUrl: string
+  ): { kind: "embed" | "video" | "external"; src: string } => {
+    const clean = rawUrl.trim();
+    try {
+      const u = new URL(clean);
+      const host = u.hostname.replace(/^www\./, "");
+      if (host === "youtu.be") {
+        const id = u.pathname.slice(1).split("/")[0];
+        if (id) return { kind: "embed", src: `https://www.youtube.com/embed/${id}` };
+      } else if (host === "youtube.com" || host === "m.youtube.com") {
+        const id =
+          u.pathname === "/watch"
+            ? u.searchParams.get("v") || ""
+            : u.pathname.startsWith("/shorts/") || u.pathname.startsWith("/embed/")
+            ? u.pathname.split("/")[2] || ""
+            : "";
+        if (id) return { kind: "embed", src: `https://www.youtube.com/embed/${id}` };
+      } else if (host === "tiktok.com" || host === "m.tiktok.com") {
+        const match = u.pathname.match(/\/video\/(\d+)/);
+        if (match?.[1]) return { kind: "embed", src: `https://www.tiktok.com/embed/v2/${match[1]}` };
+      } else if (host === "vt.tiktok.com" || host === "vm.tiktok.com") {
+        return { kind: "external", src: clean };
+      } else if (host === "facebook.com" || host === "m.facebook.com" || host === "fb.watch") {
+        return {
+          kind: "embed",
+          src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(clean)}&show_text=false`,
+        };
+      }
+    } catch {
+      // Fall back to HTML5 video tag
+    }
+    return { kind: "video", src: clean };
+  };
 
   const loadProducts = (targetPage = page) => {
     setLoading(true);
@@ -130,6 +167,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
     setFormOriginalPrice(0);
     setFormStock(10);
     setFormMinThreshold(10);
+    setFormWarrantyMonths(12);
     setFormImageUrl("");
     setFormVideoUrl("");
     setIsModalOpen(true);
@@ -148,6 +186,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
     setFormOriginalPrice(p.original_price || 0);
     setFormStock(p.stock_quantity);
     setFormMinThreshold(p.min_stock_threshold || 10);
+    setFormWarrantyMonths(p.warranty_months || 12);
     setFormImageUrl(p.image_url || "");
     setFormVideoUrl(p.video_url || "");
     setIsModalOpen(true);
@@ -184,8 +223,9 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
         original_price: Number(formOriginalPrice) || 0,
         stock_quantity: Number(formStock) || 0,
         min_stock_threshold: Number(formMinThreshold) || 10,
-        image_url: formImageUrl.trim() || undefined,
-        video_url: formVideoUrl.trim() || undefined,
+        warranty_months: Number(formWarrantyMonths) || 12,
+        image_url: editingProduct ? formImageUrl.trim() : formImageUrl.trim() || undefined,
+        video_url: editingProduct ? formVideoUrl.trim() : formVideoUrl.trim() || undefined,
       };
       if (editingProduct) {
         await adminInventoryApi.updateProduct(editingProduct.id, payload);
@@ -387,8 +427,29 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                       <span className="font-mono text-[10px] text-slate-400">{p.sku}</span>
                     </td>
                     <td className="py-3 px-4">
-                      <span className="font-bold text-slate-900 block">{p.name}</span>
-                      <span className="text-[10px] text-slate-400">{p.brand_name}</span>
+                      <div className="flex items-center gap-2.5">
+                        {p.image_url ? (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewMedia({ url: p.image_url!, title: p.name })}
+                            className="h-9 w-9 rounded-lg overflow-hidden border border-slate-200 hover:border-sky-500 hover:ring-2 hover:ring-sky-500/30 shrink-0 bg-slate-50 cursor-zoom-in transition"
+                          >
+                            <img
+                              src={p.image_url}
+                              alt={p.name}
+                              className="h-full w-full object-cover"
+                            />
+                          </button>
+                        ) : (
+                          <div className="h-9 w-9 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center shrink-0 text-slate-300">
+                            <Boxes className="h-4 w-4" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <span className="font-bold text-slate-900 block truncate max-w-[240px]">{p.name}</span>
+                          <span className="text-[10px] text-slate-400">{p.brand_name}</span>
+                        </div>
+                      </div>
                     </td>
                     <td className="py-3 px-4 text-slate-600">{p.category_name || "—"}</td>
                     <td className="py-3 px-4 font-mono font-bold text-slate-700">
@@ -578,6 +639,16 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 />
               </div>
               <div>
+                <label className="font-bold text-slate-700 block mb-1">{dict.inventory.fieldWarrantyMonths}</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={formWarrantyMonths}
+                  onChange={(e) => setFormWarrantyMonths(Number(e.target.value) || 0)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                />
+              </div>
+              <div>
                 <label className="font-bold text-slate-700 block mb-1">{dict.inventory.fieldRetailPrice}</label>
                 <input
                   type="number"
@@ -654,6 +725,23 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                     />
                   </label>
                 </div>
+                {formImageUrl && (
+                  <div className="mt-2 relative inline-block">
+                    <img
+                      src={formImageUrl}
+                      alt={formName || "Preview"}
+                      onClick={() => setPreviewMedia({ url: formImageUrl, title: formName || "Preview" })}
+                      className="h-24 w-24 rounded-xl object-cover border border-slate-200 bg-slate-50 cursor-zoom-in hover:ring-2 hover:ring-sky-500/30 transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFormImageUrl("")}
+                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-slate-900 text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="sm:col-span-2">
                 <label className="font-bold text-slate-700 block mb-1">{dict.inventory.fieldVideoUrl}</label>
@@ -678,6 +766,44 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                     />
                   </label>
                 </div>
+                {formVideoUrl && (() => {
+                  const resolved = resolveVideoSource(formVideoUrl);
+                  return (
+                    <div className="mt-2 relative max-w-xs">
+                      {resolved.kind === "embed" ? (
+                        <iframe
+                          src={resolved.src}
+                          title={formName || "Video Preview"}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          className="w-full h-44 rounded-xl border border-slate-200 bg-black"
+                        />
+                      ) : resolved.kind === "external" ? (
+                        <a
+                          href={resolved.src}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block px-3 py-2 rounded-xl border border-sky-200 bg-sky-50 text-sky-700 font-bold text-xs truncate"
+                        >
+                          {resolved.src}
+                        </a>
+                      ) : (
+                        <video
+                          src={resolved.src}
+                          controls
+                          className="w-full max-h-36 rounded-xl border border-slate-200 bg-black"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setFormVideoUrl("")}
+                        className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-slate-900 text-white flex items-center justify-center cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -706,6 +832,36 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
         onClose={() => setTierModalProduct(null)}
         dict={dict}
       />
+
+      {previewMedia && (
+        <div
+          onClick={() => setPreviewMedia(null)}
+          className="fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 cursor-zoom-out"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-2xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 cursor-default"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+              <p className="text-xs font-bold text-slate-900 truncate pr-4">{previewMedia.title}</p>
+              <button
+                type="button"
+                onClick={() => setPreviewMedia(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="bg-slate-50 p-4 flex items-center justify-center max-h-[75vh]">
+              <img
+                src={previewMedia.url}
+                alt={previewMedia.title}
+                className="max-h-[68vh] w-auto object-contain rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

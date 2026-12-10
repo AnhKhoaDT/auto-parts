@@ -71,6 +71,7 @@ export interface Product {
   reserved_quantity?: number;
   warranty_months: number;
   image_url?: string;
+  video_url?: string;
   description?: string;
   is_active: boolean;
   created_at: string;
@@ -784,19 +785,30 @@ export interface SupportMessage {
   content: string;
   order_code?: string;
   order_snapshot?: SupportOrderSnapshot;
+  reply_to_id?: string;
+  reply_preview?: string;
   created_at: string;
 }
 
 export const chatApi = {
-  getMyChat: (markRead = true) =>
-    request<{ conversation: SupportConversation; messages: SupportMessage[] }>(
-      `/chat/my?mark_read=${markRead ? "true" : "false"}`,
+  getMyChat: (markRead = true, params?: { before?: string; limit?: number }) => {
+    const sp = new URLSearchParams();
+    sp.set("mark_read", markRead ? "true" : "false");
+    if (params?.before) sp.set("before", params.before);
+    if (params?.limit) sp.set("limit", String(params.limit));
+    return request<{ conversation: SupportConversation; messages: SupportMessage[]; has_more: boolean }>(
+      `/chat/my?${sp.toString()}`,
       { method: "GET" }
-    ),
-  sendMessage: (content: string, orderCode?: string) =>
+    );
+  },
+  sendMessage: (content: string, orderCode?: string, replyToId?: string) =>
     request<{ message: SupportMessage }>("/chat/my/messages", {
       method: "POST",
-      body: JSON.stringify(orderCode ? { content, order_code: orderCode } : { content }),
+      body: JSON.stringify({
+        content,
+        ...(orderCode ? { order_code: orderCode } : {}),
+        ...(replyToId ? { reply_to_id: replyToId } : {}),
+      }),
     }),
 };
 
@@ -808,6 +820,7 @@ export interface WarrantyRecord {
   part_name: string;
   oem_number: string;
   brand_name: string;
+  quantity: number;
   warranty_months: number;
   status: "PENDING" | "ACTIVE" | "EXPIRED";
   vehicle_model: string;
@@ -818,6 +831,48 @@ export interface WarrantyRecord {
   activated_at?: string;
   expires_at?: string;
   created_at: string;
+}
+
+export interface WarrantyClaim {
+  id: string;
+  rma_code: string;
+  warranty_id: string;
+  warranty_code: string;
+  status:
+    | "PENDING_APPROVAL"
+    | "APPROVED_WAIT_SHIP"
+    | "IN_TRANSIT_TO_HUB"
+    | "RECEIVED_INSPECTING"
+    | "QUOTE_PENDING"
+    | "REPAIRING"
+    | "REPLACING"
+    | "SHIPPING_BACK"
+    | "COMPLETED"
+    | "REJECTED"
+    | "CANCELLED";
+  claim_quantity: number;
+  defect_group: string;
+  description: string;
+  media_urls: string[];
+  return_method: "SELF_SHIP" | "STORE_DROP_OFF" | "PICKUP_REQUEST";
+  inbound_tracking_code: string;
+  outbound_tracking_code: string;
+  quote_amount: number;
+  quote_note: string;
+  resolution_type: string;
+  replacement_serial: string;
+  reject_reason: string;
+  admin_note: string;
+  part_name?: string;
+  oem_number?: string;
+  order_code?: string;
+  vehicle_model?: string;
+  license_plate?: string;
+  vin?: string;
+  odometer_km?: string;
+  installed_garage?: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export const warrantyApi = {
@@ -843,6 +898,57 @@ export const warrantyApi = {
       {
         method: "POST",
         body: JSON.stringify(payload),
+      }
+    ),
+  uploadProof: async (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${getApiUrl()}/warranties/upload`, {
+      method: "POST",
+      credentials: "include",
+      body: form,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error?.message || "Upload failed");
+    }
+    return res.json() as Promise<{ url: string; mediaType: string }>;
+  },
+  createClaim: (
+    code: string,
+    payload: {
+      claim_quantity: number;
+      defect_group: string;
+      description: string;
+      media_urls: string[];
+      return_method: string;
+      vehicle_model?: string;
+      license_plate: string;
+      vin?: string;
+      odometer_km?: string;
+      installed_garage?: string;
+    }
+  ) =>
+    request<{ claim: WarrantyClaim }>(`/warranties/${encodeURIComponent(code)}/claims`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getMyClaims: () =>
+    request<{ claims: WarrantyClaim[] }>("/warranties/claims/my", { method: "GET" }),
+  submitInboundTracking: (rmaCode: string, trackingCode: string) =>
+    request<{ claim: WarrantyClaim }>(
+      `/warranties/claims/${encodeURIComponent(rmaCode)}/inbound-tracking`,
+      {
+        method: "POST",
+        body: JSON.stringify({ tracking_code: trackingCode }),
+      }
+    ),
+  submitQuoteDecision: (rmaCode: string, accept: boolean) =>
+    request<{ claim: WarrantyClaim }>(
+      `/warranties/claims/${encodeURIComponent(rmaCode)}/quote-decision`,
+      {
+        method: "POST",
+        body: JSON.stringify({ accept }),
       }
     ),
 };

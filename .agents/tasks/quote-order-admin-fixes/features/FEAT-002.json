@@ -1,0 +1,27 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Web frontend: wire FastQuoteModal to the real backend API (replace fake setTimeout + localStorage with FormData multipart POST), add real file picker for up to 3 images, and add a 'Lịch Sử Báo Giá' tab to the /ho-so profile page that shows the user's submitted quote requests with status and admin reply. Independent of FEAT-003 (touches only web/ files).",
+  "status": "pending",
+  "steps": [
+    "Add QuoteRequest interface and quoteApi to web/src/lib/api.ts. QuoteRequest interface: id, code, garageName, phone, vehicleInfo, partList, isUrgent (boolean), imageUrls: string[], status: 'PENDING'|'REPLIED'|'CLOSED', adminReply: string|null, repliedAt: string|null, userID: string|null, createdAt: string, updatedAt: string. quoteApi object: create(formData: FormData) uses raw fetch (NOT the request() helper — the helper forces Content-Type:application/json which breaks multipart) with method POST, body formData, credentials:'include', returns Promise<{quote: QuoteRequest}>. getMyQuotes() uses request<{quotes: QuoteRequest[]}>('/quotes/my', {method:'GET'}).",
+    "Add locale keys to web/src/locales/vi.json under fastQuote: uploadImages ('Đính kèm ảnh đăng kiểm hoặc phụ tùng cũ (tối đa 3 ảnh)'), selectedImages ('{count} ảnh đã chọn'), removeImage ('Xóa'), submitting ('Đang gửi...'), uploadError ('Không thể tải ảnh lên, nhưng yêu cầu đã được ghi nhận.'). Under hoSoPage add: tabQuotes ('Lịch Sử Báo Giá'), quoteHistoryTitle ('Lịch Sử Yêu Cầu Báo Giá Nhanh'), noQuotes ('Bạn chưa gửi yêu cầu báo giá nào.'), quoteStatusPending ('Đang chờ phản hồi'), quoteStatusReplied ('Đã có báo giá'), quoteStatusClosed ('Đã đóng'), quoteUrgentBadge ('Hỏa tốc 2H'), quoteReplyLabel ('Phản hồi từ KV:'). Mirror the same keys with English values in web/src/locales/en.json.",
+    "Rewrite web/src/features/quote/FastQuoteModal.tsx state and submission logic. Remove attachedFile: string|null state and localStorage block. Add selectedFiles: File[] state (max 3). Add a hidden <input type='file' id='quote-img-input' multiple accept='image/jpeg,image/png,image/webp'> element; wire a styled button to click it. On file input onChange: take up to 3 files, store in selectedFiles. Show selected file names with individual remove buttons (Xóa icon). In handleSubmit: build FormData — append garage_name, phone, vehicle_info, part_list, is_urgent string fields, then append each File under key 'images'; call quoteApi.create(fd); on success use response.quote.code as ticketCode; on error set a local submissionError state displayed inline in the form. Remove the entire fake setTimeout block and localStorage. Keep all string literals replaced with qdict keys (use newly added keys from step above for image section). Keep isSubmitting state to disable submit during the real async call.",
+    "Create web/src/features/garage/QuoteHistoryTab.tsx. Props: dict (ReturnType<typeof getDictionary>), quotes: QuoteRequest[]. Render a white rounded-2xl card matching the style of OrdersHistoryTab.tsx. Empty state uses dict.hoSoPage.noQuotes with a MessageSquare icon. For each quote: show date (toLocaleDateString vi-VN), garage name + phone, vehicle info (if set), part list (truncated to 100 chars with expand toggle using local boolean state), isUrgent badge using dict.hoSoPage.quoteUrgentBadge, up to 3 image thumbnails as 48x48px <img> tags wrapped in <a href target='_blank'> (use object-cover rounded-lg), status badge (slate-100/slate-700 for PENDING, emerald for REPLIED, sky for CLOSED) using dict.hoSoPage.quoteStatusPending/Replied/Closed, adminReply expandable block when non-null labeled dict.hoSoPage.quoteReplyLabel.",
+    "Update web/src/app/ho-so/page.tsx. Extend TabKey to include 'quotes'. Add userQuotes: QuoteRequest[] state. In the useEffect that fetches orders, also call quoteApi.getMyQuotes().then(res => setUserQuotes(res?.quotes ?? [])).catch(() => {}). In the sidebar nav buttons block add a 5th button for 'quotes' tab (after the maintenance button), using MessageSquare from lucide-react and dict.hoSoPage.tabQuotes label. In the content panel add {activeTab === 'quotes' && <QuoteHistoryTab dict={dict} quotes={userQuotes} />}. Import QuoteHistoryTab and MessageSquare."
+  ],
+  "acceptance_criteria": [
+    "`cd web && npx tsc --noEmit` produces no type errors",
+    "`cd web && npm run build` succeeds",
+    "FastQuoteModal renders a file input that accepts up to 3 images and shows selected file names",
+    "FastQuoteModal submit builds a FormData and calls POST /api/v1/quotes (no localStorage, no setTimeout)",
+    "/ho-so page renders a 5th tab 'Lịch Sử Báo Giá' that shows QuoteHistoryTab when active",
+    "QuoteHistoryTab renders each quote with status badge, parts list, and admin reply when present"
+  ],
+  "verification": [
+    "cd /home/kai/Personal/auto-parts/auto-parts/.worktrees/quote-order-admin-fixes/web && npx tsc --noEmit",
+    "cd /home/kai/Personal/auto-parts/auto-parts/.worktrees/quote-order-admin-fixes/web && npm run build"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

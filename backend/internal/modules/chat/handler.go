@@ -2,8 +2,11 @@ package chat
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/httpx"
@@ -28,6 +31,7 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 		cr.Use(authMiddleware)
 		cr.Get("/chat/my", h.GetMyChat)
 		cr.Post("/chat/my/messages", h.SendMyMessage)
+		cr.Get("/chat/stream", h.StreamMyChat)
 	})
 }
 
@@ -38,7 +42,24 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 		ar.Get("/chat/conversations", h.AdminListConversations)
 		ar.Get("/chat/conversations/{id}/messages", h.AdminGetMessages)
 		ar.Post("/chat/conversations/{id}/messages", h.AdminSendMessage)
+		ar.Get("/chat/stream", h.AdminStreamChat)
 	})
+}
+
+func parseChatPagination(r *http.Request) (*time.Time, int) {
+	limit := 30
+	if rawLimit := r.URL.Query().Get("limit"); rawLimit != "" {
+		if parsed, err := strconv.Atoi(rawLimit); err == nil && parsed > 0 && parsed <= 100 {
+			limit = parsed
+		}
+	}
+	var before *time.Time
+	if rawBefore := strings.TrimSpace(r.URL.Query().Get("before")); rawBefore != "" {
+		if t, err := time.Parse(time.RFC3339Nano, rawBefore); err == nil {
+			before = &t
+		}
+	}
+	return before, limit
 }
 
 // GetMyChat returns the authenticated user's support conversation and messages.
@@ -49,7 +70,8 @@ func (h *Handler) GetMyChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	markRead := r.URL.Query().Get("mark_read") != "false"
-	conv, msgs, err := h.svc.GetMyChat(r.Context(), actor.ID, markRead)
+	before, limit := parseChatPagination(r)
+	conv, msgs, hasMore, err := h.svc.GetMyChat(r.Context(), actor.ID, markRead, before, limit)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not load chat")
 		return
@@ -57,6 +79,7 @@ func (h *Handler) GetMyChat(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"conversation": conv,
 		"messages":     msgs,
+		"has_more":     hasMore,
 	})
 }
 
@@ -109,7 +132,8 @@ func (h *Handler) AdminGetMessages(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid conversation ID")
 		return
 	}
-	conv, msgs, err := h.svc.GetAdminMessages(r.Context(), convID)
+	before, limit := parseChatPagination(r)
+	conv, msgs, hasMore, err := h.svc.GetAdminMessages(r.Context(), convID, before, limit)
 	if err != nil {
 		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Conversation not found")
 		return
@@ -117,6 +141,7 @@ func (h *Handler) AdminGetMessages(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"conversation": conv,
 		"messages":     msgs,
+		"has_more":     hasMore,
 	})
 }
 
@@ -143,4 +168,60 @@ func (h *Handler) AdminSendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"message": msg})
+}
+
+// StreamMyChat pushes realtime chat updates for the authenticated customer via SSE.
+func (h *Handler) StreamMyChat(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.ID == uuid.Nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	ch, unsub := h.svc.Hub().SubscribeUser(actor.ID)
+	defer unsub()
+	writeSSE(w, r, ch)
+}
+
+// AdminStreamChat pushes realtime customer and order-card chat events to connected admins via SSE.
+func (h *Handler) AdminStreamChat(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin permission required")
+		return
+	}
+	ch, unsub := h.svc.Hub().SubscribeAdmin()
+	defer unsub()
+	writeSSE(w, r, ch)
+}
+
+func writeSSE(w http.ResponseWriter, r *http.Request, ch <-chan StreamEvent) {
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Time{})
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	_, _ = fmt.Fprint(w, ": connected\n\n")
+	_ = rc.Flush()
+
+	keepalive := time.NewTicker(25 * time.Second)
+	defer keepalive.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case evt := <-ch:
+			payload, err := json.Marshal(evt)
+			if err != nil {
+				continue
+			}
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", payload)
+			_ = rc.Flush()
+		case <-keepalive.C:
+			_, _ = fmt.Fprint(w, ": ping\n\n")
+			_ = rc.Flush()
+		}
+	}
 }

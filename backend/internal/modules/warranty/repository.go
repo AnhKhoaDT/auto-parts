@@ -2,11 +2,21 @@ package warranty
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	ErrWarrantyNotFound = errors.New("warranty not found")
+	ErrClaimNotFound    = errors.New("warranty claim not found")
+	ErrClaimAlreadyOpen = errors.New("warranty already has an open RMA claim")
 )
 
 // Repository handles PostgreSQL operations for electronic warranties.
@@ -21,7 +31,7 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 
 const warrantySelectCols = `
 	id, warranty_code, order_id, order_item_id, order_code, user_id, product_id,
-	part_name, oem_number, brand_name, warranty_months,
+	part_name, oem_number, brand_name, COALESCE(quantity, 1) AS quantity, warranty_months,
 	CASE
 		WHEN status = 'ACTIVE' AND expires_at IS NOT NULL AND expires_at < NOW() THEN 'EXPIRED'
 		ELSE status
@@ -34,19 +44,20 @@ func scanWarranty(scan func(dest ...any) error) (Warranty, error) {
 	var w Warranty
 	err := scan(
 		&w.ID, &w.WarrantyCode, &w.OrderID, &w.OrderItemID, &w.OrderCode, &w.UserID, &w.ProductID,
-		&w.PartName, &w.OEMNumber, &w.BrandName, &w.WarrantyMonths, &w.Status,
+		&w.PartName, &w.OEMNumber, &w.BrandName, &w.Quantity, &w.WarrantyMonths, &w.Status,
 		&w.VehicleModel, &w.LicensePlate, &w.VIN, &w.OdometerKM, &w.InstalledGarage,
 		&w.ActivatedAt, &w.ExpiresAt, &w.CreatedAt, &w.UpdatedAt,
 	)
 	return w, err
 }
 
-// CreateForOrder generates PENDING warranty records for every item in an order.
+// CreateForOrder generates ACTIVE warranty records with computed expiration for every item in an order.
 func (r *Repository) CreateForOrder(ctx context.Context, orderID uuid.UUID) error {
 	query := `
 		INSERT INTO warranties (
 			warranty_code, order_id, order_item_id, order_code, user_id, product_id,
-			part_name, oem_number, brand_name, warranty_months, status, created_at, updated_at
+			part_name, oem_number, brand_name, quantity, warranty_months, status,
+			activated_at, expires_at, created_at, updated_at
 		)
 		SELECT
 			'KV-WAR-' || TO_CHAR(o.created_at, 'YYYY') || '-' || UPPER(SUBSTRING(REPLACE(oi.id::TEXT, '-', ''), 1, 6)),
@@ -58,8 +69,11 @@ func (r *Repository) CreateForOrder(ctx context.Context, orderID uuid.UUID) erro
 			oi.product_name,
 			COALESCE(oi.oem_number, ''),
 			COALESCE(pt.brand_name, b.name, 'Phụ tùng Ô tô KV'),
+			GREATEST(1, oi.quantity),
 			COALESCE(NULLIF(pt.warranty_months, 0), NULLIF(p.warranty_months, 0), 12),
-			'PENDING',
+			'ACTIVE',
+			o.created_at,
+			o.created_at + make_interval(months => COALESCE(NULLIF(pt.warranty_months, 0), NULLIF(p.warranty_months, 0), 12)),
 			o.created_at,
 			NOW()
 		FROM order_items oi
@@ -161,4 +175,271 @@ func (r *Repository) Activate(ctx context.Context, code string, in ActivateInput
 		return nil, fmt.Errorf("activate warranty: %w", err)
 	}
 	return &w, nil
+}
+
+const claimSelectCols = `
+	c.id, c.rma_code, c.warranty_id, c.warranty_code, c.user_id, c.status,
+	COALESCE(c.claim_quantity, 1), c.defect_group, c.description, c.media_urls, c.return_method,
+	c.inbound_tracking_code, c.outbound_tracking_code, c.quote_amount, c.quote_note,
+	c.resolution_type, c.replacement_serial, c.reject_reason, c.admin_note, c.updated_by,
+	COALESCE(w.part_name, ''), COALESCE(w.oem_number, ''), COALESCE(w.order_code, ''),
+	COALESCE(NULLIF(c.vehicle_model, ''), w.vehicle_model, ''),
+	COALESCE(NULLIF(c.license_plate, ''), w.license_plate, ''),
+	COALESCE(NULLIF(c.vin, ''), w.vin, ''),
+	COALESCE(NULLIF(c.odometer_km, ''), w.odometer_km, ''),
+	COALESCE(NULLIF(c.installed_garage, ''), w.installed_garage, ''),
+	c.created_at, c.updated_at
+`
+
+func scanClaim(scan func(dest ...any) error) (WarrantyClaim, error) {
+	var c WarrantyClaim
+	err := scan(
+		&c.ID, &c.RMACode, &c.WarrantyID, &c.WarrantyCode, &c.UserID, &c.Status,
+		&c.ClaimQuantity, &c.DefectGroup, &c.Description, &c.MediaURLs, &c.ReturnMethod,
+		&c.InboundTrackingCode, &c.OutboundTrackingCode, &c.QuoteAmount, &c.QuoteNote,
+		&c.ResolutionType, &c.ReplacementSerial, &c.RejectReason, &c.AdminNote, &c.UpdatedBy,
+		&c.PartName, &c.OEMNumber, &c.OrderCode,
+		&c.VehicleModel, &c.LicensePlate, &c.VIN, &c.OdometerKM, &c.InstalledGarage,
+		&c.CreatedAt, &c.UpdatedAt,
+	)
+	if c.MediaURLs == nil {
+		c.MediaURLs = []string{}
+	}
+	return c, err
+}
+
+// GetWarrantyByCode fetches a single warranty record by its warranty_code.
+func (r *Repository) GetWarrantyByCode(ctx context.Context, code string) (*Warranty, error) {
+	query := `SELECT ` + warrantySelectCols + ` FROM warranties WHERE LOWER(warranty_code) = LOWER($1)`
+	w, err := scanWarranty(r.pool.QueryRow(ctx, query, strings.TrimSpace(code)).Scan)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrWarrantyNotFound
+		}
+		return nil, fmt.Errorf("get warranty by code: %w", err)
+	}
+	return &w, nil
+}
+
+// CreateClaim inserts a new RMA claim while enforcing the unique open-claim constraint.
+func (r *Repository) CreateClaim(ctx context.Context, w *Warranty, userID uuid.UUID, in CreateClaimInput) (*WarrantyClaim, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		id = uuid.New()
+	}
+	short := strings.ToUpper(strings.ReplaceAll(id.String(), "-", ""))[:6]
+	rmaCode := fmt.Sprintf("RMA-%s-%s", time.Now().UTC().Format("20060102"), short)
+
+	media := in.MediaURLs
+	if media == nil {
+		media = []string{}
+	}
+
+	insertQuery := `
+		INSERT INTO warranty_claims (
+			id, rma_code, warranty_id, warranty_code, user_id, status,
+			claim_quantity, defect_group, description, media_urls, return_method,
+			vehicle_model, license_plate, vin, odometer_km, installed_garage,
+			created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW())
+	`
+	_, err = r.pool.Exec(ctx, insertQuery,
+		id, rmaCode, w.ID, w.WarrantyCode, userID, ClaimPendingApproval,
+		in.ClaimQuantity, strings.TrimSpace(in.DefectGroup), strings.TrimSpace(in.Description), media, strings.TrimSpace(in.ReturnMethod),
+		strings.TrimSpace(in.VehicleModel), strings.ToUpper(strings.TrimSpace(in.LicensePlate)),
+		strings.ToUpper(strings.TrimSpace(in.VIN)), strings.TrimSpace(in.OdometerKM), strings.TrimSpace(in.InstalledGarage),
+	)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrClaimAlreadyOpen
+		}
+		return nil, fmt.Errorf("insert warranty claim: %w", err)
+	}
+	return r.GetClaimByID(ctx, id)
+}
+
+// GetClaimByID fetches a single RMA claim joined with warranty metadata.
+func (r *Repository) GetClaimByID(ctx context.Context, id uuid.UUID) (*WarrantyClaim, error) {
+	query := `SELECT ` + claimSelectCols + ` FROM warranty_claims c JOIN warranties w ON w.id = c.warranty_id WHERE c.id = $1`
+	c, err := scanClaim(r.pool.QueryRow(ctx, query, id).Scan)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrClaimNotFound
+		}
+		return nil, fmt.Errorf("get claim by id: %w", err)
+	}
+	return &c, nil
+}
+
+// GetClaimByRMACode fetches a single RMA claim by its public RMA code.
+func (r *Repository) GetClaimByRMACode(ctx context.Context, rmaCode string) (*WarrantyClaim, error) {
+	query := `SELECT ` + claimSelectCols + ` FROM warranty_claims c JOIN warranties w ON w.id = c.warranty_id WHERE LOWER(c.rma_code) = LOWER($1)`
+	c, err := scanClaim(r.pool.QueryRow(ctx, query, strings.TrimSpace(rmaCode)).Scan)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrClaimNotFound
+		}
+		return nil, fmt.Errorf("get claim by rma code: %w", err)
+	}
+	return &c, nil
+}
+
+// ListClaimsByUser returns all RMA claims submitted by userID.
+func (r *Repository) ListClaimsByUser(ctx context.Context, userID uuid.UUID) ([]WarrantyClaim, error) {
+	query := `
+		SELECT ` + claimSelectCols + `
+		FROM warranty_claims c
+		JOIN warranties w ON w.id = c.warranty_id
+		WHERE c.user_id = $1 OR w.user_id = $1
+		ORDER BY c.created_at DESC
+		LIMIT 100
+	`
+	rows, err := r.pool.Query(ctx, query, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list user claims: %w", err)
+	}
+	defer rows.Close()
+
+	list := make([]WarrantyClaim, 0)
+	for rows.Next() {
+		c, err := scanClaim(rows.Scan)
+		if err != nil {
+			return nil, fmt.Errorf("scan user claim: %w", err)
+		}
+		list = append(list, c)
+	}
+	return list, nil
+}
+
+// ListAllClaims returns RMA claims for admin operations with optional status and search filters.
+func (r *Repository) ListAllClaims(ctx context.Context, statusFilter, search string) ([]WarrantyClaim, error) {
+	query := `
+		SELECT ` + claimSelectCols + `
+		FROM warranty_claims c
+		JOIN warranties w ON w.id = c.warranty_id
+		WHERE ($1 = '' OR c.status = $1)
+		  AND (
+			$2 = ''
+			OR c.rma_code ILIKE '%' || $2 || '%'
+			OR c.warranty_code ILIKE '%' || $2 || '%'
+			OR w.order_code ILIKE '%' || $2 || '%'
+			OR w.part_name ILIKE '%' || $2 || '%'
+			OR w.license_plate ILIKE '%' || $2 || '%'
+		  )
+		ORDER BY c.created_at DESC
+		LIMIT 200
+	`
+	rows, err := r.pool.Query(ctx, query, strings.TrimSpace(statusFilter), strings.TrimSpace(search))
+	if err != nil {
+		return nil, fmt.Errorf("list all claims: %w", err)
+	}
+	defer rows.Close()
+
+	list := make([]WarrantyClaim, 0)
+	for rows.Next() {
+		c, err := scanClaim(rows.Scan)
+		if err != nil {
+			return nil, fmt.Errorf("scan admin claim: %w", err)
+		}
+		list = append(list, c)
+	}
+	return list, nil
+}
+
+// UpdateClaimInboundTracking sets the customer's return tracking code and advances to IN_TRANSIT_TO_HUB.
+func (r *Repository) UpdateClaimInboundTracking(ctx context.Context, id uuid.UUID, trackingCode string) (*WarrantyClaim, error) {
+	query := `
+		UPDATE warranty_claims
+		SET inbound_tracking_code = $2,
+		    status = $3,
+		    updated_at = NOW()
+		WHERE id = $1
+		RETURNING id
+	`
+	var updatedID uuid.UUID
+	if err := r.pool.QueryRow(ctx, query, id, strings.TrimSpace(trackingCode), ClaimInTransitToHub).Scan(&updatedID); err != nil {
+		return nil, fmt.Errorf("update inbound tracking: %w", err)
+	}
+	return r.GetClaimByID(ctx, updatedID)
+}
+
+// UpdateClaimStatus updates the RMA claim status and optional technician/shipping fields.
+func (r *Repository) UpdateClaimStatus(ctx context.Context, id uuid.UUID, nextStatus string, actorID *uuid.UUID, in AdminUpdateClaimStatusInput) (*WarrantyClaim, error) {
+	quoteAmt := int64(0)
+	hasQuote := false
+	if in.QuoteAmount != nil {
+		quoteAmt = *in.QuoteAmount
+		hasQuote = true
+	}
+
+	query := `
+		UPDATE warranty_claims
+		SET status = $2,
+		    quote_amount = CASE WHEN $3 THEN $4 ELSE quote_amount END,
+		    quote_note = CASE WHEN $5 <> '' THEN $5 ELSE quote_note END,
+		    resolution_type = CASE WHEN $6 <> '' THEN $6 ELSE resolution_type END,
+		    replacement_serial = CASE WHEN $7 <> '' THEN $7 ELSE replacement_serial END,
+		    outbound_tracking_code = CASE WHEN $8 <> '' THEN $8 ELSE outbound_tracking_code END,
+		    reject_reason = CASE WHEN $9 <> '' THEN $9 ELSE reject_reason END,
+		    admin_note = CASE WHEN $10 <> '' THEN $10 ELSE admin_note END,
+		    updated_by = $11,
+		    updated_at = NOW()
+		WHERE id = $1
+		RETURNING id
+	`
+	var updatedID uuid.UUID
+	err := r.pool.QueryRow(ctx, query,
+		id,
+		nextStatus,
+		hasQuote,
+		quoteAmt,
+		strings.TrimSpace(in.QuoteNote),
+		strings.TrimSpace(in.ResolutionType),
+		strings.TrimSpace(in.ReplacementSerial),
+		strings.TrimSpace(in.OutboundTrackingCode),
+		strings.TrimSpace(in.RejectReason),
+		strings.TrimSpace(in.AdminNote),
+		actorID,
+	).Scan(&updatedID)
+	if err != nil {
+		return nil, fmt.Errorf("update claim status: %w", err)
+	}
+	return r.GetClaimByID(ctx, updatedID)
+}
+
+// ListAllWarranties returns all warranty stickers for admin inspection with optional status and search filters.
+func (r *Repository) ListAllWarranties(ctx context.Context, statusFilter, search string) ([]Warranty, error) {
+	query := `
+		SELECT ` + warrantySelectCols + `
+		FROM warranties
+		WHERE ($1 = '' OR (
+			CASE WHEN status = 'ACTIVE' AND expires_at IS NOT NULL AND expires_at < NOW() THEN 'EXPIRED' ELSE status END
+		) = $1)
+		  AND (
+			$2 = ''
+			OR warranty_code ILIKE '%' || $2 || '%'
+			OR order_code ILIKE '%' || $2 || '%'
+			OR part_name ILIKE '%' || $2 || '%'
+			OR oem_number ILIKE '%' || $2 || '%'
+			OR license_plate ILIKE '%' || $2 || '%'
+		  )
+		ORDER BY created_at DESC
+		LIMIT 200
+	`
+	rows, err := r.pool.Query(ctx, query, strings.TrimSpace(statusFilter), strings.TrimSpace(search))
+	if err != nil {
+		return nil, fmt.Errorf("list all warranties: %w", err)
+	}
+	defer rows.Close()
+
+	list := make([]Warranty, 0)
+	for rows.Next() {
+		w, err := scanWarranty(rows.Scan)
+		if err != nil {
+			return nil, fmt.Errorf("scan admin warranty: %w", err)
+		}
+		list = append(list, w)
+	}
+	return list, nil
 }

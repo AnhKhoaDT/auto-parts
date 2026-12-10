@@ -23,6 +23,7 @@ import { warrantyApi, WarrantyRecord } from "@/lib/api";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
+import RmaSection from "@/features/warranty/RmaSection";
 
 function WarrantyContent() {
   const dict = getDictionary("vi");
@@ -158,23 +159,23 @@ function WarrantyContent() {
   const renderStatusBadge = (status: WarrantyRecord["status"]) => {
     if (status === "ACTIVE") {
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-slot)] bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
-          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0">
+          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
           <span>{wp.statusActive}</span>
         </span>
       );
     }
     if (status === "PENDING") {
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-slot)] bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
-          <Clock className="h-3.5 w-3.5 text-amber-600" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold whitespace-nowrap shrink-0">
+          <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
           <span>{wp.statusPending}</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-slot)] bg-rose-50 text-rose-800 border border-rose-200 text-xs font-semibold">
-        <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-xs font-semibold whitespace-nowrap shrink-0">
+        <AlertTriangle className="h-3.5 w-3.5 text-rose-600 shrink-0" />
         <span>{wp.statusExpired}</span>
       </span>
     );
@@ -387,119 +388,6 @@ function WarrantyContent() {
                     </div>
                   )}
                 </div>
-
-                {/* Activation Form when PENDING */}
-                {activeRecord.status === "PENDING" && (
-                  <form
-                    onSubmit={handleActivate}
-                    className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-6 space-y-4"
-                  >
-                    <div>
-                      <h3 className="text-base font-semibold text-[var(--foreground)]">
-                        {wp.activateSectionTitle}
-                      </h3>
-                      <p className="text-xs text-slate-500 mt-0.5">{wp.activateSubtitle}</p>
-                    </div>
-
-                    {activateError && (
-                      <div className="p-3 rounded-[var(--radius-field)] border border-rose-200 bg-rose-50 text-xs font-medium text-rose-700">
-                        {activateError}
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                          {wp.inputLicensePlate} *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={licensePlate}
-                          onChange={(e) => setLicensePlate(e.target.value)}
-                          placeholder={wp.inputLicensePlatePlaceholder}
-                          className="w-full min-h-[44px] px-3.5 rounded-[var(--radius-field)] border border-[var(--border)] bg-[var(--surface)] text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-600"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                          {wp.vehicleModelLabel}
-                        </label>
-                        <input
-                          type="text"
-                          value={vehicleModel}
-                          onChange={(e) => setVehicleModel(e.target.value)}
-                          placeholder={wp.vehicleModelPlaceholder}
-                          className="w-full min-h-[44px] px-3.5 rounded-[var(--radius-field)] border border-[var(--border)] bg-[var(--surface)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-600"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                          {wp.vin}
-                        </label>
-                        <input
-                          type="text"
-                          value={vin}
-                          onChange={(e) => setVin(e.target.value)}
-                          placeholder={wp.vinPlaceholder}
-                          className="w-full min-h-[44px] px-3.5 rounded-[var(--radius-field)] border border-[var(--border)] bg-[var(--surface)] text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-600"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                          {wp.inputOdometer}
-                        </label>
-                        <input
-                          type="text"
-                          value={odometer}
-                          onChange={(e) => setOdometer(e.target.value)}
-                          placeholder={wp.inputOdometerPlaceholder}
-                          className="w-full min-h-[44px] px-3.5 rounded-[var(--radius-field)] border border-[var(--border)] bg-[var(--surface)] text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-600"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                          {wp.inputGarage}
-                        </label>
-                        <input
-                          type="text"
-                          value={installedGarage}
-                          onChange={(e) => setInstalledGarage(e.target.value)}
-                          placeholder={wp.inputGaragePlaceholder}
-                          className="w-full min-h-[44px] px-3.5 rounded-[var(--radius-field)] border border-[var(--border)] bg-[var(--surface)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-600"
-                        />
-                      </div>
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={isActivating || !licensePlate.trim()}
-                      className="min-h-[44px] px-6 rounded-[var(--radius-field)] bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center gap-2 transition cursor-pointer"
-                    >
-                      {isActivating ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          <span>{wp.activating}</span>
-                        </>
-                      ) : (
-                        <>
-                          <ShieldCheck className="h-4 w-4" />
-                          <span>{wp.btnActivate}</span>
-                        </>
-                      )}
-                    </button>
-                  </form>
-                )}
-
-                {activateSuccess && (
-                  <div className="p-4 rounded-[var(--radius-card)] border border-emerald-200 bg-emerald-50 text-emerald-900 space-y-1">
-                    <p className="text-sm font-semibold flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      <span>{wp.activateSuccessTitle}</span>
-                    </p>
-                    <p className="text-xs text-emerald-800">{wp.activateSuccessDesc}</p>
-                  </div>
-                )}
               </>
             ) : hasSearched ? (
               <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-10 text-center space-y-2.5">
@@ -522,6 +410,9 @@ function WarrantyContent() {
                 </p>
               </div>
             )}
+
+            {/* RMA Submission & Tracking Section */}
+            <RmaSection user={user} activeRecord={activeRecord} wp={wp} />
 
             {/* Authenticated User's Order Warranties List */}
             {user && (
@@ -560,25 +451,31 @@ function WarrantyContent() {
                             <tr
                               key={w.id}
                               onClick={() => selectRecord(w)}
-                              className={`cursor-pointer transition ${
-                                isCurrent ? "bg-sky-50/70" : "hover:bg-slate-50"
+                              className={`cursor-pointer transition border-l-4 ${
+                                isCurrent
+                                  ? "bg-sky-50 border-l-sky-600"
+                                  : "bg-white border-l-transparent hover:bg-slate-50"
                               }`}
                             >
                               <td className="py-3.5 px-4">
-                                <span className="font-semibold text-[var(--foreground)] block">
+                                <span
+                                  className={`font-semibold block ${
+                                    isCurrent ? "text-sky-900" : "text-[var(--foreground)]"
+                                  }`}
+                                >
                                   {w.part_name}
                                 </span>
                                 <span className="text-xs font-mono tabular-nums text-slate-500">
                                   {w.warranty_code} {w.oem_number ? `• ${w.oem_number}` : ""}
                                 </span>
                               </td>
-                              <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-slate-700">
+                              <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
                                 #{w.order_code}
                               </td>
-                              <td className="py-3.5 px-4 font-display text-base font-bold tabular-nums text-[var(--foreground)]">
+                              <td className="py-3.5 px-4 font-display text-base font-bold tabular-nums text-[var(--foreground)] whitespace-nowrap">
                                 {w.warranty_months} {wp.monthsSuffix}
                               </td>
-                              <td className="py-3.5 px-4 text-right">
+                              <td className="py-3.5 px-4 text-right whitespace-nowrap">
                                 {renderStatusBadge(w.status)}
                               </td>
                             </tr>

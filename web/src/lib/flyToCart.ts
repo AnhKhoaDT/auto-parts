@@ -1,8 +1,17 @@
 // Animate a small dot flying from the clicked button to the header cart icon.
-export function triggerFlyToCart(sourceEl?: HTMLElement | null): void {
-  if (typeof window === "undefined") return;
+export function triggerFlyToCart(
+  sourceEl?: HTMLElement | null,
+  onComplete?: () => void
+): void {
+  if (typeof window === "undefined") {
+    onComplete?.();
+    return;
+  }
   const cartEl = document.getElementById("kv-header-cart-btn");
-  if (!cartEl) return;
+  if (!cartEl) {
+    onComplete?.();
+    return;
+  }
 
   const startRect = sourceEl?.getBoundingClientRect() ?? {
     left: window.innerWidth / 2,
@@ -48,8 +57,8 @@ export function triggerFlyToCart(sourceEl?: HTMLElement | null): void {
       },
     ],
     {
-      duration: 520,
-      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      duration: 900,
+      easing: "cubic-bezier(0.4, 0, 0.2, 1)",
     }
   );
 
@@ -61,7 +70,10 @@ export function triggerFlyToCart(sourceEl?: HTMLElement | null): void {
         { transform: "scale(1.18)" },
         { transform: "scale(1)" },
       ],
-      { duration: 240, easing: "ease-out" }
+      { duration: 320, easing: "ease-out" }
     );
+    if (onComplete) {
+      setTimeout(onComplete, 500);
+    }
   };
 }

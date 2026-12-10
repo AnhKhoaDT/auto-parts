@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/platform/authz"
@@ -27,14 +28,16 @@ func NewHandler(svc *Service) *Handler {
 
 // RegisterRoutes wires public and customer order endpoints into router.
 func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler, optionalAuth ...func(http.Handler) http.Handler) {
+	orderLimiter := httpx.RateLimit(20, time.Minute)
 	if len(optionalAuth) > 0 && optionalAuth[0] != nil {
-		r.With(optionalAuth[0]).Post("/orders", h.CreateOrder)
+		r.With(orderLimiter, optionalAuth[0]).Post("/orders", h.CreateOrder)
+		r.With(optionalAuth[0]).Get("/orders/{code}", h.GetOrderByCode)
 	} else {
-		r.Post("/orders", h.CreateOrder)
+		r.With(orderLimiter).Post("/orders", h.CreateOrder)
+		r.Get("/orders/{code}", h.GetOrderByCode)
 	}
 	r.Post("/orders/validate-coupon", h.ValidateCoupon)
 	r.Get("/coupons", h.GetActiveCoupons)
-	r.Get("/orders/{code}", h.GetOrderByCode)
 
 	// Authenticated customer endpoints
 	r.Group(func(cr chi.Router) {
@@ -155,7 +158,37 @@ func (h *Handler) GetOrderByCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Mask PII when public lookup is not authenticated as the order owner or Admin.
+	actor, actorErr := authz.GetActor(r.Context())
+	isOwner := actorErr == nil && actor.ID != uuid.Nil && order.UserID != nil && *order.UserID == actor.ID
+	isAdmin := actorErr == nil && strings.EqualFold(actor.Role, "ADMIN")
+	if !isOwner && !isAdmin {
+		masked := *order
+		masked.CustomerName = maskName(order.CustomerName)
+		masked.Phone = maskPhone(order.Phone)
+		masked.Address = "***"
+		masked.VATInfo = nil
+		httpx.JSON(w, http.StatusOK, map[string]any{"order": &masked})
+		return
+	}
+
 	httpx.JSON(w, http.StatusOK, map[string]any{"order": order})
+}
+
+func maskPhone(s string) string {
+	clean := strings.TrimSpace(s)
+	if len(clean) <= 5 {
+		return "***"
+	}
+	return clean[:3] + strings.Repeat("*", len(clean)-6) + clean[len(clean)-3:]
+}
+
+func maskName(s string) string {
+	runes := []rune(strings.TrimSpace(s))
+	if len(runes) <= 2 {
+		return "***"
+	}
+	return string(runes[:2]) + "***"
 }
 
 // AdminGetOverview returns summary counters and recent orders for dashboard.

@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   X,
   Shield,
+  ShieldCheck,
   MessageSquareText,
   MessageCircle,
   UserCog,
@@ -24,6 +25,7 @@ import type { AdminUser } from "@/lib/api";
 
 export type AdminTab =
   | "orders"
+  | "warranty"
   | "chat"
   | "notifications"
   | "vehicles"
@@ -45,6 +47,7 @@ interface AdminSidebarProps {
   onTabChange: (tab: AdminTab) => void;
   pendingOrdersCount: number;
   unreadNotificationsCount?: number;
+  unreadChatCount?: number;
   onLogout: () => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
@@ -60,6 +63,7 @@ export default function AdminSidebar({
   onTabChange,
   pendingOrdersCount,
   unreadNotificationsCount = 0,
+  unreadChatCount = 0,
   onLogout,
   isCollapsed,
   onToggleCollapse,
@@ -84,10 +88,16 @@ export default function AdminSidebar({
           badge: pendingOrdersCount > 0 ? pendingOrdersCount : null,
         },
         {
+          key: "warranty" as AdminTab,
+          label: dict.nav.warranty,
+          icon: ShieldCheck,
+          badge: null,
+        },
+        {
           key: "chat" as AdminTab,
           label: dict.nav.chat,
           icon: MessageCircle,
-          badge: null,
+          badge: unreadChatCount > 0 ? unreadChatCount : null,
         },
         {
           key: "notifications" as AdminTab,

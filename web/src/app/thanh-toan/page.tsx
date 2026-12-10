@@ -106,6 +106,14 @@ function CheckoutPageContent() {
   const [paymentExpiresAtMs, setPaymentExpiresAtMs] = useState<number | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState(600);
   const [orderCode, setOrderCode] = useState("");
+  const [confirmedOrder, setConfirmedOrder] = useState<{
+    orderCode: string;
+    fullName: string;
+    phone: string;
+    address: string;
+    totalAmount: number;
+    paymentMethod: "VIETQR" | "COD" | "DEBT";
+  } | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -388,6 +396,14 @@ function CheckoutPageContent() {
     }
 
     setOrderCode(newCode);
+    setConfirmedOrder({
+      orderCode: newCode,
+      fullName,
+      phone,
+      address: fullAddress,
+      totalAmount,
+      paymentMethod,
+    });
 
     // Save order record for fallback tracking
     const orderRecord = {
@@ -559,12 +575,14 @@ function CheckoutPageContent() {
             </h1>
             <p className="text-xs text-slate-500 mb-4">
               {cdict.orderSuccessSubtitle}{" "}
-              <span className="font-mono font-bold text-sky-600 text-sm">{orderCode}</span>
+              <span className="font-mono font-bold text-sky-600 text-sm">
+                {confirmedOrder?.orderCode ?? orderCode}
+              </span>
             </p>
 
             {/* Live Order Dispatch Progress Tracker */}
             <OrderStatusTracker
-              status={paymentMethod === "VIETQR" ? "CHO_THANH_TOAN" : "DANG_XU_LY"}
+              status={(confirmedOrder?.paymentMethod ?? paymentMethod) === "VIETQR" ? "CHO_THANH_TOAN" : "DANG_XU_LY"}
               dict={dict}
               className="mb-6 text-left"
             />
@@ -572,19 +590,21 @@ function CheckoutPageContent() {
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 text-left text-xs space-y-2 mb-6">
               <div className="flex justify-between">
                 <span className="text-slate-500">{cdict.customerLabel}</span>
-                <span className="font-bold text-slate-900">{fullName}</span>
+                <span className="font-bold text-slate-900">{confirmedOrder?.fullName ?? fullName}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">{cdict.phoneLabel}</span>
-                <span className="font-bold text-slate-900">{phone}</span>
+                <span className="font-bold text-slate-900">{confirmedOrder?.phone ?? phone}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">{cdict.addressLabel}</span>
-                <span className="font-bold text-slate-900 text-right">{address}</span>
+                <span className="font-bold text-slate-900 text-right">{confirmedOrder?.address ?? address}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-slate-200">
                 <span className="font-bold text-slate-900">{cdict.total}:</span>
-                <span className="font-black text-sky-600 text-sm">{formatVnd(totalAmount)}</span>
+                <span className="font-black text-sky-600 text-sm">
+                  {formatVnd(confirmedOrder?.totalAmount ?? totalAmount)}
+                </span>
               </div>
             </div>
 

@@ -71,6 +71,13 @@ type Service interface {
 
 	// Homepage unified overview
 	GetHomeOverview(ctx context.Context) (*HomeOverview, error)
+
+	SetMediaDeleter(d MediaDeleter)
+}
+
+// MediaDeleter removes obsolete uploaded media objects when replaced or deleted.
+type MediaDeleter interface {
+	DeleteByURL(ctx context.Context, rawURL string) error
 }
 
 // Cache defines Redis key-value caching contract for catalog services.
@@ -84,11 +91,17 @@ type Cache interface {
 type service struct {
 	repo  Repository
 	cache Cache
+	media MediaDeleter
 }
 
 // NewService instantiates a catalog domain service with repository and cache dependencies.
 func NewService(repo Repository, cache Cache) Service {
 	return &service{repo: repo, cache: cache}
+}
+
+// SetMediaDeleter attaches an optional object-storage cleaner for replaced media.
+func (s *service) SetMediaDeleter(d MediaDeleter) {
+	s.media = d
 }
 
 // GetCategories returns active automotive product categories.
@@ -308,13 +321,24 @@ func (s *service) CreateProduct(ctx context.Context, in CreateProductInput) (*Pr
 	return res, err
 }
 
-// UpdateProduct modifies product attributes and invalidates cache.
+// UpdateProduct modifies product attributes, cleans up replaced R2 media, and invalidates cache.
 func (s *service) UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProductInput) (*Product, error) {
+	prev, _ := s.repo.GetProductByID(ctx, id)
 	res, err := s.repo.UpdateProduct(ctx, id, in)
-	if err == nil && s.cache != nil {
-		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
-		_ = s.cache.Del(ctx, "catalog:home:overview")
-		_ = s.cache.FlushPattern(ctx, "etag:*")
+	if err == nil {
+		if prev != nil && s.media != nil {
+			if prev.ImageURL != nil && *prev.ImageURL != "" && (res.ImageURL == nil || *res.ImageURL != *prev.ImageURL) {
+				_ = s.media.DeleteByURL(ctx, *prev.ImageURL)
+			}
+			if prev.VideoURL != nil && *prev.VideoURL != "" && (res.VideoURL == nil || *res.VideoURL != *prev.VideoURL) {
+				_ = s.media.DeleteByURL(ctx, *prev.VideoURL)
+			}
+		}
+		if s.cache != nil {
+			_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+			_ = s.cache.Del(ctx, "catalog:home:overview")
+			_ = s.cache.FlushPattern(ctx, "etag:*")
+		}
 	}
 	return res, err
 }
@@ -330,13 +354,24 @@ func (s *service) AdjustProductStock(ctx context.Context, id uuid.UUID, in Adjus
 	return res, err
 }
 
-// DeleteProduct deletes a spare part record from PostgreSQL.
+// DeleteProduct deletes a spare part record from PostgreSQL and cleans up R2 media.
 func (s *service) DeleteProduct(ctx context.Context, id uuid.UUID) error {
+	prev, _ := s.repo.GetProductByID(ctx, id)
 	err := s.repo.DeleteProduct(ctx, id)
-	if err == nil && s.cache != nil {
-		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
-		_ = s.cache.Del(ctx, "catalog:home:overview")
-		_ = s.cache.FlushPattern(ctx, "etag:*")
+	if err == nil {
+		if prev != nil && s.media != nil {
+			if prev.ImageURL != nil && *prev.ImageURL != "" {
+				_ = s.media.DeleteByURL(ctx, *prev.ImageURL)
+			}
+			if prev.VideoURL != nil && *prev.VideoURL != "" {
+				_ = s.media.DeleteByURL(ctx, *prev.VideoURL)
+			}
+		}
+		if s.cache != nil {
+			_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+			_ = s.cache.Del(ctx, "catalog:home:overview")
+			_ = s.cache.FlushPattern(ctx, "etag:*")
+		}
 	}
 	return err
 }

@@ -258,37 +258,38 @@ export default function NotificationsManager({
           <p className="text-xs font-bold text-slate-600">{dict.notifications.emptyState}</p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
           {filteredNotifications.map((n) => (
             <div
               key={n.id}
-              className={`rounded-2xl border p-4 sm:p-5 transition-all flex flex-col sm:flex-row sm:items-start justify-between gap-4 ${
-                !n.is_read
-                  ? "bg-white border-sky-200 shadow-xs hover:border-sky-300 ring-1 ring-sky-100"
-                  : "bg-slate-50/70 border-slate-200 text-slate-600 hover:bg-white"
+              onClick={() => {
+                if (!n.is_read) onMarkAsRead(n.id);
+                setSelectedNotif(n);
+              }}
+              className={`px-4 sm:px-5 py-3.5 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer ${
+                !n.is_read ? "bg-sky-50/35 hover:bg-sky-50/60" : "bg-white hover:bg-slate-50"
               }`}
             >
-              <div className="flex items-start gap-3.5 flex-1 min-w-0">
-                <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl shrink-0 ${
-                    !n.is_read ? "bg-sky-50 border border-sky-100" : "bg-white border border-slate-200"
+              <div className="flex items-start gap-3 flex-1 min-w-0">
+                <span
+                  className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
+                    !n.is_read ? "bg-sky-600" : "bg-slate-300"
                   }`}
-                >
-                  {getTypeIcon(n.type)}
-                </div>
+                />
 
                 <div className="flex-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
-                      {getTypeName(n.type)}
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                    <h3
+                      className={`text-sm leading-snug ${
+                        !n.is_read ? "font-semibold text-slate-900" : "font-medium text-slate-700"
+                      }`}
+                    >
+                      {n.title}
+                    </h3>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      • {getTypeName(n.type)}
                     </span>
-                    {!n.is_read && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-black text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                        {dict.notifications.tabUnread}
-                      </span>
-                    )}
-                    <span className="text-[11px] text-slate-400 font-medium">
+                    <span className="text-[11px] text-slate-400 tabular-nums">
                       {new Date(n.created_at).toLocaleString("vi-VN", {
                         hour: "2-digit",
                         minute: "2-digit",
@@ -299,27 +300,21 @@ export default function NotificationsManager({
                     </span>
                   </div>
 
-                  <h3
-                    className={`text-sm tracking-tight mb-1 ${
-                      !n.is_read ? "font-black text-slate-900" : "font-bold text-slate-700"
-                    }`}
-                  >
-                    {n.title}
-                  </h3>
-
-                  <p className="text-xs text-slate-600 leading-relaxed">{n.message}</p>
+                  <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{n.message}</p>
                 </div>
               </div>
 
-              {/* Actions: Mark read/unread, View details, Delete */}
-              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center border-t sm:border-t-0 pt-2 sm:pt-0 w-full sm:w-auto justify-end">
+              <div
+                className="flex items-center gap-1 shrink-0 self-end sm:self-center"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <button
                   type="button"
                   onClick={() => {
                     if (!n.is_read) onMarkAsRead(n.id);
                     setSelectedNotif(n);
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-xs transition cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-sky-700 hover:bg-sky-50 inline-flex items-center gap-1 transition cursor-pointer"
                 >
                   <span>{dict.notifications.viewDetails}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -328,20 +323,21 @@ export default function NotificationsManager({
                 <button
                   type="button"
                   onClick={() => onMarkAsRead(n.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                  title={n.is_read ? dict.notifications.markAsUnread : dict.notifications.markAsRead}
+                  className={`p-1.5 rounded-lg transition cursor-pointer ${
                     !n.is_read
-                      ? "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
-                      : "bg-slate-100 hover:bg-slate-200 text-slate-600 border-transparent"
+                      ? "text-sky-700 hover:bg-sky-50"
+                      : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                   }`}
                 >
-                  {n.is_read ? dict.notifications.markAsUnread : dict.notifications.markAsRead}
+                  <CheckCircle2 className="h-4 w-4" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onDeleteNotification(n.id)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                  title="Xóa thông báo"
+                  title={dict.notifications.deleteAll}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

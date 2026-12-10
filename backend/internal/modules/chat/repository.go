@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,30 +65,34 @@ func (r *Repository) GetConversationByID(ctx context.Context, convID uuid.UUID) 
 	return &c, nil
 }
 
-// ListMessages returns chronological messages for a conversation.
-func (r *Repository) ListMessages(ctx context.Context, convID uuid.UUID) ([]Message, error) {
+// ListMessages returns up to limit chronological messages older than before, plus hasMore flag.
+func (r *Repository) ListMessages(ctx context.Context, convID uuid.UUID, before *time.Time, limit int) ([]Message, bool, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 30
+	}
 	query := `
-		SELECT id, conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot, created_at
+		SELECT id, conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot, reply_to_id, reply_preview, created_at
 		FROM support_messages
 		WHERE conversation_id = $1
-		ORDER BY created_at ASC
-		LIMIT 200
+		  AND ($2::timestamptz IS NULL OR created_at < $2)
+		ORDER BY created_at DESC
+		LIMIT $3
 	`
-	rows, err := r.pool.Query(ctx, query, convID)
+	rows, err := r.pool.Query(ctx, query, convID, before, limit+1)
 	if err != nil {
-		return nil, fmt.Errorf("list support messages: %w", err)
+		return nil, false, fmt.Errorf("list support messages: %w", err)
 	}
 	defer rows.Close()
 
-	msgs := make([]Message, 0)
+	msgs := make([]Message, 0, limit+1)
 	for rows.Next() {
 		var m Message
 		var snapRaw []byte
 		if err := rows.Scan(
 			&m.ID, &m.ConversationID, &m.SenderID, &m.SenderRole,
-			&m.MessageType, &m.Content, &m.OrderCode, &snapRaw, &m.CreatedAt,
+			&m.MessageType, &m.Content, &m.OrderCode, &snapRaw, &m.ReplyToID, &m.ReplyPreview, &m.CreatedAt,
 		); err != nil {
-			return nil, fmt.Errorf("scan support message: %w", err)
+			return nil, false, fmt.Errorf("scan support message: %w", err)
 		}
 		if len(snapRaw) > 0 {
 			var snap OrderSnapshot
@@ -97,7 +102,38 @@ func (r *Repository) ListMessages(ctx context.Context, convID uuid.UUID) ([]Mess
 		}
 		msgs = append(msgs, m)
 	}
-	return msgs, nil
+
+	hasMore := len(msgs) > limit
+	if hasMore {
+		msgs = msgs[:limit]
+	}
+	// Reverse DESC rows into chronological ASC order for UI rendering.
+	for i, j := 0, len(msgs)-1; i < j; i, j = i+1, j-1 {
+		msgs[i], msgs[j] = msgs[j], msgs[i]
+	}
+	return msgs, hasMore, nil
+}
+
+// GetReplyPreview returns a short text snippet for the referenced message inside convID.
+func (r *Repository) GetReplyPreview(ctx context.Context, convID, replyToID uuid.UUID) string {
+	var msgType, content, orderCode string
+	err := r.pool.QueryRow(
+		ctx,
+		`SELECT message_type, content, order_code FROM support_messages WHERE id = $1 AND conversation_id = $2`,
+		replyToID, convID,
+	).Scan(&msgType, &content, &orderCode)
+	if err != nil {
+		return ""
+	}
+	preview := strings.TrimSpace(content)
+	if msgType == "ORDER_CARD" && orderCode != "" {
+		preview = "#" + orderCode
+	}
+	runes := []rune(preview)
+	if len(runes) > 80 {
+		return string(runes[:80]) + "..."
+	}
+	return preview
 }
 
 // MarkReadByUser resets the user's unread counter for the conversation.
@@ -168,6 +204,8 @@ func (r *Repository) AppendMessage(
 	senderID *uuid.UUID,
 	senderRole, msgType, content, orderCode string,
 	snapshot *OrderSnapshot,
+	replyToID *uuid.UUID,
+	replyPreview string,
 ) (*Message, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -187,13 +225,13 @@ func (r *Repository) AppendMessage(
 	var snapRaw []byte
 	err = tx.QueryRow(
 		ctx,
-		`INSERT INTO support_messages (conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7)
-		 RETURNING id, conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot, created_at`,
-		convID, senderID, senderRole, msgType, content, orderCode, snapJSON,
+		`INSERT INTO support_messages (conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot, reply_to_id, reply_preview)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		 RETURNING id, conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot, reply_to_id, reply_preview, created_at`,
+		convID, senderID, senderRole, msgType, content, orderCode, snapJSON, replyToID, replyPreview,
 	).Scan(
 		&m.ID, &m.ConversationID, &m.SenderID, &m.SenderRole,
-		&m.MessageType, &m.Content, &m.OrderCode, &snapRaw, &m.CreatedAt,
+		&m.MessageType, &m.Content, &m.OrderCode, &snapRaw, &m.ReplyToID, &m.ReplyPreview, &m.CreatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("insert support message: %w", err)

@@ -137,7 +137,11 @@ export function useCart() {
     };
   }, [syncState]);
 
-  const addToCart = (newItem: Omit<CartItem, "quantity">, quantity = 1) => {
+  const addToCart = (
+    newItem: Omit<CartItem, "quantity">,
+    quantity = 1,
+    options?: { silentToast?: boolean }
+  ) => {
     const current = readCartFromStorage();
     const existingIndex = current.findIndex((i) => i.id === newItem.id);
 
@@ -153,7 +157,9 @@ export function useCart() {
 
     writeCartToStorage(updated);
     setItems(updated);
-    toast.success(`${getDictionary("vi").toast.addedToCart}: ${newItem.name}`);
+    if (!options?.silentToast) {
+      toast.success(`${getDictionary("vi").toast.addedToCart}: ${newItem.name}`);
+    }
   };
 
   const updateQuantity = (id: string, quantity: number) => {

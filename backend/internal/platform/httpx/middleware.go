@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -51,10 +53,34 @@ func Cors(next http.Handler) http.Handler {
 	})
 }
 
-// isAllowedOrigin permits local loopbacks and private network IP origins.
+// SecurityHeaders sets defensive HTTP response headers against sniffing, clickjacking, and downgrade attacks.
+func SecurityHeaders(isProd bool) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("X-Frame-Options", "DENY")
+			w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+			w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+			if isProd {
+				w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// isAllowedOrigin permits local loopbacks, private network IPs, and ALLOWED_ORIGINS entries.
 func isAllowedOrigin(origin string) bool {
 	if origin == "" {
 		return false
+	}
+
+	if rawAllowed := strings.TrimSpace(os.Getenv("ALLOWED_ORIGINS")); rawAllowed != "" {
+		for _, item := range strings.Split(rawAllowed, ",") {
+			if strings.EqualFold(strings.TrimSpace(item), origin) {
+				return true
+			}
+		}
 	}
 
 	u, err := url.Parse(origin)
