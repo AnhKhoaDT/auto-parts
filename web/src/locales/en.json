@@ -1244,5 +1244,34 @@
       "productsCount": "{count} products",
       "ordersCount": "{count} orders"
     }
+  },
+  "aiSearch": {
+    "triggerBtn": "Smart AI search for \"{query}\"",
+    "panelTitle": "AI Search Results",
+    "modeAiBadge": "AI Assist",
+    "modeFallbackBadge": "Keyword Match",
+    "closeBtn": "Close",
+    "loading": "Analyzing your request and matching inventory...",
+    "errorTitle": "Unable to complete AI search",
+    "errorDesc": "Something went wrong while connecting to the smart search service. Please try again.",
+    "retryBtn": "Retry",
+    "fallbackNotices": {
+      "ERR_AI_QUOTA_EXCEEDED": "You have reached today's AI search limit. Showing standard search results.",
+      "ERR_AI_BUDGET_EXCEEDED": "AI search temporarily reached the system budget limit. Showing standard search results.",
+      "ERR_AI_DISABLED": "AI search is currently disabled. Showing standard search results.",
+      "ERR_AI_UNAVAILABLE": "AI service is temporarily unavailable. Showing standard search results.",
+      "default": "Switched to standard catalog search results."
+    },
+    "clarificationLabel": "More vehicle details needed",
+    "caveatLabel": "Technical note",
+    "emptyTitle": "No matching parts found",
+    "emptyDesc": "Try specifying the vehicle make, model, year, mounting position, or an OEM code.",
+    "oemLabel": "OEM:",
+    "sellerLabel": "Seller:",
+    "stockCount": "{count} in stock",
+    "outOfStock": "Out of stock",
+    "confidenceVerified": "Verified fitment",
+    "confidenceUnverified": "Reference — verify VIN",
+    "addToCart": "Add to cart"
   }
 }

@@ -113,7 +113,13 @@ func (s *Service) CreateOrder(ctx context.Context, input CreateOrderInput, userI
 			if userID != nil {
 				uid = *userID
 			}
-			s.onOrderCreated(ctx, uid, order)
+			if len(order.SubOrders) > 0 {
+				for i := range order.SubOrders {
+					s.onOrderCreated(ctx, uid, &order.SubOrders[i])
+				}
+			} else {
+				s.onOrderCreated(ctx, uid, order)
+			}
 		}
 	}
 	return order, err

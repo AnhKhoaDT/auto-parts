@@ -35,10 +35,18 @@ type Order struct {
 	ID               uuid.UUID           `json:"id"`
 	OrderCode        string              `json:"orderCode"`
 	ParentOrderID    *uuid.UUID          `json:"parentOrderId,omitempty"`
+	GroupCode        string              `json:"groupCode,omitempty"`
+	GroupTotalAmount int64               `json:"groupTotalAmount,omitempty"`
 	SellerID         uuid.UUID           `json:"sellerId"`
 	CommissionRate   float64             `json:"commissionRate,omitempty"`
 	CommissionAmount int64               `json:"commissionAmount,omitempty"`
 	PaymentFlow      string              `json:"paymentFlow,omitempty"`
+	ShopName         string              `json:"shopName,omitempty"`
+	BankCode         string              `json:"bankCode,omitempty"`
+	BankName         string              `json:"bankName,omitempty"`
+	BankAccountNo    string              `json:"bankAccountNumber,omitempty"`
+	BankAccountName  string              `json:"bankAccountName,omitempty"`
+	SubOrders        []Order             `json:"subOrders,omitempty"`
 	UserID           *uuid.UUID          `json:"user_id,omitempty"`
 	CustomerName     string              `json:"customerName"`
 	Phone            string              `json:"phone"`

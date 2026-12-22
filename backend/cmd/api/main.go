@@ -130,7 +130,7 @@ func main() {
 	orderSvc.SetOrderCreatedHook(func(ctx context.Context, userID uuid.UUID, o *order.Order) {
 		_ = warrantySvc.CreateForOrder(ctx, o.ID)
 		if userID != uuid.Nil {
-			_ = chatSvc.SendOrderCard(ctx, userID, chat.OrderSnapshot{
+			_ = chatSvc.SendOrderCardToSeller(ctx, userID, o.SellerID, chat.OrderSnapshot{
 				OrderCode:     o.OrderCode,
 				TotalAmount:   o.TotalAmount,
 				Status:        o.Status,
@@ -177,6 +177,9 @@ func main() {
 		if cfg.EnableSellerMarketplace {
 			sellerHandler.RegisterPublicRoutes(api, authMiddleware)
 			sellerHandler.RegisterSellerPortalRoutes(api, authMiddleware, mediaHandler.UploadSellerMedia)
+			if cfg.EnableMultiPartyChat {
+				chatHandler.RegisterSellerRoutes(api, authMiddleware, sellerSvc.LookupApprovedSellerID)
+			}
 		}
 		if cfg.EnableB2BWholesale {
 			api.Group(func(b2bUser chi.Router) {

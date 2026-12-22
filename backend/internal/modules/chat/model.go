@@ -16,24 +16,29 @@ type OrderSnapshot struct {
 	CreatedAt     string `json:"created_at"`
 }
 
-// Conversation represents a customer or partner support thread with Admin.
+// Conversation represents a customer thread with Admin or a specific Seller.
 type Conversation struct {
-	ID                 uuid.UUID `json:"id"`
-	UserID             uuid.UUID `json:"user_id"`
-	UserName           string    `json:"user_name"`
-	UserEmail          string    `json:"user_email"`
-	UserPhone          string    `json:"user_phone"`
-	UserRole           string    `json:"user_role"`
-	PartnerCode        *string   `json:"partner_code,omitempty"`
-	PartnerName        *string   `json:"partner_name,omitempty"`
-	PartnerTier        *string   `json:"partner_tier,omitempty"`
-	PartnerStatus      *string   `json:"partner_status,omitempty"`
-	LastMessagePreview string    `json:"last_message_preview"`
-	LastMessageAt      time.Time `json:"last_message_at"`
-	UnreadAdminCount   int       `json:"unread_admin_count"`
-	UnreadUserCount    int       `json:"unread_user_count"`
-	CreatedAt          time.Time `json:"created_at"`
-	UpdatedAt          time.Time `json:"updated_at"`
+	ID                 uuid.UUID  `json:"id"`
+	ConversationType   string     `json:"conversation_type"`
+	SellerID           *uuid.UUID `json:"seller_id,omitempty"`
+	ShopName           string     `json:"shop_name,omitempty"`
+	ShopSlug           string     `json:"shop_slug,omitempty"`
+	UserID             uuid.UUID  `json:"user_id"`
+	UserName           string     `json:"user_name"`
+	UserEmail          string     `json:"user_email"`
+	UserPhone          string     `json:"user_phone"`
+	UserRole           string     `json:"user_role"`
+	PartnerCode        *string    `json:"partner_code,omitempty"`
+	PartnerName        *string    `json:"partner_name,omitempty"`
+	PartnerTier        *string    `json:"partner_tier,omitempty"`
+	PartnerStatus      *string    `json:"partner_status,omitempty"`
+	LastMessagePreview string     `json:"last_message_preview"`
+	LastMessageAt      time.Time  `json:"last_message_at"`
+	UnreadAdminCount   int        `json:"unread_admin_count"`
+	UnreadSellerCount  int        `json:"unread_seller_count"`
+	UnreadUserCount    int        `json:"unread_user_count"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 // Message represents a single text or order-card entry inside a conversation.

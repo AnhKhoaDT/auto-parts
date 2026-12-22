@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Package, ArrowRight } from "lucide-react";
+import { Package, ArrowRight, Sparkles } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { catalogApi } from "@/lib/api";
+import { FEATURE_FLAGS } from "@/lib/featureFlags";
+import { searchPartsWithAI, type AISearchResponse } from "@/lib/aiSearchApi";
+import AISearchResultsPanel from "@/features/search/AISearchResultsPanel";
 
 interface AutocompleteItem {
   slug: string;
@@ -30,7 +33,9 @@ export default function SearchAutocomplete({
   dict,
 }: SearchAutocompleteProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const aiReqIdRef = useRef(0);
   const sdict = dict.searchAutocomplete;
+  const adict = dict.aiSearch;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -52,7 +57,13 @@ export default function SearchAutocomplete({
   }, [isOpen, onClose]);
 
   const [matched, setMatched] = useState<AutocompleteItem[]>([]);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(false);
+  const [aiData, setAiData] = useState<AISearchResponse | null>(null);
+  const [aiTerm, setAiTerm] = useState("");
   const term = query.trim();
+
   useEffect(() => {
     if (!isOpen || term.length < 2) return;
     let cancelled = false;
@@ -81,7 +92,32 @@ export default function SearchAutocomplete({
       clearTimeout(timer);
     };
   }, [isOpen, term]);
+
   if (!isOpen || term.length < 2) return null;
+
+  const showAiPanel = aiOpen && aiTerm === term;
+
+  const runAiSearch = () => {
+    const reqId = ++aiReqIdRef.current;
+    setAiTerm(term);
+    setAiOpen(true);
+    setAiLoading(true);
+    setAiError(false);
+    searchPartsWithAI(term)
+      .then((res) => {
+        if (aiReqIdRef.current !== reqId) return;
+        setAiData(res);
+      })
+      .catch(() => {
+        if (aiReqIdRef.current !== reqId) return;
+        setAiError(true);
+      })
+      .finally(() => {
+        if (aiReqIdRef.current !== reqId) return;
+        setAiLoading(false);
+      });
+  };
+
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
 
@@ -140,7 +176,7 @@ export default function SearchAutocomplete({
         </div>
       )}
 
-            <Link
+      <Link
         href={`/phu-tung?q=${encodeURIComponent(query)}`}
         onClick={onClose}
         className="block px-4 py-2.5 bg-slate-50 hover:bg-sky-50 text-sky-700 text-xs font-bold transition text-center border-t border-slate-100"
@@ -150,6 +186,33 @@ export default function SearchAutocomplete({
           <ArrowRight className="h-3.5 w-3.5" />
         </span>
       </Link>
+
+      {FEATURE_FLAGS.aiSearch && (
+        <div className="border-t border-slate-200 bg-white">
+          <button
+            type="button"
+            onClick={runAiSearch}
+            className="w-full px-4 min-h-[44px] flex items-center justify-center gap-2 text-xs font-bold text-slate-900 hover:bg-sky-50 hover:text-sky-800 transition"
+          >
+            <Sparkles className="h-4 w-4 text-sky-700 shrink-0" />
+            <span className="truncate">
+              {adict.triggerBtn.replace("{query}", term)}
+            </span>
+          </button>
+
+          {showAiPanel && (
+            <AISearchResultsPanel
+              data={aiData}
+              loading={aiLoading}
+              error={aiError}
+              onRetry={runAiSearch}
+              onClose={() => setAiOpen(false)}
+              onNavigate={onClose}
+              dict={dict}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -99,13 +99,14 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		}
 		var unitPrice int64
 		var name, oem string
+		var sellerID uuid.UUID
 		if it.TierID != nil {
 			var tierProduct uuid.UUID
 			var retail, wholesale int64
 			var availableStock int
-			err := tx.QueryRow(ctx, `SELECT t.product_id, t.retail_price, t.wholesale_price, t.stock_quantity, p.name, p.oem_number
+			err := tx.QueryRow(ctx, `SELECT t.product_id, p.seller_id, t.retail_price, t.wholesale_price, t.stock_quantity, p.name, p.oem_number
 				FROM product_tiers t JOIN products p ON p.id = t.product_id WHERE t.id = $1 AND p.is_active FOR UPDATE OF t`, *it.TierID).
-				Scan(&tierProduct, &retail, &wholesale, &availableStock, &name, &oem)
+				Scan(&tierProduct, &sellerID, &retail, &wholesale, &availableStock, &name, &oem)
 			if err != nil {
 				return nil, fmt.Errorf("%w: unknown product tier", ErrInvalidOrder)
 			}
@@ -124,8 +125,8 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		} else if productID != nil {
 			var retail, wholesale int64
 			var availableStock int
-			err := tx.QueryRow(ctx, `SELECT retail_price, wholesale_price, stock_quantity, name, oem_number FROM products WHERE id = $1 AND is_active FOR UPDATE`, *productID).
-				Scan(&retail, &wholesale, &availableStock, &name, &oem)
+			err := tx.QueryRow(ctx, `SELECT seller_id, retail_price, wholesale_price, stock_quantity, name, oem_number FROM products WHERE id = $1 AND is_active FOR UPDATE`, *productID).
+				Scan(&sellerID, &retail, &wholesale, &availableStock, &name, &oem)
 			if err != nil {
 				return nil, fmt.Errorf("%w: unknown product", ErrInvalidOrder)
 			}
@@ -143,6 +144,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		items = append(items, OrderItem{
 			ID:          itemID,
 			OrderID:     orderID,
+			SellerID:    sellerID,
 			ProductID:   productID,
 			TierID:      it.TierID,
 			ProductName: name,
@@ -218,22 +220,40 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		garageID = &gID
 	}
 
-	orderQuery := `
-		INSERT INTO orders (id, order_code, user_id, garage_id, customer_name, phone, address, vin_note, total_amount, shipping_method, shipping_fee, discount_amount, coupon_code, payment_method, status, payment_expires_at, vat_info, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
-	`
-	_, err = tx.Exec(ctx, orderQuery, orderID, orderCode, userID, garageID, input.CustomerName, input.Phone, input.Address, input.VINNote, totalAmount, shippingMethod, shippingFee, discountAmount, appliedCoupon, input.PaymentMethod, status, paymentExpiresAt, vatJSON, now, now)
-	if err != nil {
-		return nil, fmt.Errorf("insert order header: %w", err)
+	groups := GroupItemsBySeller(items)
+	subtotals := make([]int64, len(groups))
+	for i, g := range groups {
+		subtotals[i] = g.Subtotal
 	}
+	discounts := AllocateDiscount(subtotals, discountAmount)
 
-	itemQuery := `
-		INSERT INTO order_items (id, order_id, product_id, tier_id, product_name, oem_number, quantity, unit_price, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-	`
-	for _, it := range items {
-		if _, err := tx.Exec(ctx, itemQuery, it.ID, orderID, it.ProductID, it.TierID, it.ProductName, it.OEMNumber, it.Quantity, it.UnitPrice, now); err != nil {
-			return nil, fmt.Errorf("insert order item %s: %w", it.ProductName, err)
+	var parentGroupID *uuid.UUID
+	var groupCode string
+	var grandTotal int64
+	if len(groups) > 1 {
+		gid := uuid.New()
+		groupCode = "CK-" + orderCode
+		parentGroupID = &gid
+		for i, g := range groups {
+			gShip := int64(0)
+			if !isGarage && g.Subtotal < freeThreshold {
+				if shippingMethod == "STANDARD" {
+					gShip = standardFee
+				} else {
+					gShip = expressFee
+				}
+			}
+			gt := g.Subtotal - discounts[i]
+			if gt < 0 {
+				gt = 0
+			}
+			grandTotal += gt + gShip
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO checkout_groups (id, group_code, user_id, total_amount, payment_method, status, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		`, gid, groupCode, userID, grandTotal, input.PaymentMethod, status, now, now); err != nil {
+			return nil, fmt.Errorf("insert checkout group: %w", err)
 		}
 	}
 
@@ -241,39 +261,133 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 	if userID != nil {
 		creatorActor = "USER"
 	}
-	if _, err := tx.Exec(
-		ctx,
-		`INSERT INTO order_status_history (order_id, status, note, actor, created_at) VALUES ($1, $2, '', $3, $4)`,
-		orderID, status, creatorActor, now,
-	); err != nil {
-		return nil, fmt.Errorf("insert order history: %w", err)
+
+	orderQuery := `
+		INSERT INTO orders (
+			id, order_code, parent_order_id, seller_id, user_id, garage_id,
+			customer_name, phone, address, vin_note, total_amount, shipping_method,
+			shipping_fee, discount_amount, coupon_code, commission_rate, commission_amount,
+			payment_flow, payment_method, status, payment_expires_at, vat_info, created_at, updated_at
+		) VALUES (
+			$1, $2, $3, $4, $5, $6,
+			$7, $8, $9, $10, $11, $12,
+			$13, $14, $15, $16, $17,
+			'DIRECT_SELLER', $18, $19, $20, $21, $22, $23
+		)
+	`
+	itemQuery := `
+		INSERT INTO order_items (id, order_id, seller_id, product_id, tier_id, product_name, oem_number, quantity, unit_price, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	`
+
+	subOrders := make([]Order, 0, len(groups))
+	for idx, g := range groups {
+		subID := orderID
+		subCode := orderCode
+		if len(groups) > 1 {
+			if idx > 0 {
+				subID = uuid.New()
+			}
+			subCode = fmt.Sprintf("%s-%d", orderCode, idx+1)
+		}
+
+		subShip := shippingFee
+		if len(groups) > 1 {
+			subShip = 0
+			if !isGarage && g.Subtotal < freeThreshold {
+				if shippingMethod == "STANDARD" {
+					subShip = standardFee
+				} else {
+					subShip = expressFee
+				}
+			}
+		}
+		subDisc := discounts[idx]
+		subTotal := g.Subtotal - subDisc
+		if subTotal < 0 {
+			subTotal = 0
+		}
+		subTotal += subShip
+
+		var shopName, bankCode, bankName, bankAccNo, bankAccName string
+		var commRate float64
+		_ = tx.QueryRow(ctx, `
+			SELECT shop_name, bank_code, bank_name, bank_account_number, bank_account_name, commission_rate
+			FROM sellers WHERE id = $1
+		`, g.SellerID).Scan(&shopName, &bankCode, &bankName, &bankAccNo, &bankAccName, &commRate)
+		commAmt := ComputeCommission(g.Subtotal-subDisc, commRate)
+
+		if _, err := tx.Exec(
+			ctx, orderQuery,
+			subID, subCode, parentGroupID, g.SellerID, userID, garageID,
+			input.CustomerName, input.Phone, input.Address, input.VINNote, subTotal, shippingMethod,
+			subShip, subDisc, appliedCoupon, commRate, commAmt,
+			input.PaymentMethod, status, paymentExpiresAt, vatJSON, now, now,
+		); err != nil {
+			return nil, fmt.Errorf("insert order header: %w", err)
+		}
+
+		subItems := make([]OrderItem, 0, len(g.Items))
+		for _, it := range g.Items {
+			it.OrderID = subID
+			if _, err := tx.Exec(ctx, itemQuery, it.ID, subID, it.SellerID, it.ProductID, it.TierID, it.ProductName, it.OEMNumber, it.Quantity, it.UnitPrice, now); err != nil {
+				return nil, fmt.Errorf("insert order item %s: %w", it.ProductName, err)
+			}
+			subItems = append(subItems, it)
+		}
+
+		if _, err := tx.Exec(
+			ctx,
+			`INSERT INTO order_status_history (order_id, status, note, actor, created_at) VALUES ($1, $2, '', $3, $4)`,
+			subID, status, creatorActor, now,
+		); err != nil {
+			return nil, fmt.Errorf("insert order history: %w", err)
+		}
+
+		subOrders = append(subOrders, Order{
+			ID:               subID,
+			OrderCode:        subCode,
+			ParentOrderID:    parentGroupID,
+			SellerID:         g.SellerID,
+			CommissionRate:   commRate,
+			CommissionAmount: commAmt,
+			PaymentFlow:      "DIRECT_SELLER",
+			ShopName:         shopName,
+			BankCode:         bankCode,
+			BankName:         bankName,
+			BankAccountNo:    bankAccNo,
+			BankAccountName:  bankAccName,
+			UserID:           userID,
+			CustomerName:     input.CustomerName,
+			Phone:            input.Phone,
+			Address:          input.Address,
+			VINNote:          input.VINNote,
+			TotalAmount:      subTotal,
+			ShippingMethod:   shippingMethod,
+			ShippingFee:      subShip,
+			DiscountAmount:   subDisc,
+			CouponCode:       appliedCoupon,
+			PaymentMethod:    input.PaymentMethod,
+			Status:           status,
+			PaymentExpiresAt: paymentExpiresAt,
+			VATInfo:          input.VATInfo,
+			Items:            subItems,
+			CreatedAt:        now,
+			UpdatedAt:        now,
+		})
 	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit order transaction: %w", err)
 	}
 
-	return &Order{
-		ID:               orderID,
-		OrderCode:        orderCode,
-		UserID:           userID,
-		CustomerName:     input.CustomerName,
-		Phone:            input.Phone,
-		Address:          input.Address,
-		VINNote:          input.VINNote,
-		TotalAmount:      totalAmount,
-		ShippingMethod:   shippingMethod,
-		ShippingFee:      shippingFee,
-		DiscountAmount:   discountAmount,
-		CouponCode:       appliedCoupon,
-		PaymentMethod:    input.PaymentMethod,
-		Status:           status,
-		PaymentExpiresAt: paymentExpiresAt,
-		VATInfo:          input.VATInfo,
-		Items:            items,
-		CreatedAt:        now,
-		UpdatedAt:        now,
-	}, nil
+	result := subOrders[0]
+	if len(subOrders) > 1 {
+		result.GroupCode = groupCode
+		result.GroupTotalAmount = grandTotal
+		result.SubOrders = subOrders
+	}
+	return &result, nil
 }
 
 // ListOrders fetches orders for admin portal with optional status filter and search query.

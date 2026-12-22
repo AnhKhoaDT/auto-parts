@@ -21,32 +21,53 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-// EnsureConversation returns an existing conversation ID for userID or creates one.
+// EnsureConversation returns an existing ADMIN conversation ID for userID or creates one.
 func (r *Repository) EnsureConversation(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := r.pool.QueryRow(
 		ctx,
-		`INSERT INTO support_conversations (user_id)
-		 VALUES ($1)
-		 ON CONFLICT (user_id) DO UPDATE SET updated_at = support_conversations.updated_at
+		`INSERT INTO support_conversations (user_id, conversation_type, seller_id)
+		 VALUES ($1, 'ADMIN', NULL)
+		 ON CONFLICT (user_id) WHERE conversation_type = 'ADMIN'
+		 DO UPDATE SET updated_at = support_conversations.updated_at
 		 RETURNING id`,
 		userID,
 	).Scan(&id)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("ensure conversation: %w", err)
+		return uuid.Nil, fmt.Errorf("ensure admin conversation: %w", err)
 	}
 	return id, nil
 }
 
-// GetConversationByID fetches a single conversation with user and B2B partner metadata.
+// EnsureSellerConversation returns or creates the conversation between userID and sellerID.
+func (r *Repository) EnsureSellerConversation(ctx context.Context, userID, sellerID uuid.UUID) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := r.pool.QueryRow(
+		ctx,
+		`INSERT INTO support_conversations (user_id, conversation_type, seller_id)
+		 VALUES ($1, 'SELLER', $2)
+		 ON CONFLICT (user_id, seller_id) WHERE conversation_type = 'SELLER'
+		 DO UPDATE SET updated_at = support_conversations.updated_at
+		 RETURNING id`,
+		userID, sellerID,
+	).Scan(&id)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("ensure seller conversation: %w", err)
+	}
+	return id, nil
+}
+
+// GetConversationByID fetches a single conversation with user, seller, and B2B partner metadata.
 func (r *Repository) GetConversationByID(ctx context.Context, convID uuid.UUID) (*Conversation, error) {
 	query := `
-		SELECT c.id, c.user_id, u.full_name, u.email, COALESCE(u.phone, ''), u.role,
+		SELECT c.id, c.conversation_type, c.seller_id, COALESCE(s.shop_name, ''), COALESCE(s.slug, ''),
+		       c.user_id, u.full_name, u.email, COALESCE(u.phone, ''), u.role,
 		       g.code, g.name, g.tier, g.status,
-		       c.last_message_preview, c.last_message_at, c.unread_admin_count, c.unread_user_count,
+		       c.last_message_preview, c.last_message_at, c.unread_admin_count, c.unread_seller_count, c.unread_user_count,
 		       c.created_at, c.updated_at
 		FROM support_conversations c
 		JOIN users u ON u.id = c.user_id
+		LEFT JOIN sellers s ON s.id = c.seller_id
 		LEFT JOIN LATERAL (
 			SELECT code, name, tier, status FROM b2b_garages WHERE user_id = u.id LIMIT 1
 		) g ON TRUE
@@ -54,15 +75,90 @@ func (r *Repository) GetConversationByID(ctx context.Context, convID uuid.UUID) 
 	`
 	var c Conversation
 	err := r.pool.QueryRow(ctx, query, convID).Scan(
-		&c.ID, &c.UserID, &c.UserName, &c.UserEmail, &c.UserPhone, &c.UserRole,
+		&c.ID, &c.ConversationType, &c.SellerID, &c.ShopName, &c.ShopSlug,
+		&c.UserID, &c.UserName, &c.UserEmail, &c.UserPhone, &c.UserRole,
 		&c.PartnerCode, &c.PartnerName, &c.PartnerTier, &c.PartnerStatus,
-		&c.LastMessagePreview, &c.LastMessageAt, &c.UnreadAdminCount, &c.UnreadUserCount,
+		&c.LastMessagePreview, &c.LastMessageAt, &c.UnreadAdminCount, &c.UnreadSellerCount, &c.UnreadUserCount,
 		&c.CreatedAt, &c.UpdatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get conversation by id: %w", err)
 	}
 	return &c, nil
+}
+
+// ListUserConversations returns the user's ADMIN thread plus all SELLER threads.
+func (r *Repository) ListUserConversations(ctx context.Context, userID uuid.UUID) ([]Conversation, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT c.id, c.conversation_type, c.seller_id, COALESCE(s.shop_name, ''), COALESCE(s.slug, ''),
+		       c.user_id, u.full_name, u.email, COALESCE(u.phone, ''), u.role,
+		       c.last_message_preview, c.last_message_at, c.unread_admin_count, c.unread_seller_count, c.unread_user_count,
+		       c.created_at, c.updated_at
+		FROM support_conversations c
+		JOIN users u ON u.id = c.user_id
+		LEFT JOIN sellers s ON s.id = c.seller_id
+		WHERE c.user_id = $1
+		ORDER BY (c.conversation_type = 'ADMIN') DESC, c.last_message_at DESC
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list user conversations: %w", err)
+	}
+	defer rows.Close()
+
+	convs := make([]Conversation, 0)
+	for rows.Next() {
+		var c Conversation
+		if err := rows.Scan(
+			&c.ID, &c.ConversationType, &c.SellerID, &c.ShopName, &c.ShopSlug,
+			&c.UserID, &c.UserName, &c.UserEmail, &c.UserPhone, &c.UserRole,
+			&c.LastMessagePreview, &c.LastMessageAt, &c.UnreadAdminCount, &c.UnreadSellerCount, &c.UnreadUserCount,
+			&c.CreatedAt, &c.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan user conversation: %w", err)
+		}
+		convs = append(convs, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate user conversations: %w", err)
+	}
+	return convs, nil
+}
+
+// ListSellerConversations returns customer threads belonging exclusively to sellerID.
+func (r *Repository) ListSellerConversations(ctx context.Context, sellerID uuid.UUID) ([]Conversation, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT c.id, c.conversation_type, c.seller_id, COALESCE(s.shop_name, ''), COALESCE(s.slug, ''),
+		       c.user_id, u.full_name, u.email, COALESCE(u.phone, ''), u.role,
+		       c.last_message_preview, c.last_message_at, c.unread_admin_count, c.unread_seller_count, c.unread_user_count,
+		       c.created_at, c.updated_at
+		FROM support_conversations c
+		JOIN users u ON u.id = c.user_id
+		JOIN sellers s ON s.id = c.seller_id
+		WHERE c.conversation_type = 'SELLER' AND c.seller_id = $1
+		ORDER BY c.last_message_at DESC
+	`, sellerID)
+	if err != nil {
+		return nil, fmt.Errorf("list seller conversations: %w", err)
+	}
+	defer rows.Close()
+
+	convs := make([]Conversation, 0)
+	for rows.Next() {
+		var c Conversation
+		if err := rows.Scan(
+			&c.ID, &c.ConversationType, &c.SellerID, &c.ShopName, &c.ShopSlug,
+			&c.UserID, &c.UserName, &c.UserEmail, &c.UserPhone, &c.UserRole,
+			&c.LastMessagePreview, &c.LastMessageAt, &c.UnreadAdminCount, &c.UnreadSellerCount, &c.UnreadUserCount,
+			&c.CreatedAt, &c.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan seller conversation: %w", err)
+		}
+		convs = append(convs, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate seller conversations: %w", err)
+	}
+	return convs, nil
 }
 
 // ListMessages returns up to limit chronological messages older than before, plus hasMore flag.
@@ -157,6 +253,14 @@ func (r *Repository) MarkReadByUser(ctx context.Context, convID uuid.UUID) error
 func (r *Repository) MarkReadByAdmin(ctx context.Context, convID uuid.UUID) error {
 	if _, err := r.pool.Exec(ctx, `UPDATE support_conversations SET unread_admin_count = 0 WHERE id = $1 AND unread_admin_count > 0`, convID); err != nil {
 		return fmt.Errorf("mark read by admin: %w", err)
+	}
+	return nil
+}
+
+// MarkReadBySeller resets the seller's unread counter for the conversation.
+func (r *Repository) MarkReadBySeller(ctx context.Context, convID uuid.UUID) error {
+	if _, err := r.pool.Exec(ctx, `UPDATE support_conversations SET unread_seller_count = 0 WHERE id = $1 AND unread_seller_count > 0`, convID); err != nil {
+		return fmt.Errorf("mark read by seller: %w", err)
 	}
 	return nil
 }
@@ -262,11 +366,17 @@ func (r *Repository) AppendMessage(
 	}
 
 	adminInc := 0
+	sellerInc := 0
 	userInc := 0
-	if senderRole == "ADMIN" {
+	if senderRole == "ADMIN" || senderRole == "SELLER" {
 		userInc = 1
 	} else {
-		adminInc = 1
+		var convType string
+		if err := tx.QueryRow(ctx, `SELECT conversation_type FROM support_conversations WHERE id = $1`, convID).Scan(&convType); err == nil && convType == "SELLER" {
+			sellerInc = 1
+		} else {
+			adminInc = 1
+		}
 	}
 
 	if _, err := tx.Exec(
@@ -275,10 +385,11 @@ func (r *Repository) AppendMessage(
 		 SET last_message_preview = $2,
 		     last_message_at = $3,
 		     unread_admin_count = unread_admin_count + $4,
-		     unread_user_count = unread_user_count + $5,
+		     unread_seller_count = unread_seller_count + $5,
+		     unread_user_count = unread_user_count + $6,
 		     updated_at = NOW()
 		 WHERE id = $1`,
-		convID, preview, m.CreatedAt, adminInc, userInc,
+		convID, preview, m.CreatedAt, adminInc, sellerInc, userInc,
 	); err != nil {
 		return nil, fmt.Errorf("update conversation summary: %w", err)
 	}

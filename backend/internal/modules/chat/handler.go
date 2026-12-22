@@ -41,7 +41,22 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 		cr.Use(authMiddleware)
 		cr.Get("/chat/my", h.GetMyChat)
 		cr.Post("/chat/my/messages", h.SendMyMessage)
+		cr.Get("/chat/conversations", h.ListMyConversations)
+		cr.Post("/chat/seller/{sellerID}/open", h.OpenSellerConversation)
+		cr.Get("/chat/conversations/{id}/messages", h.GetMyConversationMessages)
+		cr.Post("/chat/conversations/{id}/messages", h.SendMyConversationMessage)
 		cr.Get("/chat/stream", h.StreamMyChat)
+	})
+}
+
+// RegisterSellerRoutes mounts seller-scoped chat inbox endpoints under /api/v1/seller.
+func (h *Handler) RegisterSellerRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler, lookup authz.SellerLookupFunc) {
+	r.Route("/seller/chat", func(sr chi.Router) {
+		sr.Use(authMiddleware, authz.RequireRole("SELLER", "ADMIN"), authz.RequireApprovedSeller(lookup))
+		sr.Get("/conversations", h.SellerListConversations)
+		sr.Get("/conversations/{id}/messages", h.SellerGetMessages)
+		sr.Post("/conversations/{id}/messages", h.SellerSendMessage)
+		sr.Get("/stream", h.SellerStreamChat)
 	})
 }
 
@@ -122,6 +137,173 @@ func (h *Handler) SendMyMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"message": msg})
+}
+
+func (h *Handler) ListMyConversations(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	convs, err := h.svc.ListUserConversations(r.Context(), actor.ID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not list conversations")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"conversations": convs})
+}
+
+func (h *Handler) OpenSellerConversation(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	sellerID, err := uuid.Parse(chi.URLParam(r, "sellerID"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid seller ID")
+		return
+	}
+	conv, err := h.svc.OpenSellerConversation(r.Context(), actor.ID, sellerID)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "OPEN_FAILED", "Could not open seller conversation")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"conversation": conv})
+}
+
+func (h *Handler) GetMyConversationMessages(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	convID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid conversation ID")
+		return
+	}
+	before, limit := parseChatPagination(r)
+	conv, msgs, hasMore, err := h.svc.GetUserConversationMessages(r.Context(), actor.ID, convID, before, limit)
+	if err != nil {
+		if err.Error() == "forbidden" {
+			httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Conversation access denied")
+			return
+		}
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Conversation not found")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"conversation": conv, "messages": msgs, "has_more": hasMore})
+}
+
+func (h *Handler) SendMyConversationMessage(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	convID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid conversation ID")
+		return
+	}
+	var in SendMessageInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
+		return
+	}
+	msg, err := h.svc.SendUserConversationMessage(r.Context(), actor.ID, convID, in)
+	if err != nil {
+		if err.Error() == "forbidden" {
+			httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Conversation access denied")
+			return
+		}
+		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"message": msg})
+}
+
+func (h *Handler) SellerListConversations(w http.ResponseWriter, r *http.Request) {
+	sellerID, err := authz.GetSellerID(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NOT_APPROVED", "Approved seller required")
+		return
+	}
+	convs, err := h.svc.ListSellerConversations(r.Context(), sellerID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not list seller conversations")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"conversations": convs})
+}
+
+func (h *Handler) SellerGetMessages(w http.ResponseWriter, r *http.Request) {
+	sellerID, err := authz.GetSellerID(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NOT_APPROVED", "Approved seller required")
+		return
+	}
+	convID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid conversation ID")
+		return
+	}
+	before, limit := parseChatPagination(r)
+	conv, msgs, hasMore, err := h.svc.GetSellerConversationMessages(r.Context(), sellerID, convID, before, limit)
+	if err != nil {
+		if err.Error() == "forbidden" {
+			httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Conversation access denied")
+			return
+		}
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Conversation not found")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"conversation": conv, "messages": msgs, "has_more": hasMore})
+}
+
+func (h *Handler) SellerSendMessage(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	sellerID, err := authz.GetSellerID(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NOT_APPROVED", "Approved seller required")
+		return
+	}
+	convID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid conversation ID")
+		return
+	}
+	var in SendMessageInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
+		return
+	}
+	msg, err := h.svc.SendSellerMessage(r.Context(), actor.ID, sellerID, convID, in)
+	if err != nil {
+		if err.Error() == "forbidden" {
+			httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Conversation access denied")
+			return
+		}
+		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"message": msg})
+}
+
+func (h *Handler) SellerStreamChat(w http.ResponseWriter, r *http.Request) {
+	sellerID, err := authz.GetSellerID(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NOT_APPROVED", "Approved seller required")
+		return
+	}
+	ch, unsub := h.svc.Hub().SubscribeSeller(sellerID)
+	defer unsub()
+	writeSSE(w, r, ch)
 }
 
 // AdminListConversations lists support conversations for Admin with partner metadata.

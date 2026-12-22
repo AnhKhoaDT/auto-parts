@@ -1255,5 +1255,34 @@
       "productsCount": "{count} sản phẩm",
       "ordersCount": "{count} đơn hàng"
     }
+  },
+  "aiSearch": {
+    "triggerBtn": "Tìm thông minh bằng AI cho \"{query}\"",
+    "panelTitle": "Kết quả tìm kiếm AI",
+    "modeAiBadge": "Gợi ý AI",
+    "modeFallbackBadge": "Tìm từ khoá",
+    "closeBtn": "Đóng",
+    "loading": "Đang phân tích nhu cầu và đối chiếu kho phụ tùng...",
+    "errorTitle": "Không thể thực hiện tìm kiếm AI",
+    "errorDesc": "Đã xảy ra lỗi khi kết nối dịch vụ tìm kiếm thông minh. Vui lòng thử lại.",
+    "retryBtn": "Thử lại",
+    "fallbackNotices": {
+      "ERR_AI_QUOTA_EXCEEDED": "Bạn đã hết lượt tìm kiếm AI hôm nay. Đang hiển thị kết quả tìm kiếm thường.",
+      "ERR_AI_BUDGET_EXCEEDED": "Tính năng AI tạm thời đạt hạn mức hệ thống. Đang hiển thị kết quả tìm kiếm thường.",
+      "ERR_AI_DISABLED": "Tìm kiếm AI đang tạm tắt. Đang hiển thị kết quả tìm kiếm thường.",
+      "ERR_AI_UNAVAILABLE": "Dịch vụ AI tạm thời không khả dụng. Đang hiển thị kết quả tìm kiếm thường.",
+      "default": "Đang chuyển sang kết quả tìm kiếm thường từ kho phụ tùng."
+    },
+    "clarificationLabel": "Cần thêm thông tin xe",
+    "caveatLabel": "Lưu ý kỹ thuật",
+    "emptyTitle": "Chưa tìm thấy phụ tùng phù hợp",
+    "emptyDesc": "Hãy thử mô tả rõ hơn tên xe, đời xe, vị trí lắp hoặc nhập trực tiếp mã OEM.",
+    "oemLabel": "OEM:",
+    "sellerLabel": "Người bán:",
+    "stockCount": "Còn {count} sản phẩm",
+    "outOfStock": "Hết hàng",
+    "confidenceVerified": "Đã xác minh lắp vừa",
+    "confidenceUnverified": "Tham khảo — cần kiểm tra VIN",
+    "addToCart": "Thêm vào giỏ"
   }
 }
