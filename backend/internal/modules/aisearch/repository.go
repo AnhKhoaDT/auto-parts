@@ -44,6 +44,9 @@ func (r *Repository) LoadCatalogDTOs(ctx context.Context) ([]CatalogItemDTO, err
 		index[it.ID] = len(items)
 		items = append(items, it)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate catalog dtos: %w", err)
+	}
 
 	cRows, err := r.pool.Query(ctx, `
 		SELECT c.product_id, v.make, v.model, v.year_from, v.year_to,
@@ -51,17 +54,21 @@ func (r *Repository) LoadCatalogDTOs(ctx context.Context) ([]CatalogItemDTO, err
 		FROM product_vehicle_compatibilities c
 		JOIN vehicles v ON v.id = c.vehicle_id
 	`)
-	if err == nil {
-		defer cRows.Close()
-		for cRows.Next() {
-			var pid uuid.UUID
-			var cd CompatDTO
-			if err := cRows.Scan(&pid, &cd.Make, &cd.Model, &cd.YearFrom, &cd.YearTo, &cd.Position, &cd.Confidence); err == nil {
-				if idx, ok := index[pid]; ok {
-					items[idx].CompatList = append(items[idx].CompatList, cd)
-				}
+	if err != nil {
+		return nil, fmt.Errorf("load catalog compatibilities: %w", err)
+	}
+	defer cRows.Close()
+	for cRows.Next() {
+		var pid uuid.UUID
+		var cd CompatDTO
+		if err := cRows.Scan(&pid, &cd.Make, &cd.Model, &cd.YearFrom, &cd.YearTo, &cd.Position, &cd.Confidence); err == nil {
+			if idx, ok := index[pid]; ok {
+				items[idx].CompatList = append(items[idx].CompatList, cd)
 			}
 		}
+	}
+	if err := cRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate catalog compatibilities: %w", err)
 	}
 	return items, nil
 }
@@ -117,7 +124,8 @@ func (r *Repository) FallbackKeywordSearch(ctx context.Context, query string, li
 	if limit <= 0 || limit > 20 {
 		limit = 8
 	}
-	pattern := "%" + strings.TrimSpace(query) + "%"
+	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(query))
+	pattern := "%" + escaped + "%"
 	rows, err := r.pool.Query(ctx, `
 		SELECT p.id, p.name, p.slug, p.oem_number, p.grade, p.retail_price, p.stock_quantity,
 			COALESCE(p.image_url, ''), s.id, s.shop_name, s.slug,
@@ -132,9 +140,9 @@ func (r *Repository) FallbackKeywordSearch(ctx context.Context, query string, li
 		FROM products p
 		JOIN sellers s ON s.id = p.seller_id
 		WHERE p.is_active = TRUE AND (
-			unaccent(p.name) ILIKE unaccent($1)
-			OR p.oem_number ILIKE $1
-			OR p.sku ILIKE $1
+			unaccent(p.name) ILIKE unaccent($1) ESCAPE '\'
+			OR p.oem_number ILIKE $1 ESCAPE '\'
+			OR p.sku ILIKE $1 ESCAPE '\'
 		)
 		ORDER BY p.stock_quantity DESC, p.updated_at DESC
 		LIMIT $2
@@ -161,8 +169,15 @@ func (r *Repository) FallbackKeywordSearch(ctx context.Context, query string, li
 
 // LogSearch persists AI search telemetry.
 func (r *Repository) LogSearch(ctx context.Context, entry SearchLog) error {
-	idsJSON, _ := json.Marshal(entry.SelectedProductIDs)
-	_, err := r.pool.Exec(ctx, `
+	ids := entry.SelectedProductIDs
+	if ids == nil {
+		ids = []uuid.UUID{}
+	}
+	idsJSON, err := json.Marshal(ids)
+	if err != nil {
+		return fmt.Errorf("marshal selected product ids: %w", err)
+	}
+	_, err = r.pool.Exec(ctx, `
 		INSERT INTO ai_search_logs (
 			user_id, ip_hash, query, selected_product_ids, model,
 			prompt_tokens, cached_tokens, output_tokens, cost_usd, latency_ms

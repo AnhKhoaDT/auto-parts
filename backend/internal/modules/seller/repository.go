@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -67,6 +68,10 @@ func (r *Repository) Apply(ctx context.Context, userID uuid.UUID, in ApplySeller
 		&s.CommissionRate, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrAlreadyApplied
+		}
 		return nil, fmt.Errorf("insert seller: %w", err)
 	}
 	return &s, nil
@@ -176,6 +181,9 @@ func (r *Repository) ListAdmin(ctx context.Context, status string) ([]Seller, er
 		}
 		out = append(out, s)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate sellers: %w", err)
+	}
 	return out, nil
 }
 
@@ -211,9 +219,13 @@ func (r *Repository) UpdateStatus(ctx context.Context, sellerID uuid.UUID, newSt
 	var ownerEmail string
 	if s.UserID != nil {
 		if newStatus == StatusApproved {
-			_, _ = tx.Exec(ctx, `UPDATE users SET role = 'SELLER', updated_at = NOW() WHERE id = $1 AND role <> 'ADMIN'`, *s.UserID)
+			if _, err := tx.Exec(ctx, `UPDATE users SET role = 'SELLER', updated_at = NOW() WHERE id = $1 AND role NOT IN ('ADMIN', 'GARAGE')`, *s.UserID); err != nil {
+				return nil, "", fmt.Errorf("promote user role: %w", err)
+			}
 		}
-		_ = tx.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, *s.UserID).Scan(&ownerEmail)
+		if err := tx.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, *s.UserID).Scan(&ownerEmail); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, "", fmt.Errorf("fetch seller owner email: %w", err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -256,6 +268,9 @@ func (r *Repository) listProductsScoped(ctx context.Context, sellerID uuid.UUID,
 			return nil, fmt.Errorf("scan seller product: %w", err)
 		}
 		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate seller products: %w", err)
 	}
 	return out, nil
 }
@@ -307,11 +322,13 @@ func (r *Repository) CreateSellerProduct(ctx context.Context, sellerID uuid.UUID
 		if parseErr != nil {
 			continue
 		}
-		_, _ = tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			INSERT INTO product_vehicle_compatibilities (product_id, vehicle_id, position, confidence)
 			VALUES ($1, $2, 'FULL_VEHICLE', 'seller_declared')
 			ON CONFLICT (product_id, vehicle_id) DO NOTHING
-		`, id, vid)
+		`, id, vid); err != nil {
+			return nil, fmt.Errorf("insert compatibility: %w", err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -401,6 +418,9 @@ func (r *Repository) ListSellerOrders(ctx context.Context, sellerID uuid.UUID, s
 		}
 		out = append(out, o)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate seller orders: %w", err)
+	}
 	return out, nil
 }
 
@@ -463,10 +483,12 @@ func (r *Repository) UpdateSellerOrderStatus(ctx context.Context, sellerID uuid.
 	if err != nil {
 		return nil, fmt.Errorf("update seller order status: %w", err)
 	}
-	_, _ = tx.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO order_status_history (order_id, status, note, actor)
 		VALUES ($1, $2, 'Seller updated order status', 'SELLER')
-	`, orderID, newStatus)
+	`, orderID, newStatus); err != nil {
+		return nil, fmt.Errorf("insert order status history: %w", err)
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit seller order status: %w", err)

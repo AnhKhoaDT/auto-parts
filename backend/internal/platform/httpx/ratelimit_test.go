@@ -46,8 +46,9 @@ func TestExtractClientIPRespectsTrustedProxies(t *testing.T) {
 	t.Cleanup(func() { SetTrustedProxies(nil) })
 	req2 := httptest.NewRequest(http.MethodGet, "/", nil)
 	req2.RemoteAddr = "10.0.0.5:8080"
-	req2.Header.Set("X-Forwarded-For", "198.51.100.99, 10.0.0.5")
+	// Spoofed leftmost IP should be ignored; rightmost non-trusted IP wins.
+	req2.Header.Set("X-Forwarded-For", "1.2.3.4, 198.51.100.99, 10.0.0.5")
 	if got := extractClientIP(req2); got != "198.51.100.99" {
-		t.Fatalf("trusted proxy header ignored: got %q, want %q", got, "198.51.100.99")
+		t.Fatalf("trusted proxy header spoofing accepted: got %q, want %q", got, "198.51.100.99")
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -28,6 +27,23 @@ var allowedMediaTypes = map[string]string{
 	"video/mp4":       "video",
 	"video/webm":      "video",
 	"video/quicktime": "video",
+}
+
+var mediaExtensions = map[string]string{
+	"image/jpeg":      ".jpg",
+	"image/png":       ".png",
+	"image/webp":      ".webp",
+	"image/avif":      ".avif",
+	"video/mp4":       ".mp4",
+	"video/webm":      ".webm",
+	"video/quicktime": ".mov",
+}
+
+func safeExtensionForMIME(ct string) string {
+	if ext, ok := mediaExtensions[ct]; ok {
+		return ext
+	}
+	return ".bin"
 }
 
 var folderSegmentPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
@@ -136,7 +152,7 @@ func (h *MediaHandler) UploadSellerMedia(w http.ResponseWriter, r *http.Request)
 	}
 
 	folder := fmt.Sprintf("sellers/%s", sellerID.String())
-	ext := filepath.Ext(header.Filename)
+	ext := safeExtensionForMIME(ct)
 	objectKey := fmt.Sprintf("%s/%s-%s%s", folder, time.Now().Format("20060102"), uuid.New().String()[:8], ext)
 
 	var uploadedURL, provider string
@@ -189,7 +205,7 @@ func (h *MediaHandler) UploadCustomerProof(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	ext := filepath.Ext(header.Filename)
+	ext := safeExtensionForMIME(ct)
 	objectKey := fmt.Sprintf("rma-proof/%s-%s%s", time.Now().Format("20060102"), uuid.New().String()[:8], ext)
 
 	var uploadedURL, provider string
@@ -249,7 +265,7 @@ func (h *MediaHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ext := filepath.Ext(header.Filename)
+	ext := safeExtensionForMIME(ct)
 	objectKey := fmt.Sprintf("%s/%s-%s%s", folder, time.Now().Format("20060102"), uuid.New().String()[:8], ext)
 
 	var uploadedURL, provider string
@@ -316,7 +332,7 @@ func (h *MediaHandler) Presign(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_FOLDER", "Upload folder contains invalid characters")
 		return
 	}
-	ext := filepath.Ext(in.Filename)
+	ext := safeExtensionForMIME(in.ContentType)
 	objectKey := fmt.Sprintf("%s/%s-%s%s", folder, time.Now().Format("20060102"), uuid.New().String()[:8], ext)
 
 	putURL, publicURL, err := h.r2.PresignPutObject(objectKey, in.ContentType, 10*time.Minute)

@@ -3,6 +3,7 @@ package seller
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 )
@@ -14,6 +15,18 @@ var (
 	ErrForbidden      = errors.New("seller access forbidden")
 	ErrInvalidStatus  = errors.New("invalid status transition")
 )
+
+func isSafeHTTPURL(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return true
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return false
+	}
+	return (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
+}
 
 func validateApplyInput(in *ApplySellerInput) error {
 	in.ShopName = strings.TrimSpace(in.ShopName)
@@ -34,6 +47,9 @@ func validateApplyInput(in *ApplySellerInput) error {
 	}
 	if in.Address == "" {
 		return fmt.Errorf("%w: address is required", ErrInvalidInput)
+	}
+	if !isSafeHTTPURL(in.LogoURL) {
+		return fmt.Errorf("%w: logo_url must be http or https", ErrInvalidInput)
 	}
 	return nil
 }
@@ -63,6 +79,9 @@ func validateProductInput(in *UpsertSellerProductInput) error {
 	}
 	if in.WarrantyMonths < 0 {
 		in.WarrantyMonths = 0
+	}
+	if !isSafeHTTPURL(in.ImageURL) {
+		return fmt.Errorf("%w: image_url must be http or https", ErrInvalidInput)
 	}
 	return nil
 }

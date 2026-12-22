@@ -55,7 +55,7 @@ func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Ha
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip := extractClientIP(r)
+			ip := ExtractClientIP(r)
 			now := time.Now().UTC()
 
 			allowed, retryAfter := checkRedisRateLimit(r, ip, maxRequests, window, now)
@@ -93,7 +93,7 @@ func checkRedisRateLimit(r *http.Request, ip string, maxRequests int, window tim
 	}
 	windowSec := int64(window.Seconds())
 	if windowSec <= 0 {
-		windowSec = 60
+		windowSec = 1
 	}
 	bucket := now.Unix() / windowSec
 	key := fmt.Sprintf("rl:%s:%s:%d", r.URL.Path, ip, bucket)
@@ -151,17 +151,24 @@ func isTrustedProxy(ip net.IP) bool {
 	return false
 }
 
-func extractClientIP(r *http.Request) string {
+// ExtractClientIP returns the real client IP, walking X-Forwarded-For right-to-left only for trusted proxies.
+func ExtractClientIP(r *http.Request) string {
 	remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil || remoteHost == "" {
 		remoteHost = r.RemoteAddr
 	}
-	remoteIP := net.ParseIP(strings.TrimSpace(remoteHost))
+	remoteHost = strings.TrimSpace(remoteHost)
+	remoteIP := net.ParseIP(remoteHost)
 	if isTrustedProxy(remoteIP) {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")
-			if len(parts) > 0 {
-				if candidate := strings.TrimSpace(parts[0]); net.ParseIP(candidate) != nil {
+			for i := len(parts) - 1; i >= 0; i-- {
+				candidate := strings.TrimSpace(parts[i])
+				ip := net.ParseIP(candidate)
+				if ip == nil {
+					continue
+				}
+				if !isTrustedProxy(ip) {
 					return candidate
 				}
 			}
@@ -171,4 +178,8 @@ func extractClientIP(r *http.Request) string {
 		}
 	}
 	return remoteHost
+}
+
+func extractClientIP(r *http.Request) string {
+	return ExtractClientIP(r)
 }

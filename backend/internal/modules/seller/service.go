@@ -3,6 +3,8 @@ package seller
 import (
 	"context"
 	"fmt"
+	"html"
+	"log/slog"
 	"strings"
 
 	"autoparts-backend/internal/modules/audit"
@@ -100,8 +102,10 @@ func (s *Service) UpdateStatus(ctx context.Context, actorID uuid.UUID, actorEmai
 	}
 	if s.mailer != nil && s.mailer.IsConfigured() && ownerEmail != "" && (normalized == StatusApproved || normalized == StatusRejected) {
 		subject := "Cập nhật hồ sơ gian hàng - Phụ Tùng Ô Tô KV"
-		body := fmt.Sprintf(`<p>Xin chào,</p><p>Hồ sơ gian hàng <b>%s</b> đã chuyển sang trạng thái: <b>%s</b>.</p>`, updated.ShopName, normalized)
-		_ = s.mailer.SendNotification(ownerEmail, subject, body)
+		body := fmt.Sprintf(`<p>Xin chào,</p><p>Hồ sơ gian hàng <b>%s</b> đã chuyển sang trạng thái: <b>%s</b>.</p>`, html.EscapeString(updated.ShopName), html.EscapeString(normalized))
+		if mailErr := s.mailer.SendNotification(ownerEmail, subject, body); mailErr != nil {
+			slog.Warn("failed to send seller status email", "seller_id", updated.ID, "error", mailErr)
+		}
 	}
 	return updated, nil
 }

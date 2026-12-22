@@ -31,6 +31,7 @@ func (h *Handler) RegisterRoutes(r chi.Router, optionalAuth func(http.Handler) h
 }
 
 func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	var req SearchRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_BODY", "Invalid JSON payload")
@@ -38,7 +39,7 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var userID *uuid.UUID
-	ipHash := hashString(r.RemoteAddr)
+	ipHash := hashString(httpx.ExtractClientIP(r))
 	subjectKey := "ip:" + ipHash
 	if actor, err := authz.GetActor(r.Context()); err == nil && actor.ID != uuid.Nil {
 		id := actor.ID

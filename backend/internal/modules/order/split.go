@@ -2,6 +2,7 @@ package order
 
 import (
 	"math"
+	"math/big"
 	"sort"
 
 	"github.com/google/uuid"
@@ -58,12 +59,16 @@ func AllocateDiscount(subtotals []int64, totalDiscount int64) []int64 {
 	if totalDiscount > sum {
 		totalDiscount = sum
 	}
+	bigDiscount := big.NewInt(totalDiscount)
+	bigSum := big.NewInt(sum)
 	var allocated int64
 	for i := 0; i < n-1; i++ {
 		if subtotals[i] <= 0 {
 			continue
 		}
-		share := (totalDiscount * subtotals[i]) / sum
+		shareBig := new(big.Int).Mul(bigDiscount, big.NewInt(subtotals[i]))
+		shareBig.Quo(shareBig, bigSum)
+		share := shareBig.Int64()
 		if share > subtotals[i] {
 			share = subtotals[i]
 		}

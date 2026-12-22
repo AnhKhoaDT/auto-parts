@@ -141,17 +141,34 @@ func (c *Client) Ping(ctx context.Context) error {
 	return c.rdb.Ping(ctx).Err()
 }
 
-// IncrWithTTL atomically increments key and sets ttl when the counter is newly created.
+var incrWithTTLLua = goredis.NewScript(`
+local current = redis.call("INCR", KEYS[1])
+if current == 1 then
+  redis.call("EXPIRE", KEYS[1], ARGV[1])
+end
+return current
+`)
+
+var incrFloatWithTTLLua = goredis.NewScript(`
+local val = redis.call("INCRBYFLOAT", KEYS[1], ARGV[1])
+if redis.call("TTL", KEYS[1]) < 0 then
+  redis.call("EXPIRE", KEYS[1], ARGV[2])
+end
+return val
+`)
+
+// IncrWithTTL atomically increments key and sets ttl when newly created.
 func (c *Client) IncrWithTTL(ctx context.Context, key string, ttl time.Duration) (int64, error) {
 	if c == nil || c.rdb == nil {
 		return 0, fmt.Errorf("redis client is nil")
 	}
-	count, err := c.rdb.Incr(ctx, key).Result()
+	secs := int64(ttl.Seconds())
+	if secs < 1 {
+		secs = 1
+	}
+	count, err := incrWithTTLLua.Run(ctx, c.rdb, []string{key}, secs).Int64()
 	if err != nil {
 		return 0, fmt.Errorf("redis incr: %w", err)
-	}
-	if count == 1 {
-		_ = c.rdb.Expire(ctx, key, ttl).Err()
 	}
 	return count, nil
 }
@@ -161,12 +178,13 @@ func (c *Client) IncrFloatWithTTL(ctx context.Context, key string, delta float64
 	if c == nil || c.rdb == nil {
 		return 0, fmt.Errorf("redis client is nil")
 	}
-	val, err := c.rdb.IncrByFloat(ctx, key, delta).Result()
+	secs := int64(ttl.Seconds())
+	if secs < 1 {
+		secs = 1
+	}
+	val, err := incrFloatWithTTLLua.Run(ctx, c.rdb, []string{key}, delta, secs).Float64()
 	if err != nil {
 		return 0, fmt.Errorf("redis incrbyfloat: %w", err)
-	}
-	if ttlRemaining, err := c.rdb.TTL(ctx, key).Result(); err == nil && ttlRemaining < 0 {
-		_ = c.rdb.Expire(ctx, key, ttl).Err()
 	}
 	return val, nil
 }

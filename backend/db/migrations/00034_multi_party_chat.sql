@@ -13,7 +13,10 @@ ALTER TABLE support_conversations
     DROP CONSTRAINT IF EXISTS chk_conv_type;
 
 ALTER TABLE support_conversations
-    ADD CONSTRAINT chk_conv_type CHECK (conversation_type IN ('ADMIN', 'SELLER'));
+    ADD CONSTRAINT chk_conv_type CHECK (
+        (conversation_type = 'ADMIN' AND seller_id IS NULL)
+        OR (conversation_type = 'SELLER' AND seller_id IS NOT NULL)
+    );
 
 -- Existing rows remain ADMIN conversations with seller_id = NULL.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_conv_user_admin
