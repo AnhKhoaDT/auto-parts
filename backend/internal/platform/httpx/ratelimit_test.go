@@ -8,6 +8,7 @@ import (
 )
 
 func TestRateLimitBlocksExcessRequests(t *testing.T) {
+	SetTrustedProxies(nil)
 	limiter := RateLimit(2, time.Minute)
 	handler := limiter(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -29,5 +30,24 @@ func TestRateLimitBlocksExcessRequests(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("expected 429 on 3rd request, got %d", rec.Code)
+	}
+}
+
+func TestExtractClientIPRespectsTrustedProxies(t *testing.T) {
+	SetTrustedProxies(nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "203.0.113.5:4321"
+	req.Header.Set("X-Forwarded-For", "198.51.100.99")
+	if got := extractClientIP(req); got != "203.0.113.5" {
+		t.Fatalf("untrusted proxy spoof accepted: got %q, want %q", got, "203.0.113.5")
+	}
+
+	SetTrustedProxies([]string{"10.0.0.0/8"})
+	t.Cleanup(func() { SetTrustedProxies(nil) })
+	req2 := httptest.NewRequest(http.MethodGet, "/", nil)
+	req2.RemoteAddr = "10.0.0.5:8080"
+	req2.Header.Set("X-Forwarded-For", "198.51.100.99, 10.0.0.5")
+	if got := extractClientIP(req2); got != "198.51.100.99" {
+		t.Fatalf("trusted proxy header ignored: got %q, want %q", got, "198.51.100.99")
 	}
 }

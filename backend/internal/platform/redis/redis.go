@@ -141,6 +141,36 @@ func (c *Client) Ping(ctx context.Context) error {
 	return c.rdb.Ping(ctx).Err()
 }
 
+// IncrWithTTL atomically increments key and sets ttl when the counter is newly created.
+func (c *Client) IncrWithTTL(ctx context.Context, key string, ttl time.Duration) (int64, error) {
+	if c == nil || c.rdb == nil {
+		return 0, fmt.Errorf("redis client is nil")
+	}
+	count, err := c.rdb.Incr(ctx, key).Result()
+	if err != nil {
+		return 0, fmt.Errorf("redis incr: %w", err)
+	}
+	if count == 1 {
+		_ = c.rdb.Expire(ctx, key, ttl).Err()
+	}
+	return count, nil
+}
+
+// IncrFloatWithTTL atomically adds delta to a float key and sets ttl if missing.
+func (c *Client) IncrFloatWithTTL(ctx context.Context, key string, delta float64, ttl time.Duration) (float64, error) {
+	if c == nil || c.rdb == nil {
+		return 0, fmt.Errorf("redis client is nil")
+	}
+	val, err := c.rdb.IncrByFloat(ctx, key, delta).Result()
+	if err != nil {
+		return 0, fmt.Errorf("redis incrbyfloat: %w", err)
+	}
+	if ttlRemaining, err := c.rdb.TTL(ctx, key).Result(); err == nil && ttlRemaining < 0 {
+		_ = c.rdb.Expire(ctx, key, ttl).Err()
+	}
+	return val, nil
+}
+
 // Close gracefully closes the Redis client connection pool.
 func (c *Client) Close() error {
 	if c == nil || c.rdb == nil {

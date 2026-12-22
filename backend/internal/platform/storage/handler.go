@@ -1,10 +1,14 @@
 package storage
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -24,6 +28,63 @@ var allowedMediaTypes = map[string]string{
 	"video/mp4":       "video",
 	"video/webm":      "video",
 	"video/quicktime": "video",
+}
+
+var folderSegmentPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+// SanitizeFolder normalizes an upload folder path and rejects traversal or invalid segments.
+func SanitizeFolder(raw, fallback string) (string, error) {
+	cleaned := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
+	cleaned = strings.Trim(cleaned, "/")
+	if cleaned == "" {
+		return fallback, nil
+	}
+	parts := strings.Split(cleaned, "/")
+	safeParts := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p == "" || p == "." || p == ".." || !folderSegmentPattern.MatchString(p) {
+			return "", fmt.Errorf("invalid folder segment")
+		}
+		safeParts = append(safeParts, p)
+	}
+	return strings.Join(safeParts, "/"), nil
+}
+
+// DetectMediaType inspects magic bytes rather than trusting the client Content-Type header.
+func DetectMediaType(file multipart.File) (io.Reader, string, string, error) {
+	sniff := make([]byte, 512)
+	n, err := file.Read(sniff)
+	if err != nil && err != io.EOF {
+		return nil, "", "", fmt.Errorf("read upload header: %w", err)
+	}
+	head := sniff[:n]
+	detected := detectSignature(head)
+	if detected == "" {
+		detected = strings.Split(http.DetectContentType(head), ";")[0]
+	}
+	mediaKind, ok := allowedMediaTypes[detected]
+	if !ok {
+		return nil, "", "", fmt.Errorf("unsupported media type: %s", detected)
+	}
+	reader := io.MultiReader(bytes.NewReader(head), file)
+	return reader, detected, mediaKind, nil
+}
+
+func detectSignature(b []byte) string {
+	if len(b) >= 12 && bytes.Equal(b[4:8], []byte("ftyp")) {
+		brand := string(b[8:12])
+		if brand == "avif" || brand == "avis" {
+			return "image/avif"
+		}
+		if brand == "qt  " {
+			return "video/quicktime"
+		}
+		return "video/mp4"
+	}
+	if len(b) >= 4 && bytes.Equal(b[:4], []byte{0x1A, 0x45, 0xDF, 0xA3}) {
+		return "video/webm"
+	}
+	return ""
 }
 
 // MediaHandler handles authenticated admin image & video uploads to R2 or Cloudinary.
@@ -68,9 +129,8 @@ func (h *MediaHandler) UploadCustomerProof(w http.ResponseWriter, r *http.Reques
 	}
 	defer file.Close()
 
-	ct := header.Header.Get("Content-Type")
-	mediaKind, ok := allowedMediaTypes[ct]
-	if !ok {
+	reader, ct, mediaKind, err := DetectMediaType(file)
+	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "UNSUPPORTED_MEDIA", "Only JPG, PNG, WEBP, AVIF, MP4, WEBM, MOV are supported")
 		return
 	}
@@ -80,10 +140,10 @@ func (h *MediaHandler) UploadCustomerProof(w http.ResponseWriter, r *http.Reques
 
 	var uploadedURL, provider string
 	if h.r2 != nil && h.r2.IsConfigured() {
-		uploadedURL, err = h.r2.UploadObject(r.Context(), file, objectKey, ct)
+		uploadedURL, err = h.r2.UploadObject(r.Context(), reader, objectKey, ct)
 		provider = "cloudflare_r2"
 	} else if h.cloudinary != nil && h.cloudinary.IsConfigured() && mediaKind == "image" {
-		uploadedURL, err = h.cloudinary.UploadImage(r.Context(), file, header.Filename, "rma-proof")
+		uploadedURL, err = h.cloudinary.UploadImage(r.Context(), reader, header.Filename, "rma-proof")
 		provider = "cloudinary"
 	} else {
 		httpx.Error(w, http.StatusServiceUnavailable, "ERR_STORAGE_NOT_CONFIGURED", "Storage is not configured")
@@ -123,16 +183,16 @@ func (h *MediaHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	ct := header.Header.Get("Content-Type")
-	mediaKind, ok := allowedMediaTypes[ct]
-	if !ok {
+	reader, ct, mediaKind, err := DetectMediaType(file)
+	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "UNSUPPORTED_MEDIA", "Only JPG, PNG, WEBP, AVIF, MP4, WEBM, MOV are supported")
 		return
 	}
 
-	folder := strings.TrimSpace(r.FormValue("folder"))
-	if folder == "" {
-		folder = "autoparts"
+	folder, err := SanitizeFolder(r.FormValue("folder"), "autoparts")
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_FOLDER", "Upload folder contains invalid characters")
+		return
 	}
 
 	ext := filepath.Ext(header.Filename)
@@ -140,10 +200,10 @@ func (h *MediaHandler) Upload(w http.ResponseWriter, r *http.Request) {
 
 	var uploadedURL, provider string
 	if h.r2 != nil && h.r2.IsConfigured() {
-		uploadedURL, err = h.r2.UploadObject(r.Context(), file, objectKey, ct)
+		uploadedURL, err = h.r2.UploadObject(r.Context(), reader, objectKey, ct)
 		provider = "cloudflare_r2"
 	} else if h.cloudinary != nil && h.cloudinary.IsConfigured() && mediaKind == "image" {
-		uploadedURL, err = h.cloudinary.UploadImage(r.Context(), file, header.Filename, folder)
+		uploadedURL, err = h.cloudinary.UploadImage(r.Context(), reader, header.Filename, folder)
 		provider = "cloudinary"
 	} else {
 		httpx.Error(w, http.StatusServiceUnavailable, "ERR_STORAGE_NOT_CONFIGURED", "Cloudflare R2 or Cloudinary credentials are not configured in backend .env")
@@ -197,9 +257,10 @@ func (h *MediaHandler) Presign(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "UNSUPPORTED_MEDIA", "Unsupported file content type")
 		return
 	}
-	folder := strings.TrimSpace(in.Folder)
-	if folder == "" {
-		folder = "autoparts"
+	folder, err := SanitizeFolder(in.Folder, "autoparts")
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_FOLDER", "Upload folder contains invalid characters")
+		return
 	}
 	ext := filepath.Ext(in.Filename)
 	objectKey := fmt.Sprintf("%s/%s-%s%s", folder, time.Now().Format("20060102"), uuid.New().String()[:8], ext)
