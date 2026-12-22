@@ -82,6 +82,7 @@ func main() {
 	catalogHandler := catalog.NewHandler(catalogSvc, auditSvc)
 
 	orderRepo := order.NewRepository(pool)
+	orderRepo.SetB2BWholesaleEnabled(cfg.EnableB2BWholesale)
 	orderSvc := order.NewService(orderRepo, redisClient, auditSvc)
 	orderSvc.StartExpirySweeper(ctx)
 	orderHandler := order.NewHandler(orderSvc)
@@ -156,10 +157,12 @@ func main() {
 		warrantyHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		api.With(authMiddleware, httpx.RateLimit(10, time.Minute)).Post("/warranties/upload", mediaHandler.UploadCustomerProof)
 		quoteHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
-		api.Group(func(b2bUser chi.Router) {
-			b2bUser.Use(authMiddleware)
-			b2bHandler.RegisterCustomerRoutes(b2bUser)
-		})
+		if cfg.EnableB2BWholesale {
+			api.Group(func(b2bUser chi.Router) {
+				b2bUser.Use(authMiddleware)
+				b2bHandler.RegisterCustomerRoutes(b2bUser)
+			})
+		}
 		api.Route("/auth", func(auth chi.Router) {
 			identityHandler.RegisterRoutes(auth, authMiddleware)
 		})
@@ -175,10 +178,12 @@ func main() {
 			chatHandler.RegisterAdminRoutes(admin, authMiddleware)
 			warrantyHandler.RegisterAdminRoutes(admin, authMiddleware)
 			quoteHandler.RegisterAdminRoutes(admin, authMiddleware)
-			admin.Group(func(b2bGroup chi.Router) {
-				b2bGroup.Use(authMiddleware)
-				b2bHandler.RegisterRoutes(b2bGroup)
-			})
+			if cfg.EnableB2BWholesale {
+				admin.Group(func(b2bGroup chi.Router) {
+					b2bGroup.Use(authMiddleware)
+					b2bHandler.RegisterRoutes(b2bGroup)
+				})
+			}
 		})
 	})
 

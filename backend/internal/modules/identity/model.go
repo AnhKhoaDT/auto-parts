@@ -11,6 +11,7 @@ type Role string
 
 const (
 	RoleCustomer Role = "CUSTOMER"
+	RoleSeller   Role = "SELLER"
 	RoleGarage   Role = "GARAGE"
 	RoleAdmin    Role = "ADMIN"
 )

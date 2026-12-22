@@ -1,5 +1,6 @@
 "use client";
 
+import { FEATURE_FLAGS } from "@/lib/featureFlags";
 import { formatDate } from "@/lib/formatDate";
 import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState } from "react";
@@ -52,7 +53,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
   const [formPassword, setFormPassword] = useState("");
   const [formFullName, setFormFullName] = useState("");
   const [formPhone, setFormPhone] = useState("");
-  const [formRole, setFormRole] = useState<"ADMIN" | "GARAGE" | "CUSTOMER">("CUSTOMER");
+  const [formRole, setFormRole] = useState<"ADMIN" | "SELLER" | "GARAGE" | "CUSTOMER">("CUSTOMER");
 
   const [resetTarget, setResetTarget] = useState<AdminManagedUser | null>(null);
   const [newPassword, setNewPassword] = useState("");
@@ -488,7 +489,8 @@ export default function UsersManager({ dict }: UsersManagerProps) {
             >
               <option value="">{dict.audit.allRoles}</option>
               <option value="ADMIN">ADMIN</option>
-              <option value="GARAGE">GARAGE</option>
+              <option value="SELLER">SELLER</option>
+              {FEATURE_FLAGS.b2bWholesale && <option value="GARAGE">GARAGE</option>}
               <option value="CUSTOMER">CUSTOMER</option>
             </select>
 
@@ -743,11 +745,12 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                   <label className="block font-bold text-slate-700 mb-1">{dict.users.colRole}</label>
                   <select
                     value={formRole}
-                    onChange={(e) => setFormRole(e.target.value as "ADMIN" | "GARAGE" | "CUSTOMER")}
+                    onChange={(e) => setFormRole(e.target.value as "ADMIN" | "SELLER" | "GARAGE" | "CUSTOMER")}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white outline-none focus:border-sky-600"
                   >
                     <option value="CUSTOMER">CUSTOMER</option>
-                    <option value="GARAGE">GARAGE</option>
+                    <option value="SELLER">SELLER</option>
+                    {FEATURE_FLAGS.b2bWholesale && <option value="GARAGE">GARAGE</option>}
                     <option value="ADMIN">ADMIN</option>
                   </select>
                 </div>

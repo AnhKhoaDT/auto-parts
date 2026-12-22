@@ -179,7 +179,7 @@ func (s *Service) AdminCreateUser(ctx context.Context, in AdminCreateUserInput) 
 	}
 
 	role := in.Role
-	if role != RoleAdmin && role != RoleGarage && role != RoleCustomer {
+	if role != RoleAdmin && role != RoleGarage && role != RoleSeller && role != RoleCustomer {
 		role = RoleCustomer
 	}
 	isActive := true

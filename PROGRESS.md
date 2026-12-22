@@ -5,7 +5,7 @@
 
 ## Waves
 - [x] Đợt 0 — An toàn nền tảng (`ratelimit` Redis, upload magic bytes, `authz.RequireRole`, feature flags) + migration chuẩn hóa dữ liệu xe (`REQ-01`..`REQ-05`) — `go test ./...` PASS, `go build` PASS
-- [ ] Đợt 1 — Schema Marketplace (`sellers`, Gara sàn, `seller_id` backfill, `payment_transactions`), role `SELLER`, ẩn B2B bằng flag (`REQ-05`..`REQ-07`)
+- [x] Đợt 1 — Schema Marketplace (`sellers`, Gara sàn, `seller_id` backfill, `payment_transactions`), role `SELLER`, ẩn B2B bằng flag (`REQ-05`..`REQ-07`) — `go test ./...`, `go build`, `admin` & `web` `tsc --noEmit` PASS
 - [ ] Đợt 2 — Module `seller/` (apply, me, public shop, admin approve), `authz.RequireApprovedSeller`, Seller Portal + test chống IDOR (`REQ-08`, `REQ-09`)
 - [ ] Đợt 3 — Tách đơn Multi-vendor (`checkout_groups`), VietQR từng shop (Hướng A), cập nhật giỏ hàng/checkout/đơn hàng (`REQ-10`)
 - [ ] Đợt 4 — Chat đa đối tượng (`ADMIN` + `SELLER`), cập nhật `Hub` SSE, `ORDER_CARD` đúng shop, UI tab chat + nút "Chat với Shop" (`REQ-11`)

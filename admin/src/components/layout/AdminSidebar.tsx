@@ -1,5 +1,6 @@
 "use client";
 
+import { FEATURE_FLAGS } from "@/lib/featureFlags";
 import {
   Car,
   Boxes,
@@ -74,8 +75,8 @@ export default function AdminSidebar({
   onCloseMobile,
   featureFlags,
 }: AdminSidebarProps) {
-  const showQuotes = featureFlags?.b2b_fast_quote !== false;
-  const showB2b = featureFlags?.b2b_garage !== false;
+  const showQuotes = FEATURE_FLAGS.b2bWholesale && featureFlags?.b2b_fast_quote !== false;
+  const showB2b = FEATURE_FLAGS.b2bWholesale && featureFlags?.b2b_garage !== false;
   const navGroups = [
     {
       id: "operations",

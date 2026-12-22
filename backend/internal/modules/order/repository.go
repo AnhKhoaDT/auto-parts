@@ -24,12 +24,22 @@ var (
 
 // Repository handles database transactions for automotive order processing.
 type Repository struct {
-	pool *pgxpool.Pool
+	pool       *pgxpool.Pool
+	b2bEnabled bool
 }
 
 // NewRepository initializes a Repository with database connection pool.
 func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
+}
+
+// SetB2BWholesaleEnabled controls whether GARAGE accounts receive wholesale pricing and DEBT checkout.
+func (r *Repository) SetB2BWholesaleEnabled(enabled bool) {
+	r.b2bEnabled = enabled
+}
+
+func isGarageEligible(b2bEnabled bool, role string) bool {
+	return b2bEnabled && strings.EqualFold(strings.TrimSpace(role), "GARAGE")
 }
 
 // CreateOrder stores order header and line items atomically.
@@ -65,10 +75,10 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 	_ = tx.QueryRow(ctx, `SELECT COALESCE(express_shipping_fee, 45000), COALESCE(standard_shipping_fee, 25000), COALESCE(free_ship_threshold, 1000000) FROM system_settings WHERE id = 'default' LIMIT 1`).Scan(&expressFee, &standardFee, &freeThreshold)
 
 	isGarage := false
-	if userID != nil {
+	if r.b2bEnabled && userID != nil {
 		var role string
-		if err := tx.QueryRow(ctx, `SELECT role FROM users WHERE id = $1`, *userID).Scan(&role); err == nil && role == "GARAGE" {
-			isGarage = true
+		if err := tx.QueryRow(ctx, `SELECT role FROM users WHERE id = $1`, *userID).Scan(&role); err == nil {
+			isGarage = isGarageEligible(r.b2bEnabled, role)
 		}
 	}
 	// Reserve/decrement tier or product stock atomically; prices always come from the database.
