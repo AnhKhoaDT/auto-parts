@@ -7,6 +7,7 @@ import {
   ClipboardList,
   ExternalLink,
   Loader2,
+  MessageCircle,
   Package,
   ShieldAlert,
   Store,
@@ -30,8 +31,9 @@ import { toast } from "@/components/ui/ToastProvider";
 import SellerShell from "@/features/seller/SellerShell";
 import SellerProductsTab from "@/features/seller/SellerProductsTab";
 import SellerOrdersTab from "@/features/seller/SellerOrdersTab";
+import SellerChatTab from "@/features/seller/SellerChatTab";
 
-type PortalTab = "products" | "orders";
+type PortalTab = "products" | "orders" | "chat";
 
 // SellerPortalPage provides approved sellers with product CRUD and order fulfillment workflows.
 export default function SellerPortalPage() {
@@ -223,6 +225,20 @@ export default function SellerPortalPage() {
                 <ClipboardList className="h-4 w-4" />
                 {p.tabOrders}
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "chat"}
+                onClick={() => setTab("chat")}
+                className={`inline-flex min-h-[44px] items-center gap-2 border-b-2 px-4 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
+                  tab === "chat"
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <MessageCircle className="h-4 w-4" />
+                {dict.multiChat.tabSeller}
+              </button>
             </div>
 
             {tab === "products" ? (
@@ -233,7 +249,7 @@ export default function SellerPortalPage() {
                 onSave={handleSaveProduct}
                 onDelete={handleDeleteProduct}
               />
-            ) : (
+            ) : tab === "orders" ? (
               <SellerOrdersTab
                 orders={orders}
                 loading={loadingOrders}
@@ -242,6 +258,8 @@ export default function SellerPortalPage() {
                 onRefresh={() => fetchOrders(orderStatus)}
                 onTransition={handleOrderTransition}
               />
+            ) : (
+              <SellerChatTab />
             )}
           </>
         )}

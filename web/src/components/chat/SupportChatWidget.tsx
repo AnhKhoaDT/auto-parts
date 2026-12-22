@@ -18,7 +18,9 @@ import {
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { chatApi, getApiUrl, SupportMessage } from "@/lib/api";
+import { FEATURE_FLAGS } from "@/lib/featureFlags";
 import { toast } from "@/components/ui/ToastProvider";
+import ShopChatPanel from "./ShopChatPanel";
 
 // Backend caps chat messages at 2000 characters.
 const CHAT_MAX_CHARS = 2000;
@@ -28,6 +30,7 @@ export default function SupportChatWidget() {
   const { user, fetchUser } = useAuth();
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [activeTab, setActiveTab] = useState<"admin" | "shops">("admin");
   const [overFooter, setOverFooter] = useState(false);
   const toggleBtnRef = useRef<HTMLButtonElement>(null);
   const [messages, setMessages] = useState<SupportMessage[]>([]);
@@ -238,6 +241,8 @@ export default function SupportChatWidget() {
 
   if (!user) return null;
 
+  const showMultiChatTabs = FEATURE_FLAGS.multiPartyChat && Boolean(user);
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim() || sending) return;
@@ -311,6 +316,37 @@ export default function SupportChatWidget() {
             </div>
           </div>
 
+          {showMultiChatTabs && (
+            <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-50 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab("admin")}
+                className={`min-h-[44px] px-2 text-xs font-bold cursor-pointer transition border-b-2 ${
+                  activeTab === "admin"
+                    ? "bg-white text-slate-900 border-amber-500"
+                    : "bg-slate-50 text-slate-500 border-transparent hover:text-slate-800"
+                }`}
+              >
+                {dict.multiChat.tabAdmin}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("shops")}
+                className={`min-h-[44px] px-2 text-xs font-bold cursor-pointer transition border-b-2 ${
+                  activeTab === "shops"
+                    ? "bg-white text-slate-900 border-amber-500"
+                    : "bg-slate-50 text-slate-500 border-transparent hover:text-slate-800"
+                }`}
+              >
+                {dict.multiChat.tabShops}
+              </button>
+            </div>
+          )}
+
+          {showMultiChatTabs && activeTab === "shops" ? (
+            <ShopChatPanel />
+          ) : (
+            <>
           {/* Messages */}
           <div
             ref={listRef}
@@ -512,6 +548,8 @@ export default function SupportChatWidget() {
               <span>{cdict.sendBtn}</span>
             </button>
           </form>
+            </>
+          )}
         </div>
       ) : (
         <button

@@ -34,6 +34,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import OrderStatusTracker from "@/features/orders/OrderStatusTracker";
+import MultiVendorVietQRPanel, { SubOrderPayment } from "@/features/orders/MultiVendorVietQRPanel";
 import AuthRequiredModal from "@/features/auth/AuthRequiredModal";
 
 // CheckoutPage handles delivery information, dynamic VietQR generation, and order persistence.
@@ -114,6 +115,9 @@ function CheckoutPageContent() {
     address: string;
     totalAmount: number;
     paymentMethod: "VIETQR" | "COD" | "DEBT";
+    groupCode?: string;
+    groupTotalAmount?: number;
+    subOrders?: SubOrderPayment[];
   } | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -362,6 +366,9 @@ function CheckoutPageContent() {
 
     let newCode = "";
     let expiresMs = new Date().getTime() + 10 * 60 * 1000;
+    let groupCode: string | undefined;
+    let groupTotalAmount: number | undefined;
+    let subOrders: SubOrderPayment[] | undefined;
     try {
       const res = await api.createOrder({
         customerName: fullName,
@@ -375,11 +382,25 @@ function CheckoutPageContent() {
         items: orderItems,
         vatInfo: requestVat ? { companyName, taxCode, companyAddress, vatEmail } : null,
       });
-      if (res?.order?.orderCode) {
-        newCode = res.order.orderCode;
+      const createdOrder = res?.order as
+        | (typeof res.order & {
+            groupCode?: string;
+            groupTotalAmount?: number;
+            subOrders?: SubOrderPayment[];
+          })
+        | undefined;
+      if (createdOrder?.orderCode) {
+        newCode = createdOrder.orderCode;
       }
-      if (res?.order?.paymentExpiresAt) {
-        const parsed = Date.parse(res.order.paymentExpiresAt);
+      if (createdOrder?.groupCode) groupCode = createdOrder.groupCode;
+      if (typeof createdOrder?.groupTotalAmount === "number") {
+        groupTotalAmount = createdOrder.groupTotalAmount;
+      }
+      if (Array.isArray(createdOrder?.subOrders)) {
+        subOrders = createdOrder.subOrders;
+      }
+      if (createdOrder?.paymentExpiresAt) {
+        const parsed = Date.parse(createdOrder.paymentExpiresAt);
         if (!Number.isNaN(parsed)) expiresMs = parsed;
       }
       const { toast } = await import("@/components/ui/ToastProvider");
@@ -408,14 +429,18 @@ function CheckoutPageContent() {
       return;
     }
 
+    const isMultiVendor = Boolean(subOrders && subOrders.length > 1);
     setOrderCode(newCode);
     setConfirmedOrder({
       orderCode: newCode,
       fullName,
       phone,
       address: fullAddress,
-      totalAmount,
+      totalAmount: groupTotalAmount ?? totalAmount,
       paymentMethod,
+      groupCode,
+      groupTotalAmount,
+      subOrders,
     });
 
     try {
@@ -426,7 +451,7 @@ function CheckoutPageContent() {
 
     setIsSubmitting(false);
 
-    if (paymentMethod === "VIETQR") {
+    if (paymentMethod === "VIETQR" && !isMultiVendor) {
       setPaymentExpiresAtMs(expiresMs);
       setShowQrModal(true);
     } else {
@@ -556,7 +581,13 @@ function CheckoutPageContent() {
 
         {/* Success Screen */}
         {isSuccess ? (
-          <div className="max-w-xl mx-auto bg-white border border-slate-200 rounded-xl p-8 sm:p-12 text-center shadow-xs">
+          <div
+            className={`${
+              confirmedOrder?.subOrders && confirmedOrder.subOrders.length > 1
+                ? "max-w-4xl"
+                : "max-w-xl"
+            } mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-10 text-center shadow-xs`}
+          >
             <div className="h-16 w-16 bg-emerald-100 text-emerald-600 rounded-xl flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 className="h-9 w-9" />
             </div>
@@ -566,7 +597,7 @@ function CheckoutPageContent() {
             <p className="text-xs text-slate-500 mb-4">
               {cdict.orderSuccessSubtitle}{" "}
               <span className="font-mono font-bold text-sky-600 text-sm">
-                {confirmedOrder?.orderCode ?? orderCode}
+                {confirmedOrder?.groupCode ?? confirmedOrder?.orderCode ?? orderCode}
               </span>
             </p>
 
@@ -576,6 +607,16 @@ function CheckoutPageContent() {
               dict={dict}
               className="mb-6 text-left"
             />
+
+            {confirmedOrder?.subOrders && confirmedOrder.subOrders.length > 1 && (
+              <div className="mb-6">
+                <MultiVendorVietQRPanel
+                  groupCode={confirmedOrder.groupCode ?? confirmedOrder.orderCode}
+                  groupTotalAmount={confirmedOrder.groupTotalAmount ?? confirmedOrder.totalAmount}
+                  subOrders={confirmedOrder.subOrders}
+                />
+              </div>
+            )}
 
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 text-left text-xs space-y-2 mb-6">
               <div className="flex justify-between">
