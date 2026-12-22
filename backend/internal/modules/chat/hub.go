@@ -21,18 +21,20 @@ type RmaUpdateEvent struct {
 	Note    string `json:"note,omitempty"`
 }
 
-// Hub manages active SSE subscribers for storefront users and admins.
+// Hub manages active SSE subscribers for storefront users, sellers, and admins.
 type Hub struct {
-	mu        sync.RWMutex
-	adminSubs map[chan StreamEvent]struct{}
-	userSubs  map[uuid.UUID]map[chan StreamEvent]struct{}
+	mu         sync.RWMutex
+	adminSubs  map[chan StreamEvent]struct{}
+	userSubs   map[uuid.UUID]map[chan StreamEvent]struct{}
+	sellerSubs map[uuid.UUID]map[chan StreamEvent]struct{}
 }
 
 // NewHub constructs an initialized SSE Hub.
 func NewHub() *Hub {
 	return &Hub{
-		adminSubs: make(map[chan StreamEvent]struct{}),
-		userSubs:  make(map[uuid.UUID]map[chan StreamEvent]struct{}),
+		adminSubs:  make(map[chan StreamEvent]struct{}),
+		userSubs:   make(map[uuid.UUID]map[chan StreamEvent]struct{}),
+		sellerSubs: make(map[uuid.UUID]map[chan StreamEvent]struct{}),
 	}
 }
 
@@ -67,6 +69,61 @@ func (h *Hub) SubscribeUser(userID uuid.UUID) (chan StreamEvent, func()) {
 			}
 		}
 		h.mu.Unlock()
+	}
+}
+
+// SubscribeSeller registers a channel for events belonging exclusively to sellerID.
+func (h *Hub) SubscribeSeller(sellerID uuid.UUID) (chan StreamEvent, func()) {
+	ch := make(chan StreamEvent, 32)
+	h.mu.Lock()
+	if h.sellerSubs[sellerID] == nil {
+		h.sellerSubs[sellerID] = make(map[chan StreamEvent]struct{})
+	}
+	h.sellerSubs[sellerID][ch] = struct{}{}
+	h.mu.Unlock()
+	return ch, func() {
+		h.mu.Lock()
+		if subs := h.sellerSubs[sellerID]; subs != nil {
+			delete(subs, ch)
+			if len(subs) == 0 {
+				delete(h.sellerSubs, sellerID)
+			}
+		}
+		h.mu.Unlock()
+	}
+}
+
+// PublishToSeller delivers a message strictly to the target user, the owning seller, and admins.
+func (h *Hub) PublishToSeller(sellerID, userID uuid.UUID, conv *Conversation, msg *Message) {
+	if h == nil {
+		return
+	}
+	evt := StreamEvent{
+		Type:         "message",
+		Conversation: conv,
+		Message:      msg,
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for ch := range h.adminSubs {
+		select {
+		case ch <- evt:
+		default:
+		}
+	}
+	for ch := range h.userSubs[userID] {
+		select {
+		case ch <- evt:
+		default:
+		}
+	}
+	if sellerID != uuid.Nil {
+		for ch := range h.sellerSubs[sellerID] {
+			select {
+			case ch <- evt:
+			default:
+			}
+		}
 	}
 }
 

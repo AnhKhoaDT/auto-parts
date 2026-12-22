@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"autoparts-backend/internal/modules/aisearch"
 	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/modules/b2b"
 	"autoparts-backend/internal/modules/catalog"
@@ -18,6 +19,7 @@ import (
 	"autoparts-backend/internal/modules/identity"
 	"autoparts-backend/internal/modules/order"
 	"autoparts-backend/internal/modules/quote"
+	"autoparts-backend/internal/modules/seller"
 	"autoparts-backend/internal/modules/warranty"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/config"
@@ -75,7 +77,8 @@ func main() {
 	identityRepo := identity.NewRepository(pool)
 	identitySvc := identity.NewService(identityRepo, cfg.JWTSecret, cfg.RefreshSecret)
 	identityHandler := identity.NewHandler(identitySvc, cfg.Environment, auditSvc)
-	identityHandler.SetMailer(mailer.NewSMTPMailer(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPFrom))
+	smtpMailer := mailer.NewSMTPMailer(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPFrom)
+	identityHandler.SetMailer(smtpMailer)
 
 	catalogRepo := catalog.NewRepository(pool)
 	catalogSvc := catalog.NewService(catalogRepo, redisClient)
@@ -110,6 +113,19 @@ func main() {
 	quoteRepo := quote.NewRepository(pool)
 	quoteSvc := quote.NewService(quoteRepo, r2Client, cloudinaryClient)
 	quoteHandler := quote.NewHandler(quoteSvc)
+
+	sellerRepo := seller.NewRepository(pool)
+	sellerSvc := seller.NewService(sellerRepo, auditSvc)
+	sellerSvc.SetMailer(smtpMailer)
+	sellerHandler := seller.NewHandler(sellerSvc)
+
+	var llmClient aisearch.LLMClient
+	if cfg.GeminiAPIKey != "" {
+		llmClient = aisearch.NewGeminiClient(cfg.GeminiAPIKey, cfg.AIModel)
+	}
+	aiSearchRepo := aisearch.NewRepository(pool)
+	aiSearchSvc := aisearch.NewService(cfg.EnableAISearch, aiSearchRepo, llmClient, redisClient, cfg.DailyAIBudgetUSD)
+	aiSearchHandler := aisearch.NewHandler(aiSearchSvc)
 
 	orderSvc.SetOrderCreatedHook(func(ctx context.Context, userID uuid.UUID, o *order.Order) {
 		_ = warrantySvc.CreateForOrder(ctx, o.ID)
@@ -157,6 +173,11 @@ func main() {
 		warrantyHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		api.With(authMiddleware, httpx.RateLimit(10, time.Minute)).Post("/warranties/upload", mediaHandler.UploadCustomerProof)
 		quoteHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
+		aiSearchHandler.RegisterRoutes(api, optionalAuth)
+		if cfg.EnableSellerMarketplace {
+			sellerHandler.RegisterPublicRoutes(api, authMiddleware)
+			sellerHandler.RegisterSellerPortalRoutes(api, authMiddleware, mediaHandler.UploadSellerMedia)
+		}
 		if cfg.EnableB2BWholesale {
 			api.Group(func(b2bUser chi.Router) {
 				b2bUser.Use(authMiddleware)
@@ -178,6 +199,7 @@ func main() {
 			chatHandler.RegisterAdminRoutes(admin, authMiddleware)
 			warrantyHandler.RegisterAdminRoutes(admin, authMiddleware)
 			quoteHandler.RegisterAdminRoutes(admin, authMiddleware)
+			sellerHandler.RegisterAdminRoutes(admin, authMiddleware)
 			if cfg.EnableB2BWholesale {
 				admin.Group(func(b2bGroup chi.Router) {
 					b2bGroup.Use(authMiddleware)

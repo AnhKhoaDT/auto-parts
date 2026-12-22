@@ -38,6 +38,31 @@ func (m *SMTPMailer) IsConfigured() bool {
 	return m != nil && m.Host != "" && m.User != "" && m.Pass != ""
 }
 
+// SendNotification delivers a transactional HTML email.
+func (m *SMTPMailer) SendNotification(toEmail, subject, htmlBody string) error {
+	if !m.IsConfigured() {
+		return fmt.Errorf("smtp mailer is not configured")
+	}
+	headers := []string{
+		fmt.Sprintf("From: %s", m.From),
+		fmt.Sprintf("To: %s", toEmail),
+		fmt.Sprintf("Subject: %s", subject),
+		"MIME-Version: 1.0",
+		`Content-Type: text/html; charset="UTF-8"`,
+	}
+	msg := []byte(strings.Join(headers, "\r\n") + "\r\n\r\n" + htmlBody)
+	envelopeFrom := m.User
+	if parsed, err := mail.ParseAddress(m.From); err == nil && parsed.Address != "" {
+		envelopeFrom = parsed.Address
+	}
+	auth := smtp.PlainAuth("", m.User, m.Pass, m.Host)
+	addr := fmt.Sprintf("%s:%s", m.Host, m.Port)
+	if err := smtp.SendMail(addr, auth, envelopeFrom, []string{toEmail}, msg); err != nil {
+		return fmt.Errorf("send smtp mail: %w", err)
+	}
+	return nil
+}
+
 // SendPasswordResetOTP delivers a 6-digit password reset OTP email.
 func (m *SMTPMailer) SendPasswordResetOTP(toEmail, otp string) error {
 	if !m.IsConfigured() {

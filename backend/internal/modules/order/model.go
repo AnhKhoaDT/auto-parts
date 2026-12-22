@@ -10,6 +10,7 @@ import (
 type OrderItem struct {
 	ID          uuid.UUID  `json:"id"`
 	OrderID     uuid.UUID  `json:"order_id"`
+	SellerID    uuid.UUID  `json:"seller_id"`
 	ProductID   *uuid.UUID `json:"product_id,omitempty"`
 	TierID      *uuid.UUID `json:"tier_id,omitempty"`
 	ProductName string     `json:"name"`
@@ -33,6 +34,11 @@ type OrderHistoryEntry struct {
 type Order struct {
 	ID               uuid.UUID           `json:"id"`
 	OrderCode        string              `json:"orderCode"`
+	ParentOrderID    *uuid.UUID          `json:"parentOrderId,omitempty"`
+	SellerID         uuid.UUID           `json:"sellerId"`
+	CommissionRate   float64             `json:"commissionRate,omitempty"`
+	CommissionAmount int64               `json:"commissionAmount,omitempty"`
+	PaymentFlow      string              `json:"paymentFlow,omitempty"`
 	UserID           *uuid.UUID          `json:"user_id,omitempty"`
 	CustomerName     string              `json:"customerName"`
 	Phone            string              `json:"phone"`

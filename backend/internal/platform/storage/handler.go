@@ -108,6 +108,60 @@ func (h *MediaHandler) RegisterAdminRoutes(r chi.Router, authMiddleware func(htt
 	})
 }
 
+// UploadSellerMedia stores authenticated seller assets under sellers/<seller_id>/.
+func (h *MediaHandler) UploadSellerMedia(w http.ResponseWriter, r *http.Request) {
+	sellerID, err := authz.GetSellerID(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NOT_APPROVED", "Approved seller account required")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 20<<20)
+	if err := r.ParseMultipartForm(20 << 20); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "FILE_TOO_LARGE", "Maximum file size is 20MB")
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "MISSING_FILE", "Multipart field 'file' is required")
+		return
+	}
+	defer file.Close()
+
+	reader, ct, mediaKind, err := DetectMediaType(file)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "UNSUPPORTED_MEDIA", "Only JPG, PNG, WEBP, AVIF, MP4, WEBM, MOV are supported")
+		return
+	}
+
+	folder := fmt.Sprintf("sellers/%s", sellerID.String())
+	ext := filepath.Ext(header.Filename)
+	objectKey := fmt.Sprintf("%s/%s-%s%s", folder, time.Now().Format("20060102"), uuid.New().String()[:8], ext)
+
+	var uploadedURL, provider string
+	if h.r2 != nil && h.r2.IsConfigured() {
+		uploadedURL, err = h.r2.UploadObject(r.Context(), reader, objectKey, ct)
+		provider = "cloudflare_r2"
+	} else if h.cloudinary != nil && h.cloudinary.IsConfigured() && mediaKind == "image" {
+		uploadedURL, err = h.cloudinary.UploadImage(r.Context(), reader, header.Filename, folder)
+		provider = "cloudinary"
+	} else {
+		httpx.Error(w, http.StatusServiceUnavailable, "ERR_STORAGE_NOT_CONFIGURED", "Storage is not configured")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, http.StatusBadGateway, "UPLOAD_FAILED", err.Error())
+		return
+	}
+
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"url":       uploadedURL,
+		"mediaType": mediaKind,
+		"provider":  provider,
+	})
+}
+
 // UploadCustomerProof allows authenticated users to upload defect photos/videos (max 20MB) for RMA claims.
 func (h *MediaHandler) UploadCustomerProof(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
