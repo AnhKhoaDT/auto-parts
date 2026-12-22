@@ -29,4 +29,3 @@ func (uc *CatalogUseCase) SearchByOEM(ctx context.Context, oem string) ([]domain
 func (uc *CatalogUseCase) SearchByVehicle(ctx context.Context, vehicleID string) ([]domain.Product, error) {
 	return uc.productRepo.GetByVehicle(ctx, vehicleID)
 }
-

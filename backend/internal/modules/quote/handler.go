@@ -3,6 +3,7 @@ package quote
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -44,9 +45,14 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 
 // CreateQuoteRequest receives multipart quote submission with optional images.
 func (h *Handler) CreateQuoteRequest(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 15<<20)
-	if err := r.ParseMultipartForm(15 << 20); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "FILE_TOO_LARGE", "Maximum upload size is 15MB")
+	r.Body = http.MaxBytesReader(w, r.Body, 50<<20)
+	if err := r.ParseMultipartForm(50 << 20); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			httpx.Error(w, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", "Maximum upload size is 50MB")
+			return
+		}
+		httpx.Error(w, http.StatusBadRequest, "INVALID_FORM", "Expected a multipart/form-data body")
 		return
 	}
 	input := CreateQuoteInput{
@@ -61,8 +67,8 @@ func (h *Handler) CreateQuoteRequest(w http.ResponseWriter, r *http.Request) {
 		userID = &actor.ID
 	}
 	fileHeaders := r.MultipartForm.File["images"]
-	if len(fileHeaders) > 3 {
-		fileHeaders = fileHeaders[:3]
+	if len(fileHeaders) > 10 {
+		fileHeaders = fileHeaders[:10]
 	}
 	q, err := h.svc.CreateQuoteRequest(r.Context(), input, fileHeaders, userID)
 	if err != nil {
@@ -70,6 +76,7 @@ func (h *Handler) CreateQuoteRequest(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
 			return
 		}
+		log.Printf("quote: create request failed: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not create quote request")
 		return
 	}
@@ -138,6 +145,11 @@ func (h *Handler) AdminUpdateQuoteStatus(w http.ResponseWriter, r *http.Request)
 			httpx.Error(w, http.StatusBadRequest, "INVALID_STATUS", err.Error())
 			return
 		}
+		if errors.Is(err, ErrQuoteNotFound) {
+			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+			return
+		}
+		log.Printf("quote: update status failed for %s: %v", id, err)
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update quote status")
 		return
 	}

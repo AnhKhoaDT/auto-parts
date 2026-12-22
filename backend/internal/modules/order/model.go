@@ -19,27 +19,38 @@ type OrderItem struct {
 	CreatedAt   time.Time  `json:"created_at"`
 }
 
+// OrderHistoryEntry records a status or metadata change event for an order.
+type OrderHistoryEntry struct {
+	ID        uuid.UUID `json:"id"`
+	OrderID   uuid.UUID `json:"orderId"`
+	Status    string    `json:"status"`
+	Note      string    `json:"note"`
+	Actor     string    `json:"actor"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 // Order represents an order placed by customer or garage with fulfillment tracking.
 type Order struct {
-	ID            uuid.UUID      `json:"id"`
-	OrderCode     string         `json:"orderCode"`
-	UserID        *uuid.UUID     `json:"user_id,omitempty"`
-	CustomerName  string         `json:"customerName"`
-	Phone         string         `json:"phone"`
-	Address       string         `json:"address"`
-	VINNote       string         `json:"vinNote"`
-	TotalAmount    int64          `json:"totalAmount"`
-	ShippingMethod string         `json:"shippingMethod"`
-	ShippingFee    int64          `json:"shippingFee"`
-	DiscountAmount int64          `json:"discountAmount"`
-	CouponCode     *string        `json:"couponCode,omitempty"`
-	PaymentMethod    string         `json:"paymentMethod"`
-	Status           string         `json:"status"`
-	PaymentExpiresAt *time.Time     `json:"paymentExpiresAt,omitempty"`
-	VATInfo          map[string]any `json:"vatInfo,omitempty"`
-	Items         []OrderItem    `json:"items"`
-	CreatedAt     time.Time      `json:"createdAt"`
-	UpdatedAt     time.Time      `json:"updatedAt"`
+	ID               uuid.UUID           `json:"id"`
+	OrderCode        string              `json:"orderCode"`
+	UserID           *uuid.UUID          `json:"user_id,omitempty"`
+	CustomerName     string              `json:"customerName"`
+	Phone            string              `json:"phone"`
+	Address          string              `json:"address"`
+	VINNote          string              `json:"vinNote"`
+	TotalAmount      int64               `json:"totalAmount"`
+	ShippingMethod   string              `json:"shippingMethod"`
+	ShippingFee      int64               `json:"shippingFee"`
+	DiscountAmount   int64               `json:"discountAmount"`
+	CouponCode       *string             `json:"couponCode,omitempty"`
+	PaymentMethod    string              `json:"paymentMethod"`
+	Status           string              `json:"status"`
+	PaymentExpiresAt *time.Time          `json:"paymentExpiresAt,omitempty"`
+	VATInfo          map[string]any      `json:"vatInfo,omitempty"`
+	Items            []OrderItem         `json:"items"`
+	History          []OrderHistoryEntry `json:"history,omitempty"`
+	CreatedAt        time.Time           `json:"createdAt"`
+	UpdatedAt        time.Time           `json:"updatedAt"`
 }
 
 // CreateOrderItemInput defines payload for item in checkout request.
@@ -54,16 +65,16 @@ type CreateOrderItemInput struct {
 
 // CreateOrderInput defines validated fields needed to create an order.
 type CreateOrderInput struct {
-	CustomerName  string                 `json:"customerName"`
-	Phone         string                 `json:"phone"`
-	Address       string                 `json:"address"`
-	VINNote       string                 `json:"vinNote"`
+	CustomerName   string                 `json:"customerName"`
+	Phone          string                 `json:"phone"`
+	Address        string                 `json:"address"`
+	VINNote        string                 `json:"vinNote"`
 	PaymentMethod  string                 `json:"paymentMethod"`
 	ShippingMethod string                 `json:"shippingMethod"`
 	CouponCode     string                 `json:"couponCode"`
 	TotalAmount    int64                  `json:"totalAmount"`
-	Items         []CreateOrderItemInput `json:"items"`
-	VATInfo       map[string]any         `json:"vatInfo"`
+	Items          []CreateOrderItemInput `json:"items"`
+	VATInfo        map[string]any         `json:"vatInfo"`
 }
 
 // UpdateOrderStatusInput carries new operational state for fulfillment.
@@ -71,9 +82,18 @@ type UpdateOrderStatusInput struct {
 	Status string `json:"status"`
 }
 
+// UpdateOrderInput carries editable customer and delivery metadata for an order.
+type UpdateOrderInput struct {
+	CustomerName string `json:"customerName"`
+	Phone        string `json:"phone"`
+	Address      string `json:"address"`
+	VINNote      string `json:"vinNote"`
+}
+
 // DailyRevenueItem holds revenue and count for one day in the chart.
 type DailyRevenueItem struct {
 	DateLabel  string `json:"date"`
+	ISODate    string `json:"isoDate"`
 	Revenue    int64  `json:"revenue"`
 	OrderCount int    `json:"orderCount"`
 }

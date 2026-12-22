@@ -14,7 +14,7 @@ import {
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
-import { catalogApi, api, UserVehicle, quoteApi, QuoteRequest } from "@/lib/api";
+import { catalogApi, api, UserVehicle, quoteApi, QuoteRequest, sessionFlag } from "@/lib/api";
 import { saveActiveCarFilter, clearActiveCarFilter } from "@/lib/carFilter";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -30,8 +30,9 @@ type TabKey = "garage" | "profile" | "orders" | "maintenance" | "quotes";
 
 // HoSoPage renders member profile and composes decoupled garage and operations tabs.
 export default function HoSoPage() {
+  const dict = getDictionary("vi");
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center text-xs text-slate-500">Loading Profile...</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center text-xs text-slate-500">{dict.auth.loading}</div>}>
       <HoSoContent />
     </Suspense>
   );
@@ -51,11 +52,25 @@ function HoSoContent() {
   const [activeCarFilter, setActiveCarFilter] = useState<string>("");
   const [userOrders, setUserOrders] = useState<UserOrder[]>([]);
   const [userQuotes, setUserQuotes] = useState<QuoteRequest[]>([]);
+  const [fastQuoteEnabled, setFastQuoteEnabled] = useState(true);
+
+  useEffect(() => {
+    catalogApi
+      .getSettings()
+      .then((res) => {
+        if (res?.settings?.feature_flags?.b2b_fast_quote === false) {
+          setFastQuoteEnabled(false);
+          setActiveTab((prev) => (prev === "quotes" ? "garage" : prev));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (urlTab && urlTab !== activeTab) {
       setActiveTab(urlTab);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlTab]);
 
   const handleTabChange = (newTab: TabKey) => {
@@ -71,7 +86,9 @@ function HoSoContent() {
 
   useEffect(() => {
     fetchUser();
+    // eslint-disable-next-line react-hooks/immutability
     loadGarageVehicles();
+    if (!sessionFlag.get()) return;
     api
       .getMyOrders()
       .then((res) => {
@@ -89,6 +106,7 @@ function HoSoContent() {
   // loadGarageVehicles pulls cars from backend when authenticated or falls back to localStorage.
   const loadGarageVehicles = async () => {
     try {
+      if (!sessionFlag.get()) throw new Error("guest");
       const res = await catalogApi.getUserVehicles();
       if (res?.vehicles && res.vehicles.length > 0) {
         setVehicles(res.vehicles);
@@ -203,8 +221,8 @@ function HoSoContent() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col justify-center items-center p-6">
-        <div className="bg-white border border-slate-200 p-8 rounded-3xl shadow-sm text-center max-w-md w-full space-y-4">
-          <div className="h-12 w-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
+        <div className="bg-white border border-slate-200 p-8 rounded-xl shadow-sm text-center max-w-md w-full space-y-4">
+          <div className="h-12 w-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
             <UserIcon className="h-6 w-6 animate-pulse" />
           </div>
           <p className="text-xs text-slate-500 font-medium">{dict.auth.loading}</p>
@@ -215,7 +233,7 @@ function HoSoContent() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col pb-20 md:pb-12">
+      <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col md:pb-12">
         <Header
           dict={dict}
           user={null}
@@ -245,7 +263,7 @@ function HoSoContent() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col pb-20 md:pb-12">
+    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col md:pb-12">
       <Header
         dict={dict}
         user={user}
@@ -262,28 +280,38 @@ function HoSoContent() {
 
       <main className="flex-1 mx-auto w-full max-w-[1560px] px-4 sm:px-8 xl:px-12 py-6">
         {/* Breadcrumb Navigation */}
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-6">
+        <div className="crumbs mb-6">
           <Link href="/" className="hover:text-sky-600 transition">
             {dict.nav.home}
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="font-semibold text-slate-900">{dict.hoSoPage.title}</span>
+          {activeTab === "quotes" ? (
+            <>
+              <Link href="/bao-gia-si" className="hover:text-sky-600 transition">
+                {dict.fastQuote.breadcrumbQuote}
+              </Link>
+              <ChevronRight className="h-3.5 w-3.5" />
+              <span className="font-semibold text-slate-900">{dict.fastQuote.breadcrumbHistory}</span>
+            </>
+          ) : (
+            <span className="font-semibold text-slate-900">{dict.hoSoPage.title}</span>
+          )}
         </div>
 
         {/* Member Header Card */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 mb-8 shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 mb-8 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="h-14 w-14 rounded-2xl bg-sky-600 text-white font-black text-xl flex items-center justify-center shrink-0 shadow-sm">
+              <div className="h-14 w-14 rounded-xl bg-sky-600 text-white font-black text-xl flex items-center justify-center shrink-0 shadow-sm">
                 {user ? user.full_name.slice(0, 2).toUpperCase() : "KV"}
               </div>
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <h1 className="text-xl sm:text-2xl font-black text-slate-900">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 break-words min-w-0">
                     {user ? user.full_name : dict.hoSoPage.guestUserName}
                   </h1>
                   <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap ${
                       user?.role === "ADMIN"
                         ? "bg-slate-900 text-white border-slate-700"
                         : user?.role === "GARAGE"
@@ -388,18 +416,20 @@ function HoSoContent() {
               <span>{dict.hoSoPage.tabMaintenance}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => handleTabChange("quotes")}
-              className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
-                activeTab === "quotes"
-                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
-                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              <MessageSquare className="h-4 w-4" />
-              <span>{dict.hoSoPage.tabQuotes}</span>
-            </button>
+            {fastQuoteEnabled && (
+              <button
+                type="button"
+                onClick={() => handleTabChange("quotes")}
+                className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
+                  activeTab === "quotes"
+                    ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                    : "border-l-transparent text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span>{dict.hoSoPage.tabQuotes}</span>
+              </button>
+            )}
           </div>
 
           {/* Active Tab Content Panel */}
@@ -428,7 +458,7 @@ function HoSoContent() {
               />
             )}
 
-            {activeTab === "quotes" && (
+            {fastQuoteEnabled && activeTab === "quotes" && (
               <QuoteHistoryTab dict={dict} quotes={userQuotes} />
             )}
           </div>

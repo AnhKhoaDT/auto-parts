@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/formatDate";
 import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -19,7 +20,7 @@ import {
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
-import { warrantyApi, WarrantyRecord } from "@/lib/api";
+import { catalogApi, warrantyApi, SiteSettings, WarrantyRecord } from "@/lib/api";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -44,35 +45,25 @@ function WarrantyContent() {
   const [loadingMy, setLoadingMy] = useState(false);
   const [hasSearched, setHasSearched] = useState(Boolean(initialCode));
 
-  // Activation form states
-  const [vehicleModel, setVehicleModel] = useState("");
-  const [licensePlate, setLicensePlate] = useState("");
-  const [vin, setVin] = useState("");
-  const [odometer, setOdometer] = useState("");
-  const [installedGarage, setInstalledGarage] = useState("");
-  const [isActivating, setIsActivating] = useState(false);
-  const [activateError, setActivateError] = useState<string | null>(null);
-  const [activateSuccess, setActivateSuccess] = useState(false);
-
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
 
-  const formatDate = (iso?: string) => {
-    if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("vi-VN");
-  };
+  useEffect(() => {
+    catalogApi
+      .getSettings()
+      .then((res) => {
+        if (res?.settings) setSiteSettings(res.settings);
+      })
+      .catch(() => {
+        // Fallback to static dictionary policy lines when settings are unavailable.
+      });
+  }, []);
+
+  const formatDateOrDash = (iso?: string) => (iso ? formatDate(iso) : "—");
 
   const selectRecord = (rec: WarrantyRecord | null) => {
     setActiveRecord(rec);
-    setActivateError(null);
-    setActivateSuccess(false);
-    if (rec) {
-      setVehicleModel(rec.vehicle_model || "");
-      setLicensePlate(rec.license_plate || "");
-      setVin(rec.vin || "");
-      setOdometer(rec.odometer_km || "");
-      setInstalledGarage(rec.installed_garage || "");
-    }
   };
 
   const performSearch = async (query: string) => {
@@ -101,6 +92,7 @@ function WarrantyContent() {
     if (initialCode) {
       performSearch(initialCode);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCode]);
 
   useEffect(() => {
@@ -120,40 +112,12 @@ function WarrantyContent() {
       })
       .catch(() => setMyWarranties([]))
       .finally(() => setLoadingMy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     performSearch(searchInput);
-  };
-
-  const handleActivate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeRecord || !licensePlate.trim() || isActivating) return;
-    setIsActivating(true);
-    setActivateError(null);
-    try {
-      const res = await warrantyApi.activate(activeRecord.warranty_code, {
-        vehicle_model: vehicleModel.trim(),
-        license_plate: licensePlate.trim(),
-        vin: vin.trim(),
-        odometer_km: odometer.trim(),
-        installed_garage: installedGarage.trim(),
-      });
-      const updated = res.warranty;
-      setActiveRecord(updated);
-      setMatchedList((prev) =>
-        prev.map((w) => (w.warranty_code === updated.warranty_code ? updated : w))
-      );
-      setMyWarranties((prev) =>
-        prev.map((w) => (w.warranty_code === updated.warranty_code ? updated : w))
-      );
-      setActivateSuccess(true);
-    } catch {
-      setActivateError(wp.activateError);
-    } finally {
-      setIsActivating(false);
-    }
   };
 
   const renderStatusBadge = (status: WarrantyRecord["status"]) => {
@@ -170,6 +134,14 @@ function WarrantyContent() {
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold whitespace-nowrap shrink-0">
           <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
           <span>{wp.statusPending}</span>
+        </span>
+      );
+    }
+    if (status === "VOIDED") {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold whitespace-nowrap shrink-0">
+          <AlertTriangle className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+          <span>{wp.statusVoided}</span>
         </span>
       );
     }
@@ -197,9 +169,9 @@ function WarrantyContent() {
         setSearchCategory={setSearchCategory}
       />
 
-      <main className="flex-1 mx-auto max-w-7xl w-full px-4 sm:px-6 lg:px-8 py-8 pb-24 lg:pb-14 space-y-8">
+      <main className="flex-1 mx-auto max-w-7xl w-full px-4 sm:px-6 lg:px-8 py-8 lg:pb-14 space-y-8">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-slate-500">
+        <nav aria-label="Breadcrumb" className="crumbs">
           <Link href="/" className="hover:text-sky-700 transition">
             {wp.breadcrumbHome}
           </Link>
@@ -210,7 +182,7 @@ function WarrantyContent() {
         </nav>
 
         {/* Page Header & Search Bar — Flat & Crisp */}
-        <section className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <section className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-4 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-1.5 max-w-xl">
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-700">
               <QrCode className="h-4 w-4" />
@@ -224,13 +196,14 @@ function WarrantyContent() {
 
           <form onSubmit={handleSearchSubmit} className="w-full lg:w-[460px] flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
               <input
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
+                aria-label={wp.inputPlaceholder}
                 placeholder={wp.inputPlaceholder}
-                className="w-full min-h-[44px] pl-10 pr-3.5 rounded-[var(--radius-field)] border border-[var(--border)] bg-[var(--surface)] text-sm font-mono text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-600"
+                className="w-full min-h-[44px] pl-10 pr-3.5 rounded-[var(--radius-field)] border border-[var(--border)] bg-[var(--surface)] text-sm font-sans [&:not(:placeholder-shown)]:font-mono text-[var(--foreground)] placeholder:text-slate-500 truncate focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-600"
               />
             </div>
             <button
@@ -340,7 +313,7 @@ function WarrantyContent() {
                       <div>
                         <dt className="text-xs text-slate-500">{wp.purchaseDate}</dt>
                         <dd className="font-semibold text-[var(--foreground)] tabular-nums mt-0.5">
-                          {formatDate(activeRecord.created_at)}
+                          {formatDateOrDash(activeRecord.created_at)}
                         </dd>
                       </div>
                       <div>
@@ -498,19 +471,27 @@ function WarrantyContent() {
               </h3>
             </div>
             <ul className="divide-y divide-[var(--border)] text-xs text-slate-600 leading-relaxed">
-              <li className="p-4">{wp.policy1}</li>
-              <li className="p-4">{wp.policy2}</li>
-              <li className="p-4">{wp.policy3}</li>
-              <li className="p-4">{wp.policy4}</li>
+              {(siteSettings?.warranty_policies?.filter((p) => p.trim().length > 0).length
+                ? siteSettings.warranty_policies.filter((p) => p.trim().length > 0)
+                : [wp.policy1, wp.policy2, wp.policy3, wp.policy4]
+              ).map((policy, idx) => (
+                <li key={idx} className="p-4">
+                  {policy}
+                </li>
+              ))}
             </ul>
-            <div className="p-5">
+            <div className="p-5 space-y-2">
+              <p className="text-xs text-slate-500">{wp.supportHotlineLabel}</p>
               <a
-                href="tel:0973333217"
-                className="min-h-[44px] w-full px-4 rounded-[var(--radius-field)] border border-[var(--border)] bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[var(--foreground)] flex items-center justify-center gap-2 transition"
+                href={`tel:${(siteSettings?.hotline || wp.supportHotlineDefault).replace(/[^0-9+]/g, "")}`}
+                className="min-h-[44px] w-full px-4 rounded-[var(--radius-field)] border border-[var(--border)] bg-slate-50 hover:bg-slate-100 text-sm font-semibold text-[var(--foreground)] flex items-center justify-center gap-2 whitespace-nowrap transition"
               >
-                <Phone className="h-4 w-4 text-sky-700" />
-                <span className="tabular-nums">{wp.supportHotline}</span>
+                <Phone className="h-4 w-4 text-sky-700 shrink-0" />
+                <span className="tabular-nums">{siteSettings?.hotline || wp.supportHotlineDefault}</span>
               </a>
+              <p className="text-xs text-slate-500 tabular-nums">
+                {siteSettings?.working_hours || wp.supportHotlineHours}
+              </p>
             </div>
           </aside>
         </section>

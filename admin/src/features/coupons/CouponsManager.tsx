@@ -1,10 +1,13 @@
 "use client";
 
+import { formatDate } from "@/lib/formatDate";
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState } from "react";
-import { Ticket, Plus, Edit2, Trash2, X, Save } from "lucide-react";
+import { Ticket, Plus, X, Save } from "lucide-react";
 import { adminCouponsApi, Coupon } from "@/lib/api";
 import type { getDictionary } from "@/lib/i18n";
 import { toast } from "@/components/ui/ToastProvider";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 interface CouponsManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -121,14 +124,14 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-xs transition self-start sm:self-auto"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-xs transition self-start sm:self-auto"
         >
           <Plus className="h-4 w-4" />
           <span>{cd.addCoupon}</span>
         </button>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -159,18 +162,18 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                 coupons.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/70">
                     <td className="py-3 px-4">
-                      <span className="font-mono font-black text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-lg">
+                      <span className="inline-block whitespace-nowrap font-mono font-black text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-lg">
                         {c.code}
                       </span>
                       <span
-                        className={`ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        className={`inline-block whitespace-nowrap ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           c.is_active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"
                         }`}
                       >
                         {c.is_active ? cd.active : cd.inactive}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-slate-700 max-w-xs truncate">{c.description}</td>
+                    <td className="py-3 px-4 text-slate-700 max-w-xs break-words">{c.description}</td>
                     <td className="py-3 px-4 font-bold text-slate-900">
                       {c.discount_type === "PERCENT"
                         ? `${c.discount_value}%${c.max_discount > 0 ? ` (≤ ${formatVnd(c.max_discount)})` : ""}`
@@ -181,25 +184,15 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                       {c.used_count} / {c.usage_limit === 0 ? "∞" : c.usage_limit}
                     </td>
                     <td className="py-3 px-4 text-slate-500">
-                      {c.expires_at ? new Date(c.expires_at).toLocaleDateString("vi-VN") : "—"}
+                      {c.expires_at ? formatDate(c.expires_at) : "—"}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(c)}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-sky-50 hover:text-sky-700"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(c.id)}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      <RowActionMenu
+                        actions={[
+                          { key: "edit", label: cd.editCoupon, onClick: () => openEdit(c) },
+                          { key: "delete", label: dict.coupons.deleteCoupon, danger: true, onClick: () => handleDelete(c.id) },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))
@@ -210,8 +203,8 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 border border-slate-200 shadow-2xl space-y-4">
+        <ModalOverlay onClose={() => setIsModalOpen(false)}>
+          <div className="bg-white rounded-lg max-w-lg w-full p-6 border border-slate-200 shadow-lg space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-base font-black text-slate-900">
                 {editing ? cd.editCoupon : cd.addCoupon}
@@ -233,7 +226,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                     required
                     value={form.code}
                     onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono uppercase"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono uppercase"
                   />
                 </div>
                 <div>
@@ -243,7 +236,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                     onChange={(e) =>
                       setForm({ ...form, discount_type: e.target.value as "PERCENT" | "FIXED" })
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white"
                   >
                     <option value="PERCENT">{cd.typePercent}</option>
                     <option value="FIXED">{cd.typeFixed}</option>
@@ -257,7 +250,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                     required
                     value={form.discount_value}
                     onChange={(e) => setForm({ ...form, discount_value: Number(e.target.value) || 0 })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                   />
                 </div>
                 <div>
@@ -267,7 +260,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                     min={0}
                     value={form.max_discount}
                     onChange={(e) => setForm({ ...form, max_discount: Number(e.target.value) || 0 })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                   />
                 </div>
                 <div>
@@ -277,7 +270,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                     min={0}
                     value={form.min_order_amount}
                     onChange={(e) => setForm({ ...form, min_order_amount: Number(e.target.value) || 0 })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                   />
                 </div>
                 <div>
@@ -287,7 +280,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                     min={0}
                     value={form.usage_limit}
                     onChange={(e) => setForm({ ...form, usage_limit: Number(e.target.value) || 0 })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                   />
                 </div>
                 <div>
@@ -296,7 +289,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                     type="date"
                     value={form.expires_at}
                     onChange={(e) => setForm({ ...form, expires_at: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2"
                   />
                 </div>
                 <div className="flex items-end pb-2">
@@ -317,21 +310,21 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                   type="text"
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-600"
+                  className="px-4 py-2 rounded-lg border border-slate-200 font-bold text-slate-600"
                 >
                   {cd.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold"
                 >
                   <Save className="h-3.5 w-3.5" />
                   <span>{cd.save}</span>
@@ -339,7 +332,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
               </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   );

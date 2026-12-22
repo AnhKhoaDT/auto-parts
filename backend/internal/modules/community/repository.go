@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	slugpkg "autoparts-backend/internal/platform/slug"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -461,7 +463,7 @@ func (r *Repository) ToggleLikeComment(ctx context.Context, commentID uuid.UUID,
 func (r *Repository) CreatePost(ctx context.Context, in UpsertPostInput) (*Post, error) {
 	slug := strings.TrimSpace(in.Slug)
 	if slug == "" {
-		slug = fmt.Sprintf("bai-viet-%d", time.Now().Unix())
+		slug = r.uniqueSlug(ctx, slugpkg.Make(in.Title))
 	}
 	if in.Category == "" {
 		in.Category = "KY_THUAT"
@@ -547,4 +549,20 @@ func (r *Repository) ToggleCommentHidden(ctx context.Context, id uuid.UUID) erro
 func (r *Repository) DeleteComment(ctx context.Context, id uuid.UUID) error {
 	_, err := r.pool.Exec(ctx, `DELETE FROM post_comments WHERE id = $1`, id)
 	return err
+}
+
+// uniqueSlug appends a numeric suffix until no post uses the slug.
+func (r *Repository) uniqueSlug(ctx context.Context, base string) string {
+	if base == "" {
+		base = "bai-viet"
+	}
+	candidate := base
+	for n := 2; n < 100; n++ {
+		var exists bool
+		if err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM community_posts WHERE slug = $1)`, candidate).Scan(&exists); err != nil || !exists {
+			return candidate
+		}
+		candidate = fmt.Sprintf("%s-%d", base, n)
+	}
+	return fmt.Sprintf("%s-%d", base, time.Now().Unix())
 }

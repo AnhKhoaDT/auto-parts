@@ -7,16 +7,17 @@ import (
 	"strings"
 
 	"autoparts-backend/internal/modules/audit"
+	"autoparts-backend/internal/modules/chat"
 	"autoparts-backend/internal/platform/authz"
 
 	"github.com/google/uuid"
 )
 
 var (
-	ErrForbidden          = errors.New("you do not have permission to access this warranty")
-	ErrWarrantyNotActive  = errors.New("warranty must be ACTIVE and unexpired to submit an RMA claim")
-	ErrInvalidTransition  = errors.New("invalid RMA state transition")
-	ErrInvalidClaimInput  = errors.New("invalid RMA claim input")
+	ErrForbidden         = errors.New("you do not have permission to access this warranty")
+	ErrWarrantyNotActive = errors.New("warranty must be ACTIVE and unexpired to submit an RMA claim")
+	ErrInvalidTransition = errors.New("invalid RMA state transition")
+	ErrInvalidClaimInput = errors.New("invalid RMA claim input")
 )
 
 var allowedClaimTransitions = map[string]map[string]bool{
@@ -60,6 +61,7 @@ var allowedClaimTransitions = map[string]map[string]bool{
 type Service struct {
 	repo  *Repository
 	audit *audit.Service
+	hub   *chat.Hub
 }
 
 // NewService constructs a warranty Service.
@@ -67,9 +69,53 @@ func NewService(repo *Repository, auditSvc *audit.Service) *Service {
 	return &Service{repo: repo, audit: auditSvc}
 }
 
+// SetHub injects the SSE hub for real-time RMA status push notifications.
+func (s *Service) SetHub(h *chat.Hub) { s.hub = h }
+
 // CreateForOrder generates warranty records when a new order is placed.
 func (s *Service) CreateForOrder(ctx context.Context, orderID uuid.UUID) error {
 	return s.repo.CreateForOrder(ctx, orderID)
+}
+
+// CancelForOrder voids all warranties belonging to a cancelled order.
+func (s *Service) CancelForOrder(ctx context.Context, orderID uuid.UUID) error {
+	return s.repo.CancelWarrantiesForOrder(ctx, orderID)
+}
+
+// GetClaimHistory returns the full state transition log for an RMA claim.
+func (s *Service) GetClaimHistory(ctx context.Context, claimID uuid.UUID) ([]ClaimHistory, error) {
+	return s.repo.GetClaimHistory(ctx, claimID)
+}
+
+// GetClaimByRMACode fetches a single claim by its public RMA code.
+func (s *Service) GetClaimByRMACode(ctx context.Context, rmaCode string) (*WarrantyClaim, error) {
+	return s.repo.GetClaimByRMACode(ctx, rmaCode)
+}
+
+// ResubmitClaim resets a REJECTED claim back to PENDING_APPROVAL with updated data.
+func (s *Service) ResubmitClaim(ctx context.Context, rmaCode string, actor authz.Actor, in ResubmitClaimInput) (*WarrantyClaim, error) {
+	if strings.TrimSpace(in.Description) == "" {
+		return nil, fmt.Errorf("description is required")
+	}
+	if strings.TrimSpace(in.LicensePlate) == "" {
+		return nil, fmt.Errorf("license plate is required")
+	}
+	if len(in.MediaURLs) == 0 {
+		return nil, fmt.Errorf("at least one media proof is required")
+	}
+	claim, err := s.repo.ResubmitClaim(ctx, rmaCode, actor.ID, in)
+	if err != nil {
+		return nil, err
+	}
+	if s.audit != nil {
+		s.audit.Notify(ctx,
+			"warranty",
+			fmt.Sprintf("Khách hàng gửi lại phiếu — %s", claim.RMACode),
+			fmt.Sprintf("Phụ tùng: %s. Lý do mới: %s", claim.PartName, in.Description),
+			"warranty",
+		)
+	}
+	return claim, nil
 }
 
 // Lookup returns matching warranty records, masking vehicle PII for non-owners.
@@ -228,6 +274,7 @@ func (s *Service) SubmitInboundTracking(ctx context.Context, rmaCode string, act
 	if err != nil {
 		return nil, err
 	}
+	_ = s.repo.AppendClaimHistory(ctx, updated.ID, updated.Status, fmt.Sprintf("Mã vận đơn: %s", updated.InboundTrackingCode), "USER")
 	if s.audit != nil {
 		s.audit.Log(audit.CreateLogInput{
 			ActorID:     &actor.ID,
@@ -241,6 +288,12 @@ func (s *Service) SubmitInboundTracking(ctx context.Context, rmaCode string, act
 			IPAddress:   ipAddr,
 			Status:      "SUCCESS",
 		})
+		s.audit.Notify(ctx,
+			"warranty",
+			fmt.Sprintf("Khách hàng đã gửi hàng — %s", updated.RMACode),
+			fmt.Sprintf("Mã vận đơn: %s. Phụ tùng: %s", updated.InboundTrackingCode, updated.PartName),
+			"warranty",
+		)
 	}
 	return updated, nil
 }
@@ -269,6 +322,11 @@ func (s *Service) SubmitQuoteDecision(ctx context.Context, rmaCode string, actor
 	if err != nil {
 		return nil, err
 	}
+	quoteNote := "Khách từ chối báo giá — gửi trả nguyên trạng"
+	if accept {
+		quoteNote = "Khách đồng ý báo giá — tiến hành sửa chữa"
+	}
+	_ = s.repo.AppendClaimHistory(ctx, updated.ID, updated.Status, quoteNote, "USER")
 	if s.audit != nil {
 		s.audit.Log(audit.CreateLogInput{
 			ActorID:     &actor.ID,
@@ -294,6 +352,64 @@ func (s *Service) ListAllClaims(ctx context.Context, statusFilter, search string
 // ListAllWarranties returns all electronic warranty records for admin operations.
 func (s *Service) ListAllWarranties(ctx context.Context, statusFilter, search string) ([]Warranty, error) {
 	return s.repo.ListAllWarranties(ctx, statusFilter, search)
+}
+
+// ListAllWarrantiesAdmin returns warranties enriched with customer identity for admin.
+func (s *Service) ListAllWarrantiesAdmin(ctx context.Context, statusFilter, search string) ([]AdminWarrantyView, error) {
+	return s.repo.ListAllWarrantiesAdmin(ctx, statusFilter, search)
+}
+
+// AdminUpdateWarrantyStatus overrides the status of a warranty sticker and records an audit log.
+func (s *Service) AdminUpdateWarrantyStatus(ctx context.Context, id uuid.UUID, actor authz.Actor, status, ipAddr string) (*Warranty, error) {
+	validStatuses := map[string]bool{
+		"PENDING_ACTIVATION": true,
+		"ACTIVE":             true,
+		"EXPIRED":            true,
+		"VOIDED":             true,
+	}
+	if !validStatuses[status] {
+		return nil, fmt.Errorf("invalid warranty status: %s", status)
+	}
+	w, err := s.repo.AdminUpdateWarrantyStatus(ctx, id, status)
+	if err != nil {
+		return nil, err
+	}
+	if s.audit != nil {
+		s.audit.Log(audit.CreateLogInput{
+			ActorID:     &actor.ID,
+			ActorEmail:  actor.Email,
+			ActorRole:   actor.Role,
+			Action:      "ADMIN_WARRANTY_STATUS_UPDATE",
+			EntityType:  "WARRANTY",
+			EntityID:    w.WarrantyCode,
+			Description: fmt.Sprintf("warranty %s status set to %s by admin", w.WarrantyCode, status),
+			Metadata:    map[string]any{"status": status},
+			IPAddress:   ipAddr,
+			Status:      "SUCCESS",
+		})
+	}
+	return w, nil
+}
+
+// AdminDeleteWarranty permanently deletes a warranty sticker and records an audit log.
+func (s *Service) AdminDeleteWarranty(ctx context.Context, id uuid.UUID, actor authz.Actor, ipAddr string) error {
+	if err := s.repo.DeleteWarranty(ctx, id); err != nil {
+		return err
+	}
+	if s.audit != nil {
+		s.audit.Log(audit.CreateLogInput{
+			ActorID:     &actor.ID,
+			ActorEmail:  actor.Email,
+			ActorRole:   actor.Role,
+			Action:      "ADMIN_WARRANTY_DELETE",
+			EntityType:  "WARRANTY",
+			EntityID:    id.String(),
+			Description: "warranty deleted by admin",
+			IPAddress:   ipAddr,
+			Status:      "SUCCESS",
+		})
+	}
+	return nil
 }
 
 // AdminTransitionClaimStatus validates the RMA State Machine transition and records an audit entry.
@@ -338,6 +454,14 @@ func (s *Service) AdminTransitionClaimStatus(ctx context.Context, claimID uuid.U
 			IPAddress: ipAddr,
 			Status:    "SUCCESS",
 		})
+	}
+	// Push real-time SSE to customer and log if claim has a user.
+	if s.hub != nil && updated.UserID != nil {
+		note := in.AdminNote
+		if nextStatus == ClaimRejected && in.RejectReason != "" {
+			note = in.RejectReason
+		}
+		go s.hub.PublishRmaUpdate(*updated.UserID, updated.RMACode, updated.Status, note)
 	}
 	return updated, nil
 }

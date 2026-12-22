@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { adminMaintenanceApi, MaintenanceMilestone } from "@/lib/api";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 interface MaintenanceScheduleManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -22,6 +23,7 @@ interface MaintenanceScheduleManagerProps {
 
 // MaintenanceScheduleManager allows garage engineers to curate vehicle-specific maintenance milestones.
 export default function MaintenanceScheduleManager({ dict }: MaintenanceScheduleManagerProps) {
+  const mt = dict.maintenance;
   const [milestones, setMilestones] = useState<MaintenanceMilestone[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedMake, setSelectedMake] = useState<string>("ALL");
@@ -84,7 +86,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
 
       if (res?.milestone) {
         setMilestones((prev) => [res.milestone, ...prev]);
-        setSuccessMsg("Đã lưu mốc bảo dưỡng chuẩn cho dòng xe thành công!");
+        setSuccessMsg(mt.successMsg);
         setIsModalOpen(false);
         setTimeout(() => setSuccessMsg(null), 3000);
       }
@@ -115,40 +117,40 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
       {/* Header and Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              Cấu Hình Quy Trình Bảo Dưỡng Theo Dòng Xe
+              {mt.title}
             </h1>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
-              Admin &amp; Gara Kỹ Thuật
+            <span className="text-[10px] font-bold whitespace-nowrap px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+              {mt.badge}
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Thiết lập các mốc km và hạng mục kiểm tra chuyên sâu theo dòng xe để khách hàng thừa hưởng trong Sổ bảo dưỡng.
+            {mt.subtitle}
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs shrink-0"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs shrink-0"
         >
           <Plus className="h-4 w-4" />
-          <span>+ Thêm Mốc Bảo Dưỡng Cho Xe</span>
+          <span>{mt.addBtn}</span>
         </button>
       </div>
 
       {successMsg && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+        <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
       {/* Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
-          <span className="text-xs font-bold text-slate-500 shrink-0">Hãng xe:</span>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-lg border border-slate-200">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-slate-500 shrink-0">{mt.makeLabel}</span>
           {["ALL", "Toyota", "Mazda", "Ford", "Honda", "Hyundai"].map((mk) => (
             <button
               key={mk}
@@ -160,7 +162,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
                   : "bg-slate-100 hover:bg-slate-200 text-slate-700"
               }`}
             >
-              {mk === "ALL" ? "Tất cả hãng xe" : mk}
+              {mk === "ALL" ? mt.allMakes : mk}
             </button>
           ))}
         </div>
@@ -171,8 +173,8 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm theo dòng xe, tiêu đề..."
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:border-sky-600 outline-none"
+            placeholder={mt.searchPlaceholder}
+            className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:border-sky-600 outline-none"
           />
         </div>
       </div>
@@ -182,7 +184,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
         {filtered.map((m) => (
           <div
             key={m.id}
-            className={`p-5 rounded-2xl border transition flex flex-col justify-between bg-white shadow-xs ${
+            className={`p-5 rounded-lg border transition flex flex-col justify-between bg-white shadow-xs ${
               m.is_major ? "border-rose-200" : "border-slate-200"
             }`}
           >
@@ -191,7 +193,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200">
                   <Car className="h-3 w-3" />
                   <span>
-                    {m.make === "ALL" ? "Tiêu chuẩn chung" : `${m.make} ${m.model}`}
+                    {m.make === "ALL" ? mt.generalStandard : `${m.make} ${m.model}`}
                   </span>
                 </span>
                 <span
@@ -217,7 +219,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
               {/* Items List */}
               <div className="pt-2 border-t border-slate-100">
                 <span className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Hạng mục kiểm tra &amp; thay thế ({m.items?.length || 0}):
+                  {mt.itemsHeading} ({m.items?.length || 0}):
                 </span>
                 <ul className="text-xs text-slate-600 space-y-1 list-disc list-inside">
                   {m.items?.map((it, idx) => (
@@ -230,7 +232,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
               {m.recommended_parts && m.recommended_parts.length > 0 && (
                 <div className="pt-2 border-t border-slate-100">
                   <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                    Linh kiện gợi ý:
+                    {mt.partsHeading}
                   </span>
                   <div className="flex flex-wrap gap-1">
                     {m.recommended_parts.map((p, idx) => (
@@ -251,16 +253,12 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
 
       {/* Modal Form Create Milestone */}
       {isModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
-        >
-          <div className="relative w-full max-w-lg bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <ModalOverlay onClose={() => setIsModalOpen(false)}>
+          <div className="relative w-full max-w-lg bg-white border border-slate-200 rounded-lg p-6 shadow-lg space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-sky-600" />
-                <span>Thêm Mốc Bảo Dưỡng Chuẩn Cho Dòng Xe</span>
+                <span>{mt.modalTitle}</span>
               </h3>
               <button
                 type="button"
@@ -274,33 +272,33 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
             <form onSubmit={handleCreateMilestone} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Hãng xe *</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">{mt.fieldMake}</label>
                   <input
                     type="text"
                     required
                     value={make}
                     onChange={(e) => setMake(e.target.value)}
                     placeholder="VD: Toyota / Ford / Mazda"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Dòng xe (Model) *</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">{mt.fieldModel}</label>
                   <input
                     type="text"
                     required
                     value={model}
                     onChange={(e) => setModel(e.target.value)}
                     placeholder="VD: Vios / Ranger / CX-5"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Định kỳ KM *</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">{mt.fieldKm}</label>
                   <input
                     type="number"
                     required
@@ -308,7 +306,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
                     step={1000}
                     value={intervalKm}
                     onChange={(e) => setIntervalKm(parseInt(e.target.value, 10) || 5000)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
                   />
                 </div>
 
@@ -320,58 +318,58 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
                       onChange={(e) => setIsMajor(e.target.checked)}
                       className="rounded border-slate-300 text-rose-600 focus:ring-rose-500 h-4 w-4"
                     />
-                    <span>Kỳ đại tu / bảo dưỡng lớn</span>
+                    <span>{mt.isMajor}</span>
                   </label>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Tiêu đề mốc *</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{mt.fieldTitle}</label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="VD: Cấp 2: Bảo dưỡng 10.000 KM (Toyota Vios)"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
+                  placeholder={mt.titlePlaceholder}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Mô tả tổng quan</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">{mt.fieldDesc}</label>
                 <input
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="VD: Thay cốc lọc nhớt, vệ sinh cụm phanh đĩa và đảo lốp 4 bánh."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
+                  placeholder={mt.descPlaceholder}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Các hạng mục kiểm tra &amp; bảo dưỡng (mỗi dòng một việc) *
+                  {mt.fieldItems}
                 </label>
                 <textarea
                   rows={4}
                   required
                   value={itemsText}
                   onChange={(e) => setItemsText(e.target.value)}
-                  placeholder="Thay nhớt động cơ 0W-20&#10;Thay lọc nhớt Denso 90915-YZZE2&#10;Đảo chéo 4 bánh&#10;Kiểm tra độ mòn má phanh đĩa"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
+                  placeholder={mt.itemsPlaceholder}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Linh kiện đề xuất lắp vừa (mỗi dòng một món)
+                  {mt.fieldParts}
                 </label>
                 <textarea
                   rows={2}
                   value={partsText}
                   onChange={(e) => setPartsText(e.target.value)}
-                  placeholder="Lọc nhớt Denso Japan&#10;Dầu nhớt Motul 8100 5W-30"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
+                  placeholder={mt.partsPlaceholder}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 focus:border-sky-600 outline-none"
                 />
               </div>
 
@@ -379,21 +377,21 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="flex-1 min-h-[44px] rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-100 transition"
+                  className="flex-1 min-h-[44px] rounded-lg border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-100 transition"
                 >
-                  Hủy
+                  {dict.modal.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-sm"
+                  className="flex-1 min-h-[44px] rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-sm"
                 >
-                  {submitting ? "Đang lưu..." : "Lưu Quy Trình Mẫu"}
+                  {submitting ? mt.saving : mt.saveBtn}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   );

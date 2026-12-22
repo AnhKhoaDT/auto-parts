@@ -5,14 +5,14 @@ import Link from "next/link";
 import {
   Wrench,
   Upload,
-  CheckCircle2,
   Loader2,
   Truck,
   AlertCircle,
   X,
   FileWarning,
 } from "lucide-react";
-import { warrantyApi, WarrantyClaim, WarrantyRecord } from "@/lib/api";
+import { warrantyApi, WarrantyClaim, WarrantyRecord, ClaimHistory } from "@/lib/api";
+import { toast } from "@/components/ui/ToastProvider";
 
 interface RmaSectionProps {
   user: { id: string } | null;
@@ -48,10 +48,28 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [formSuccess, setFormSuccess] = useState<string | null>(null);
 
   const [trackingDrafts, setTrackingDrafts] = useState<Record<string, string>>({});
   const [busyRma, setBusyRma] = useState<string | null>(null);
+
+  // Resubmit state (per rmaCode)
+  const [resubmitOpen, setResubmitOpen] = useState<string | null>(null);
+  const [resubDesc, setResubDesc] = useState("");
+  const [resubDefect, setResubDefect] = useState("MANUFACTURING_DEFECT");
+  const [resubReturn, setResubReturn] = useState("SELF_SHIP");
+  const [resubVehicle, setResubVehicle] = useState("");
+  const [resubPlate, setResubPlate] = useState("");
+  const [resubVin, setResubVin] = useState("");
+  const [resubOdo, setResubOdo] = useState("");
+  const [resubGarage, setResubGarage] = useState("");
+  const [resubMedia, setResubMedia] = useState<string[]>([]);
+  const [resubUploading, setResubUploading] = useState(false);
+  const [resubmitting, setResubmitting] = useState(false);
+  const [resubError, setResubError] = useState<string | null>(null);
+
+  // History state (per claimID)
+  const [historyOpen, setHistoryOpen] = useState<string | null>(null);
+  const [historyMap, setHistoryMap] = useState<Record<string, ClaimHistory[]>>({});
 
   const loadClaims = async () => {
     if (!user) {
@@ -69,22 +87,18 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
     }
   };
 
+  // Refetch history for a specific claim and update state.
+  const refreshHistory = async (c: WarrantyClaim) => {
+    try {
+      const res = await warrantyApi.getClaimHistory(c.rma_code);
+      setHistoryMap((prev) => ({ ...prev, [c.id]: res.history || [] }));
+    } catch { /* ignore */ }
+  };
+
   useEffect(() => {
     loadClaims();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
-
-  useEffect(() => {
-    setShowForm(false);
-    setFormError(null);
-    setFormSuccess(null);
-    setClaimQuantity(1);
-    setVehicleModel(activeRecord?.vehicle_model || "");
-    setLicensePlate(activeRecord?.license_plate || "");
-    setVin(activeRecord?.vin || "");
-    setOdometerKm(activeRecord?.odometer_km || "");
-    setInstalledGarage(activeRecord?.installed_garage || "");
-  }, [activeRecord?.warranty_code]);
 
   const statusLabel = (status: string) => {
     const map: Record<string, string> = {
@@ -102,6 +116,41 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
     };
     return map[status] || status;
   };
+
+  // Listen for real-time RMA updates pushed from admin via SSE.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ rma_code: string; status: string; note: string }>).detail;
+      if (!detail?.rma_code) return;
+      setClaims((prev) =>
+        prev.map((c) =>
+          c.rma_code === detail.rma_code ? { ...c, status: detail.status as WarrantyClaim["status"] } : c
+        )
+      );
+      // Refetch history for the updated claim.
+      setClaims((prev) => {
+        const updated = prev.find((c) => c.rma_code === detail.rma_code);
+        if (updated) refreshHistory(updated);
+        return prev;
+      });
+      toast.info(`RMA ${detail.rma_code}: ${statusLabel(detail.status)}${detail.note ? `. ${detail.note}` : ""}`);
+    };
+    window.addEventListener("rma_update", handler);
+    return () => window.removeEventListener("rma_update", handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setShowForm(false);
+    setFormError(null);
+    setClaimQuantity(1);
+    setVehicleModel(activeRecord?.vehicle_model || "");
+    setLicensePlate(activeRecord?.license_plate || "");
+    setVin(activeRecord?.vin || "");
+    setOdometerKm(activeRecord?.odometer_km || "");
+    setInstalledGarage(activeRecord?.installed_garage || "");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRecord?.warranty_code]);
 
   const stepIndex = (status: string) => {
     if (status === "QUOTE_PENDING" || status === "REPLACING") return 4;
@@ -140,7 +189,6 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
     if (!activeRecord || submitting) return;
     setSubmitting(true);
     setFormError(null);
-    setFormSuccess(null);
     try {
       const res = await warrantyApi.createClaim(activeRecord.warranty_code, {
         claim_quantity: claimQuantity,
@@ -158,7 +206,7 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
       setShowForm(false);
       setDescription("");
       setMediaUrls([]);
-      setFormSuccess(wp.rmaSubmitSuccess);
+      toast.success(wp.rmaSubmitSuccess);
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : wp.rmaSubmitError);
     } finally {
@@ -173,6 +221,9 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
     try {
       const res = await warrantyApi.submitInboundTracking(rmaCode, code);
       setClaims((prev) => prev.map((c) => (c.rma_code === rmaCode ? res.claim : c)));
+      await refreshHistory(res.claim);
+    } catch {
+      toast.error(wp.rmaSubmitError);
     } finally {
       setBusyRma(null);
     }
@@ -184,8 +235,85 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
     try {
       const res = await warrantyApi.submitQuoteDecision(rmaCode, accept);
       setClaims((prev) => prev.map((c) => (c.rma_code === rmaCode ? res.claim : c)));
+      await refreshHistory(res.claim);
+    } catch {
+      toast.error(wp.rmaSubmitError);
     } finally {
       setBusyRma(null);
+    }
+  };
+
+  const openResubmit = (c: WarrantyClaim) => {
+    setResubmitOpen(c.rma_code);
+    setResubDesc(c.description);
+    setResubDefect(c.defect_group || "MANUFACTURING_DEFECT");
+    setResubReturn(c.return_method || "SELF_SHIP");
+    setResubVehicle(c.vehicle_model || "");
+    setResubPlate(c.license_plate || "");
+    setResubVin(c.vin || "");
+    setResubOdo(c.odometer_km || "");
+    setResubGarage(c.installed_garage || "");
+    setResubMedia(c.media_urls || []);
+    setResubError(null);
+  };
+
+  const handleResubmitUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setResubUploading(true);
+    try {
+      const uploaded: string[] = [];
+      for (const file of Array.from(files).slice(0, 4)) {
+        const res = await warrantyApi.uploadProof(file);
+        if (res.url) uploaded.push(res.url);
+      }
+      setResubMedia((prev) => [...prev, ...uploaded]);
+    } catch {
+      /* ignore */
+    } finally {
+      setResubUploading(false);
+    }
+  };
+
+  const handleResubmit = async (rmaCode: string) => {
+    if (resubmitting) return;
+    setResubmitting(true);
+    setResubError(null);
+    try {
+      const res = await warrantyApi.resubmitClaim(rmaCode, {
+        defect_group: resubDefect,
+        description: resubDesc.trim(),
+        media_urls: resubMedia,
+        return_method: resubReturn,
+        vehicle_model: resubVehicle.trim(),
+        license_plate: resubPlate.trim(),
+        vin: resubVin.trim(),
+        odometer_km: resubOdo.trim(),
+        installed_garage: resubGarage.trim(),
+      });
+      setClaims((prev) => prev.map((c) => (c.rma_code === rmaCode ? res.claim : c)));
+      await refreshHistory(res.claim);
+      setResubmitOpen(null);
+      toast.success(wp.rmaResubmitSuccess);
+    } catch (err: unknown) {
+      setResubError(err instanceof Error ? err.message : wp.rmaResubmitError);
+    } finally {
+      setResubmitting(false);
+    }
+  };
+
+  const toggleHistory = async (c: WarrantyClaim) => {
+    if (historyOpen === c.rma_code) {
+      setHistoryOpen(null);
+      return;
+    }
+    setHistoryOpen(c.rma_code);
+    if (!historyMap[c.id]) {
+      try {
+        const res = await warrantyApi.getClaimHistory(c.rma_code);
+        setHistoryMap((prev) => ({ ...prev, [c.id]: res.history || [] }));
+      } catch {
+        setHistoryMap((prev) => ({ ...prev, [c.id]: [] }));
+      }
     }
   };
 
@@ -234,13 +362,6 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
                 <strong className="font-mono">{openClaimForActive.rma_code}</strong>
               </span>
               <span className="font-semibold">{statusLabel(openClaimForActive.status)}</span>
-            </div>
-          )}
-
-          {formSuccess && (
-            <div className="p-3.5 rounded-[var(--radius-field)] bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-              <span>{formSuccess}</span>
             </div>
           )}
 
@@ -411,28 +532,32 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
                     />
                   </label>
 
-                  {mediaUrls.map((url, idx) => (
-                    <div
-                      key={url + idx}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-field)] border border-[var(--border)] bg-slate-50 text-xs"
-                    >
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sky-700 hover:underline max-w-[140px] truncate"
-                      >
-                        Media #{idx + 1}
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => setMediaUrls((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                  {mediaUrls.map((url, idx) => {
+                    const isVideo = /\.(mp4|webm|mov)(\?|$)/i.test(url);
+                    return (
+                      <div key={url + idx} className="relative group w-16 h-16 rounded-[var(--radius-field)] border border-[var(--border)] overflow-hidden bg-slate-100 shrink-0">
+                        {isVideo ? (
+                          <a href={url} target="_blank" rel="noreferrer" className="w-full h-full flex flex-col items-center justify-center gap-0.5 text-slate-500">
+                            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                              <path d="M8 5v14l11-7z"/>
+                            </svg>
+                            <span className="text-[9px] font-semibold">Video</span>
+                          </a>
+                        ) : (
+                          <a href={url} target="_blank" rel="noreferrer" className="block w-full h-full">
+                            <img src={url} alt={`Media ${idx + 1}`} className="w-full h-full object-cover" />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setMediaUrls((prev) => prev.filter((_, i) => i !== idx))}
+                          className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/60 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer opacity-0 group-hover:opacity-100 transition"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -478,7 +603,7 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
                           <span className="font-mono text-xs font-bold text-sky-700">
                             {c.rma_code}
                           </span>
-                          <span className="text-xs text-slate-400">•</span>
+                          <span className="text-xs text-slate-500">•</span>
                           <span className="font-mono text-xs text-slate-600">
                             {c.warranty_code}
                           </span>
@@ -605,6 +730,123 @@ export default function RmaSection({ user, activeRecord, wp }: RmaSectionProps) 
                         )}
                       </div>
                     )}
+
+                    {/* Resubmit section — only for REJECTED claims */}
+                    {c.status === "REJECTED" && (
+                      <div className="pt-3 border-t border-[var(--border)] space-y-3">
+                        {resubmitOpen !== c.rma_code ? (
+                          <button
+                            type="button"
+                            onClick={() => openResubmit(c)}
+                            className="min-h-[40px] px-4 rounded-[var(--radius-field)] bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold transition cursor-pointer"
+                          >
+                            {wp.rmaResubmitBtn}
+                          </button>
+                        ) : (
+                          <div className="space-y-3 p-4 bg-slate-50 rounded-[var(--radius-field)] border border-[var(--border)]">
+                            <p className="text-xs font-semibold text-slate-800">{wp.rmaResubmitBtn}</p>
+                            {resubError && (
+                              <div className="p-2.5 rounded-[var(--radius-field)] bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+                                <AlertCircle className="h-4 w-4 shrink-0" />
+                                <span>{resubError}</span>
+                              </div>
+                            )}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">{wp.rmaDefectGroup}</label>
+                                <select value={resubDefect} onChange={(e) => setResubDefect(e.target.value)} className="w-full min-h-[44px] px-3 rounded-[var(--radius-field)] border border-[var(--border)] bg-white text-sm">
+                                  <option value="MANUFACTURING_DEFECT">{wp.rmaDefectManufacturing}</option>
+                                  <option value="NO_POWER_OR_SIGNAL">{wp.rmaDefectNoPower}</option>
+                                  <option value="LEAKAGE_OR_PRESSURE">{wp.rmaDefectLeakage}</option>
+                                  <option value="FITMENT_ISSUE">{wp.rmaDefectFitment}</option>
+                                  <option value="OTHER">{wp.rmaDefectOther}</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">{wp.rmaReturnMethod}</label>
+                                <select value={resubReturn} onChange={(e) => setResubReturn(e.target.value)} className="w-full min-h-[44px] px-3 rounded-[var(--radius-field)] border border-[var(--border)] bg-white text-sm">
+                                  <option value="SELF_SHIP">{wp.rmaMethodSelfShip}</option>
+                                  <option value="STORE_DROP_OFF">{wp.rmaMethodStoreDrop}</option>
+                                  <option value="PICKUP_REQUEST">{wp.rmaMethodPickup}</option>
+                                </select>
+                              </div>
+                              <div className="sm:col-span-2">
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">{wp.rmaDescription} *</label>
+                                <textarea rows={3} required value={resubDesc} onChange={(e) => setResubDesc(e.target.value)} className="w-full p-3 rounded-[var(--radius-field)] border border-[var(--border)] bg-white text-sm" />
+                              </div>
+                              <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">{wp.inputLicensePlate} *</label>
+                                <input type="text" value={resubPlate} onChange={(e) => setResubPlate(e.target.value)} className="w-full min-h-[44px] px-3 rounded-[var(--radius-field)] border border-[var(--border)] bg-white text-sm font-mono uppercase" />
+                              </div>
+                              <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-1">{wp.vehicleModelLabel}</label>
+                                <input type="text" value={resubVehicle} onChange={(e) => setResubVehicle(e.target.value)} className="w-full min-h-[44px] px-3 rounded-[var(--radius-field)] border border-[var(--border)] bg-white text-sm" />
+                              </div>
+                            </div>
+                            {/* Media */}
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1.5">{wp.rmaProofLabel}</label>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <label className="min-h-[40px] px-3 rounded-[var(--radius-field)] border border-[var(--border)] bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-2 cursor-pointer">
+                                  {resubUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                                  <span>{resubUploading ? wp.rmaUploading : wp.rmaUploadBtn}</span>
+                                  <input type="file" accept="image/*,video/*" multiple disabled={resubUploading} onChange={(e) => handleResubmitUpload(e.target.files)} className="hidden" />
+                                </label>
+                                {resubMedia.map((url, idx) => {
+                                  const isVid = /\.(mp4|webm|mov)(\?|$)/i.test(url);
+                                  return (
+                                    <div key={url + idx} className="relative group w-14 h-14 rounded-[var(--radius-field)] border border-[var(--border)] overflow-hidden bg-slate-100 shrink-0">
+                                      {isVid ? (
+                                        <div className="w-full h-full flex items-center justify-center text-slate-500"><svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>
+                                      ) : (
+                                        <img src={url} alt="" className="w-full h-full object-cover" />
+                                      )}
+                                      <button type="button" onClick={() => setResubMedia((p) => p.filter((_, i) => i !== idx))} className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/60 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer opacity-0 group-hover:opacity-100 transition"><X className="h-3 w-3" /></button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                            <div className="flex gap-2">
+                              <button type="button" disabled={resubmitting || resubUploading || !resubDesc.trim() || !resubPlate.trim() || resubMedia.length === 0} onClick={() => handleResubmit(c.rma_code)} className="min-h-[40px] px-4 rounded-[var(--radius-field)] bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer">
+                                {resubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                                <span>{resubmitting ? wp.rmaResubmitSubmitting : wp.rmaResubmitBtn}</span>
+                              </button>
+                              <button type="button" onClick={() => setResubmitOpen(null)} className="min-h-[40px] px-4 rounded-[var(--radius-field)] border border-[var(--border)] text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer">{wp.rmaCancelBtn}</button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* History timeline */}
+                    <div className="pt-2">
+                      <button type="button" onClick={() => toggleHistory(c)} className="text-xs font-semibold text-sky-700 hover:underline cursor-pointer flex items-center gap-1">
+                        <svg className={`h-3.5 w-3.5 transition-transform ${historyOpen === c.rma_code ? "rotate-90" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}><path d="M9 18l6-6-6-6"/></svg>
+                        {historyOpen === c.rma_code ? wp.rmaHistoryHide : wp.rmaHistoryToggle}
+                      </button>
+                      {historyOpen === c.rma_code && (
+                        <div className="mt-3 pl-3 border-l-2 border-slate-200 space-y-3">
+                          {(historyMap[c.id] || []).map((h) => (
+                            <div key={h.id} className="relative">
+                              <div className="absolute -left-[17px] top-1 w-3 h-3 rounded-full border-2 border-slate-300 bg-white" />
+                              <div className="text-[11px] text-slate-500">
+                                {new Date(h.created_at).toLocaleString("vi-VN")}
+                                {" · "}
+                                <span className="font-medium text-slate-500">
+                                  {h.actor === "USER" ? wp.rmaHistoryActorUser : h.actor === "ADMIN" ? wp.rmaHistoryActorAdmin : wp.rmaHistoryActorSystem}
+                                </span>
+                              </div>
+                              <div className="text-xs font-semibold text-slate-800 mt-0.5">{statusLabel(h.status)}</div>
+                              {h.note && <div className="text-xs text-slate-500 mt-0.5">{h.note}</div>}
+                            </div>
+                          ))}
+                          {(historyMap[c.id] || []).length === 0 && (
+                            <p className="text-xs text-slate-500">{wp.rmaHistoryEmpty}</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               })}

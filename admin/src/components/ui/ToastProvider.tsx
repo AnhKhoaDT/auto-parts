@@ -92,7 +92,7 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: strin
     <div
       role="status"
       aria-live="polite"
-      className={`pointer-events-auto relative overflow-hidden rounded-2xl border ${s.border} ${s.bg} shadow-xl px-3.5 py-3 flex items-start gap-2.5 animate-in fade-in slide-in-from-right-4 duration-200`}
+      className={`pointer-events-auto relative overflow-hidden rounded-lg border ${s.border} ${s.bg} shadow-md px-3.5 py-3 flex items-start gap-2.5 animate-in fade-in slide-in-from-right-4 duration-200`}
     >
       <div className="mt-0.5">{s.icon}</div>
       <p className="text-xs font-bold text-slate-800 leading-snug flex-1 pr-1">{item.message}</p>

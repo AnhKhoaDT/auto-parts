@@ -2,7 +2,7 @@ package b2b
 
 import (
 	"context"
-	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,22 +39,11 @@ func (s *Service) GetGarageDetail(ctx context.Context, id uuid.UUID) (*GarageDet
 
 // CreateGarage validates and creates a verified garage partner.
 func (s *Service) CreateGarage(ctx context.Context, in CreateGarageInput) (*Garage, error) {
-	if in.Name == "" || in.Phone == "" {
-		return nil, fmt.Errorf("garage name and phone are required")
-	}
-	if in.Tier == "" {
-		in.Tier = "GOLD"
-	}
-	if in.DiscountPercent <= 0 {
-		in.DiscountPercent = 15
-	}
-	if in.CreditLimit <= 0 {
-		in.CreditLimit = 50000000
-	}
-	if in.CurrentDebt < 0 {
-		in.CurrentDebt = 0
+	if err := normalizeCreateGarage(&in); err != nil {
+		return nil, err
 	}
 	res, err := s.repo.CreateGarage(ctx, in)
+	err = mapGarageDBError(err)
 	if err == nil && s.cache != nil {
 		_ = s.cache.Del(ctx, "b2b:metrics:overview")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
@@ -64,7 +53,11 @@ func (s *Service) CreateGarage(ctx context.Context, in CreateGarageInput) (*Gara
 
 // UpdateGarage modifies partner garage attributes and invalidates caches.
 func (s *Service) UpdateGarage(ctx context.Context, id uuid.UUID, in UpdateGarageInput) (*Garage, error) {
+	if err := normalizeUpdateGarage(&in); err != nil {
+		return nil, err
+	}
 	res, err := s.repo.UpdateGarage(ctx, id, in)
+	err = mapGarageDBError(err)
 	if err == nil && s.cache != nil {
 		_ = s.cache.Del(ctx, "b2b:metrics:overview")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
@@ -74,6 +67,10 @@ func (s *Service) UpdateGarage(ctx context.Context, id uuid.UUID, in UpdateGarag
 
 // UpdateGarageStatus updates active status and invalidates relevant caches.
 func (s *Service) UpdateGarageStatus(ctx context.Context, id uuid.UUID, status string) error {
+	status = strings.ToUpper(strings.TrimSpace(status))
+	if !validStatuses[status] {
+		return invalidGarage("status must be ACTIVE, SUSPENDED or PENDING")
+	}
 	err := s.repo.UpdateGarageStatus(ctx, id, status)
 	if err == nil && s.cache != nil {
 		_ = s.cache.Del(ctx, "b2b:metrics:overview")

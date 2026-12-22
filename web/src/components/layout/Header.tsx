@@ -2,7 +2,7 @@
 
 import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import {
   Phone,
   MessageSquare,
@@ -15,9 +15,7 @@ import {
   Building2,
   ShoppingBag,
   Layers,
-  Sparkles,
   ChevronDown,
-  Droplet,
   Wrench,
   BookOpen,
   Package,
@@ -27,7 +25,6 @@ import { catalogApi, Category, SiteSettings, User } from "@/lib/api";
 import { saveActiveCarFilter } from "@/lib/carFilter";
 import VinScannerModal from "@/features/vin/VinScannerModal";
 import type { DecodedVehicle } from "@/features/vin/vinDecoder";
-import FastQuoteModal from "@/features/quote/FastQuoteModal";
 import SearchAutocomplete from "@/features/search/SearchAutocomplete";
 
 interface HeaderProps {
@@ -54,7 +51,6 @@ export default function Header({
   isLoading,
   logout,
   activeCarFilter,
-  onOpenProfile,
   cartCount,
   searchQuery,
   setSearchQuery,
@@ -66,7 +62,6 @@ export default function Header({
 }: HeaderProps) {
   const router = useRouter();
   const [isVinScannerOpen, setIsVinScannerOpen] = useState(false);
-  const [isFastQuoteOpen, setIsFastQuoteOpen] = useState(false);
   const [isAutocompleteOpen, setIsAutocompleteOpen] = useState(false);
   const [categories, setCategories] = useState<Category[]>(initialCategories || []);
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(initialSettings || null);
@@ -129,6 +124,7 @@ export default function Header({
     return () => {
       isMounted = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCategories, initialSettings]);
 
   const handleApplyVinVehicle = (formatted: string, decoded: DecodedVehicle) => {
@@ -166,7 +162,7 @@ export default function Header({
       {/* 01. Top Utility Hotline Bar (Deep Charcoal) */}
       <div className="w-full bg-slate-900 text-slate-300 text-xs py-1.5 px-4 sm:px-8 xl:px-12 border-b border-slate-800">
         <div className="mx-auto max-w-[1560px] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-4">
+          <div className="flex shrink-0 items-center gap-4">
             <span className="flex items-center gap-1.5 text-sky-400 font-bold hover:text-sky-300 transition">
               <Phone className="h-3.5 w-3.5" />
               <span>{siteSettings?.hotline ? `Hotline: ${siteSettings.hotline}` : dict.topBar.hotline}</span>
@@ -177,13 +173,13 @@ export default function Header({
             </span>
           </div>
 
-          <div className="flex items-center gap-4 text-[11px]">
+          <div className="flex min-w-0 items-center gap-4 text-[11px]">
             <span className="hidden sm:inline text-slate-400">
               {siteSettings?.working_hours || dict.topBar.workingHours}
             </span>
-            <span className="text-slate-300 flex items-center gap-1 font-medium">
+            <span className="text-slate-300 flex min-w-0 items-center gap-1 font-medium">
               <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
-              <span>{siteSettings?.announcement || dict.topBar.genuineGuarantee}</span>
+              <span className="truncate">{siteSettings?.announcement || dict.topBar.genuineGuarantee}</span>
             </span>
           </div>
         </div>
@@ -193,18 +189,18 @@ export default function Header({
       <div className="w-full sticky top-0 z-50 shadow-md bg-white">
         {/* Main Header (Crisp White with Sky Blue accents) */}
         <header className="bg-white border-b border-slate-200">
-        <div className="mx-auto max-w-[1560px] flex items-center justify-between px-4 sm:px-8 xl:px-12 py-2.5 sm:py-3 gap-4">
+        <div className="mx-auto max-w-[1560px] flex items-center justify-between px-3 sm:px-8 xl:px-12 py-2.5 sm:py-3 gap-2 sm:gap-4">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-2.5 shrink-0">
+          <Link href="/" className="flex items-center gap-2.5 shrink-0 min-h-[44px]">
             <span className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-sky-600 text-white font-black text-sm sm:text-base shadow-sm shrink-0">
               KV
             </span>
-            <div>
-              <span className="block text-base sm:text-xl font-black tracking-tight text-slate-900 leading-none whitespace-nowrap">
+            <div className="hidden min-[480px]:block">
+              <span className="block text-sm sm:text-xl font-black tracking-tight text-slate-900 leading-none whitespace-nowrap">
                 {dict.brand.name}
                 <span className="text-sky-600">{dict.brand.extension}</span>
               </span>
-              <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider hidden sm:block mt-1">
+              <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider hidden 2xl:block mt-1">
                 {dict.brand.tagline}
               </span>
             </div>
@@ -218,14 +214,15 @@ export default function Header({
               if (searchQuery.trim()) sp.set("q", searchQuery.trim());
               if (searchCategory && searchCategory !== "ALL") sp.set("category", searchCategory);
               const query = sp.toString() ? `?${sp.toString()}` : "";
-              window.location.href = `/phu-tung${query}`;
+              router.push(`/phu-tung${query}`);
             }}
-            className="hidden lg:flex flex-1 max-w-2xl mx-6 items-center rounded-xl bg-slate-50 border border-slate-300 focus-within:border-sky-600 focus-within:bg-white p-1 transition relative"
+            className="hidden lg:flex flex-1 min-w-0 max-w-2xl mx-2 xl:mx-6 items-center rounded-xl bg-slate-50 border border-slate-300 focus-within:border-sky-600 focus-within:bg-white p-1 transition relative"
           >
             <select
+              aria-label={dict.hero.allCategories}
               value={searchCategory}
               onChange={(e) => setSearchCategory(e.target.value)}
-              className="bg-white text-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1.5 border border-slate-200 outline-none focus:outline-none cursor-pointer max-w-[150px] truncate"
+              className="hidden xl:block bg-white text-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1.5 border border-slate-200 outline-none focus:outline-none cursor-pointer max-w-[150px] truncate"
             >
               <option value="ALL">{dict.hero.allCategories}</option>
               {categories.length > 0 ? (
@@ -252,13 +249,14 @@ export default function Header({
               onFocus={() => {
                 if (searchQuery.trim().length >= 2) setIsAutocompleteOpen(true);
               }}
+              aria-label={dict.hero.searchPlaceholder}
               placeholder={dict.hero.searchPlaceholder}
               className="w-full min-w-0 px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 bg-transparent border-0 outline-none focus:outline-none focus:ring-0"
             />
             <button
               type="button"
               onClick={() => setIsVinScannerOpen(true)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-slate-100 transition mr-1"
+              className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-slate-100 transition mr-1"
               title={dict.hero.scanVin}
             >
               <Camera className="h-4 w-4 text-sky-600" />
@@ -280,18 +278,19 @@ export default function Header({
           </form>
 
           {/* Right Actions: My Garage, Profile, Cart */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {/* My Garage Indicator Link */}
             <Link
               href="/ho-so"
-              className="flex items-center gap-1.5 sm:gap-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100/70 px-2.5 sm:px-3 py-1.5 text-xs text-sky-800 transition shrink-0"
+              aria-label={dict.profileModal.garageVehicles}
+              className="flex items-center gap-1.5 sm:gap-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100/70 px-2.5 sm:px-3 py-1.5 min-h-[44px] min-w-[44px] justify-center sm:min-h-0 sm:min-w-0 text-xs text-sky-800 transition shrink-0"
             >
               <Car className="h-4 w-4 text-sky-600 shrink-0" />
-              <div className="text-left hidden sm:block">
+              <div className="text-left hidden xl:block">
                 <span className="block text-[9px] uppercase font-bold text-sky-600 leading-none">
                   {dict.profileModal.garageVehicles.split(" ")[0]}
                 </span>
-                <span className="block text-xs font-bold text-slate-900 max-w-[130px] truncate leading-tight">
+                <span title={activeCarFilter || storedCarFilter || dict.hero.selectYourCar} className="block text-xs font-bold text-slate-900 max-w-[130px] truncate leading-tight">
                   {activeCarFilter || storedCarFilter || dict.hero.selectYourCar}
                 </span>
               </div>
@@ -304,7 +303,8 @@ export default function Header({
                   <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                     <Link
                       href="/ho-so"
-                      className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/80 py-1 px-2 sm:px-2.5 rounded-xl border border-slate-200 transition shrink-0"
+                      aria-label={user.full_name}
+                      className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/80 py-1 px-2 sm:px-2.5 min-h-[44px] min-w-[44px] justify-center sm:min-h-0 sm:min-w-0 rounded-xl border border-slate-200 transition shrink-0"
                     >
                       {user.role === "GARAGE" ? (
                         <Building2 className="h-4 w-4 text-amber-600 shrink-0" />
@@ -314,10 +314,10 @@ export default function Header({
                         <UserIcon className="h-4 w-4 text-sky-600 shrink-0" />
                       )}
                       <div className="text-left">
-                        <span className="hidden sm:block text-xs font-bold text-slate-800 leading-tight max-w-[100px] truncate">
+                        <span title={user.full_name} className="hidden xl:block text-xs font-bold text-slate-800 leading-tight max-w-[100px] truncate">
                           {user.full_name}
                         </span>
-                        <span className="text-[9px] uppercase font-bold text-sky-700 block leading-tight">
+                        <span className="text-[9px] uppercase font-bold text-sky-700 hidden xl:block leading-tight">
                           {user.role}
                         </span>
                       </div>
@@ -325,7 +325,8 @@ export default function Header({
                     <button
                       onClick={logout}
                       title={dict.nav.logout}
-                      className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 transition shrink-0"
+                      aria-label={dict.nav.logout}
+                      className="h-11 w-11 sm:h-9 sm:w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 transition shrink-0"
                     >
                       <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                     </button>
@@ -334,13 +335,13 @@ export default function Header({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <Link
                       href="/dang-nhap"
-                      className="min-h-[36px] px-2.5 sm:px-3 flex items-center text-xs font-bold text-slate-700 hover:text-sky-600 transition"
+                      className="min-h-[44px] sm:min-h-[36px] px-2.5 sm:px-3 flex items-center text-xs font-bold text-slate-700 hover:text-sky-600 transition"
                     >
                       {dict.nav.login}
                     </Link>
                     <Link
                       href="/dang-ky"
-                      className="min-h-[36px] px-3 sm:px-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-sm flex items-center transition"
+                      className="min-h-[36px] px-3 sm:px-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-sm hidden sm:flex items-center transition"
                     >
                       {dict.nav.register}
                     </Link>
@@ -353,7 +354,7 @@ export default function Header({
             {user && (
               <Link
                 href="/don-hang"
-                className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl border border-slate-200 bg-slate-100 hover:bg-sky-50 hover:border-sky-300 flex items-center justify-center text-slate-700 hover:text-sky-600 transition shrink-0"
+                className="h-11 w-11 sm:h-9 sm:w-9 rounded-xl border border-slate-200 bg-slate-100 hover:bg-sky-50 hover:border-sky-300 hidden sm:flex items-center justify-center text-slate-700 hover:text-sky-600 transition shrink-0"
                 title={dict.ordersPage.headerNav}
               >
                 <Package className="h-4 w-4" />
@@ -364,7 +365,7 @@ export default function Header({
             <Link
               id="kv-header-cart-btn"
               href="/gio-hang"
-              className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl border border-slate-200 bg-slate-100 hover:bg-sky-50 hover:border-sky-300 flex items-center justify-center relative text-slate-700 hover:text-sky-600 transition shrink-0"
+              className="h-11 w-11 sm:h-9 sm:w-9 rounded-xl border border-slate-200 bg-slate-100 hover:bg-sky-50 hover:border-sky-300 flex items-center justify-center relative text-slate-700 hover:text-sky-600 transition shrink-0"
               title={dict.hero.cartTitle}
             >
               <ShoppingBag className="h-4 w-4" />
@@ -395,7 +396,7 @@ export default function Header({
       >
         <MegaCategoryNav
           dict={dict}
-          onOpenFastQuote={() => setIsFastQuoteOpen(true)}
+          showFastQuote={siteSettings?.feature_flags?.b2b_fast_quote !== false}
         />
       </Suspense>
       </div>
@@ -406,13 +407,6 @@ export default function Header({
         onSelectVehicle={handleApplyVinVehicle}
         dict={dict}
       />
-
-      <FastQuoteModal
-        isOpen={isFastQuoteOpen}
-        onClose={() => setIsFastQuoteOpen(false)}
-        dict={dict}
-        initialCar={activeCarFilter}
-      />
     </>
   );
 }
@@ -420,14 +414,12 @@ export default function Header({
 // MegaCategoryNav renders root e-commerce pillars with cascading dropdown menus.
 function MegaCategoryNav({
   dict,
-  onOpenFastQuote,
+  showFastQuote,
 }: {
   dict: ReturnType<typeof getDictionary>;
-  onOpenFastQuote: () => void;
+  showFastQuote: boolean;
 }) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const currentCategory = searchParams.get("category");
 
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
 
@@ -462,9 +454,9 @@ function MegaCategoryNav({
   ];
 
   return (
-    <nav className="hidden md:block bg-slate-900 border-b border-slate-800 text-xs font-semibold text-slate-200 relative z-30">
+    <nav className="hidden md:block bg-slate-900 border-b border-slate-800 text-xs font-semibold text-slate-200 relative z-30 whitespace-nowrap">
       <div className="mx-auto max-w-[1560px] flex items-center justify-between px-4 sm:px-8 xl:px-12 py-2">
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-3 lg:gap-6">
           {/* 1. Diễn Đàn */}
           <Link
             href="/goc-ky-thuat"
@@ -474,7 +466,7 @@ function MegaCategoryNav({
                 : "text-slate-300 hover:text-white font-medium border-transparent"
             }`}
           >
-            <BookOpen className="h-4 w-4" />
+            <BookOpen className="hidden lg:block h-4 w-4" />
             <span>{dict.megaNav.community}</span>
           </Link>
 
@@ -492,13 +484,13 @@ function MegaCategoryNav({
                   : "text-slate-300 hover:text-white font-medium border-transparent"
               }`}
             >
-              <Layers className="h-4 w-4" />
+              <Layers className="hidden lg:block h-4 w-4" />
               <span>{dict.megaNav.partsBySystem}</span>
               <ChevronDown className="h-3 w-3 text-slate-400" />
             </Link>
 
             {openDropdown === "systems" && (
-              <div className="absolute top-full left-0 w-56 rounded-2xl bg-slate-950 border border-slate-800 shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+              <div className="absolute top-full left-0 w-56 rounded-xl bg-slate-950 border border-slate-800 shadow-md p-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                 {systems.map((s, idx) => (
                   <Link
                     key={idx}
@@ -526,13 +518,13 @@ function MegaCategoryNav({
                   : "text-slate-300 hover:text-white font-medium border-transparent"
               }`}
             >
-              <Car className="h-4 w-4" />
+              <Car className="hidden lg:block h-4 w-4" />
               <span>{dict.megaNav.makesAndModels}</span>
               <ChevronDown className="h-3 w-3 text-slate-400" />
             </Link>
 
             {openDropdown === "makes" && (
-              <div className="absolute top-full left-0 w-64 rounded-2xl bg-slate-950 border border-slate-800 shadow-xl p-3 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+              <div className="absolute top-full left-0 w-64 rounded-xl bg-slate-950 border border-slate-800 shadow-md p-3 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                 <div className="grid grid-cols-2 gap-1 mb-2">
                   {popularMakes.map((m) => (
                     <Link
@@ -568,13 +560,13 @@ function MegaCategoryNav({
                   : "text-slate-300 hover:text-white font-medium border-transparent"
               }`}
             >
-              <ShieldCheck className="h-4 w-4" />
+              <ShieldCheck className="hidden lg:block h-4 w-4" />
               <span>{dict.megaNav.brandsAndOem}</span>
               <ChevronDown className="h-3 w-3 text-slate-400" />
             </Link>
 
             {openDropdown === "brands" && (
-              <div className="absolute top-full left-0 w-60 rounded-2xl bg-slate-950 border border-slate-800 shadow-xl p-3 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+              <div className="absolute top-full left-0 w-60 rounded-xl bg-slate-950 border border-slate-800 shadow-md p-3 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                 <div className="space-y-1 mb-2">
                   {popularBrands.map((b) => (
                     <Link
@@ -583,7 +575,7 @@ function MegaCategoryNav({
                       className="flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg text-slate-300 hover:text-white hover:bg-sky-950/60 font-medium transition"
                     >
                       <span>{b.name}</span>
-                      <span className="text-[10px] text-slate-500 font-normal">{b.country}</span>
+                      <span className="text-[10px] text-slate-400 font-normal">{b.country}</span>
                     </Link>
                   ))}
                 </div>
@@ -606,22 +598,22 @@ function MegaCategoryNav({
                 : "text-slate-300 hover:text-white font-medium border-transparent"
             }`}
           >
-            <Wrench className="h-4 w-4" />
+            <Wrench className="hidden lg:block h-4 w-4" />
             <span>{dict.megaNav.maintenancePackages}</span>
           </Link>
         </div>
 
         {/* Right Action Shortcuts */}
-        <div className="flex items-center gap-4 text-[11px]">
-          <button
-            type="button"
-            onClick={onOpenFastQuote}
-            className="text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 cursor-pointer transition"
-          >
-            <Sparkles className="h-3 w-3" />
-            <span>{dict.megaNav.wholesalePolicy}</span>
-          </button>
-        </div>
+        {showFastQuote && (
+          <div className="flex items-center gap-4 text-[11px]">
+            <Link
+              href="/bao-gia-si"
+              className="text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 transition"
+            >
+              <span>{dict.megaNav.wholesalePolicy}</span>
+            </Link>
+          </div>
+        )}
       </div>
     </nav>
   );

@@ -107,7 +107,29 @@ export default function DateRangeFilter({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 text-xs">
+      <label className="sm:hidden flex w-full items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 min-h-[44px] text-sm">
+        <Calendar className="h-4 w-4 text-slate-400 shrink-0" aria-hidden />
+        <select
+          aria-label={labels.customDate}
+          value={value.preset}
+          onChange={(e) => {
+            const preset = e.target.value as DatePreset;
+            onChange({
+              preset,
+              from: preset === "CUSTOM" ? value.from : "",
+              to: preset === "CUSTOM" ? value.to : "",
+            });
+          }}
+          className="w-full bg-transparent font-semibold text-slate-800 outline-none"
+        >
+          {presets.map((p) => (
+            <option key={p.key} value={p.key}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="hidden sm:flex flex-nowrap max-w-full overflow-x-auto scroll-fade items-center bg-white border border-slate-200 rounded-lg p-0.5 text-xs">
         <Calendar className="h-3.5 w-3.5 text-slate-400 mx-2 shrink-0" />
         {presets.map((p) => (
           <button
@@ -120,7 +142,7 @@ export default function DateRangeFilter({
                 to: p.key === "CUSTOM" ? value.to : "",
               })
             }
-            className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap px-2.5 py-1 min-h-[32px] rounded-md text-xs font-semibold transition cursor-pointer ${
               value.preset === p.key
                 ? "bg-slate-900 text-white"
                 : "text-slate-600 hover:bg-slate-100"

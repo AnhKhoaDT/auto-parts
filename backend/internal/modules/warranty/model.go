@@ -114,6 +114,42 @@ type QuoteDecisionInput struct {
 	Accept bool `json:"accept"`
 }
 
+// AdminWarrantyView extends Warranty with customer identity fields for admin inspection.
+type AdminWarrantyView struct {
+	Warranty
+	CustomerName  string `json:"customer_name"`
+	CustomerEmail string `json:"customer_email"`
+	CustomerPhone string `json:"customer_phone"`
+}
+
+// AdminUpdateWarrantyStatusInput holds the target status for a direct admin override.
+type AdminUpdateWarrantyStatusInput struct {
+	Status string `json:"status"`
+}
+
+// ResubmitClaimInput holds the updated fields when a user resubmits a rejected claim.
+type ResubmitClaimInput struct {
+	DefectGroup     string   `json:"defect_group"`
+	Description     string   `json:"description"`
+	MediaURLs       []string `json:"media_urls"`
+	ReturnMethod    string   `json:"return_method"`
+	VehicleModel    string   `json:"vehicle_model"`
+	LicensePlate    string   `json:"license_plate"`
+	VIN             string   `json:"vin"`
+	OdometerKM      string   `json:"odometer_km"`
+	InstalledGarage string   `json:"installed_garage"`
+}
+
+// ClaimHistory records a single state transition event for an RMA claim.
+type ClaimHistory struct {
+	ID        uuid.UUID `json:"id"`
+	ClaimID   uuid.UUID `json:"claim_id"`
+	Status    string    `json:"status"`
+	Note      string    `json:"note"`
+	Actor     string    `json:"actor"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 // AdminUpdateClaimStatusInput holds admin/technician state transition parameters.
 type AdminUpdateClaimStatusInput struct {
 	Status               string `json:"status"`

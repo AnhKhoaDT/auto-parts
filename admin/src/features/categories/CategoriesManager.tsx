@@ -1,9 +1,11 @@
 "use client";
 
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState, useTransition } from "react";
-import { Plus, Edit2, Trash2, CheckCircle2, XCircle, Layers, X, Cog, Search } from "lucide-react";
+import { Plus, CheckCircle2, XCircle, Layers, X, Cog, Search } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { adminCategoryApi, AdminCategory } from "@/lib/api";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 interface CategoriesManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -146,7 +148,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
         </div>
         <button
           onClick={handleOpenCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition shadow-xs shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shadow-xs shrink-0 cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           {dict.categories.addCategory}
@@ -177,7 +179,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
       </div>
 
       {/* Categories Content: Mobile Card View + Desktop Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         {/* Mobile View (< 640px) */}
         <div className="block sm:hidden divide-y divide-slate-100">
           {isLoading ? (
@@ -218,21 +220,13 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                       )}
                     </button>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleOpenEditModal(c)}
-                      className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                      title={dict.categories.edit}
-                    >
-                      <Edit2 className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(c.id)}
-                      className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                      title={dict.categories.delete}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                  <div className="flex items-center justify-end">
+                    <RowActionMenu
+                      actions={[
+                        { key: "edit", label: dict.categories.edit, onClick: () => handleOpenEditModal(c) },
+                        { key: "delete", label: dict.categories.delete, danger: true, onClick: () => handleDelete(c.id) },
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -293,9 +287,9 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                       </span>
                     </td>
                     <td className="py-3.5 px-4 min-w-[200px]">
-                      <div className="font-bold text-slate-900 line-clamp-1">{c.name}</div>
+                      <div className="font-bold text-slate-900">{c.name}</div>
                       {c.description && (
-                        <div className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                        <div className="text-[11px] text-slate-500 mt-0.5">
                           {c.description}
                         </div>
                       )}
@@ -326,21 +320,13 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                       </button>
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => handleOpenEditModal(c)}
-                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                          title={dict.categories.edit}
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(c.id)}
-                          className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                          title={dict.categories.delete}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                      <div className="flex items-center justify-end">
+                        <RowActionMenu
+                          actions={[
+                            { key: "edit", label: dict.categories.edit, onClick: () => handleOpenEditModal(c) },
+                            { key: "delete", label: dict.categories.delete, danger: true, onClick: () => handleDelete(c.id) },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -353,8 +339,8 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
 
       {/* Create / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
+        <ModalOverlay onClose={() => setIsModalOpen(false)}>
+          <div className="bg-white rounded-lg max-w-lg w-full p-6 sm:p-8 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-black uppercase text-slate-900 tracking-wider flex items-center gap-2">
                 <Cog className="h-4 w-4 text-sky-600" />
@@ -379,7 +365,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                     placeholder="ENG / BRK / SUS..."
                     value={formCode}
                     onChange={(e) => setFormCode(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 uppercase font-mono font-bold"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 uppercase font-mono font-bold"
                   />
                 </div>
                 <div>
@@ -389,7 +375,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                     min={1}
                     value={formSortOrder}
                     onChange={(e) => setFormSortOrder(Number(e.target.value) || 1)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono"
                   />
                 </div>
               </div>
@@ -402,7 +388,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                   placeholder="Hệ Thống Động Cơ & Máy"
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
                 />
               </div>
 
@@ -413,7 +399,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                   placeholder="phu-tung-dong-co"
                   value={formSlug}
                   onChange={(e) => setFormSlug(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono text-slate-600"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono text-slate-600"
                 />
               </div>
 
@@ -424,7 +410,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                   placeholder="Bugi, cuộn đánh lửa, lọc nhớt, dây curoa..."
                   value={formDesc}
                   onChange={(e) => setFormDesc(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
                 />
               </div>
 
@@ -436,7 +422,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                   onChange={(e) => setFormIsActive(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
                 />
-                <label htmlFor="categoryActiveCheckbox" className="font-bold text-slate-700 cursor-pointer">
+                <label htmlFor="categoryActiveCheckbox" className="flex flex-1 min-h-[44px] items-center font-bold text-slate-700 cursor-pointer">
                   {dict.categories.active}
                 </label>
               </div>
@@ -446,21 +432,21 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold rounded-xl transition cursor-pointer"
+                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold rounded-lg transition cursor-pointer"
                 >
                   {dict.categories.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={isPending || !formName.trim()}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-xl transition cursor-pointer shadow-xs"
+                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-lg transition cursor-pointer shadow-xs"
                 >
                   {dict.categories.save}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   );

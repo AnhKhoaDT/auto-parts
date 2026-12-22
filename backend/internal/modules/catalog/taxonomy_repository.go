@@ -114,7 +114,7 @@ func (r *pgRepo) DeleteCategory(ctx context.Context, id uuid.UUID) error {
 		return fmt.Errorf("delete category: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("category %s not found", id)
+		return ErrNotFound
 	}
 	return nil
 }
@@ -132,7 +132,7 @@ func (r *pgRepo) ListBrands(ctx context.Context) ([]Brand, error) {
 	}
 	defer rows.Close()
 
-	var brands []Brand
+	brands := []Brand{}
 	for rows.Next() {
 		var b Brand
 		if err := rows.Scan(
@@ -193,7 +193,7 @@ func (r *pgRepo) DeleteBrand(ctx context.Context, id uuid.UUID) error {
 		return fmt.Errorf("delete brand: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("brand %s not found", id)
+		return ErrNotFound
 	}
 	return nil
 }

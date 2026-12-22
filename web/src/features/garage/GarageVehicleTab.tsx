@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus, CheckCircle2, Sparkles, Car, Check, Trash2 } from "lucide-react";
+import { Plus, CheckCircle2, Car, Check, Trash2 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { catalogApi, UserVehicle, Vehicle } from "@/lib/api";
 
 interface GarageVehicleTabProps {
@@ -112,7 +113,7 @@ export default function GarageVehicleTab({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+      <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100">
           <div>
             <h2 className="text-base sm:text-lg font-black text-slate-900">
@@ -142,9 +143,8 @@ export default function GarageVehicleTab({
 
         {/* Add New Car Form Card */}
         {isAddingCar && (
-          <form onSubmit={handleSubmit} className="mt-6 p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+          <form onSubmit={handleSubmit} className="mt-6 p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-sky-600" />
               <span>{dict.hoSoPage.addNewCar}</span>
             </h3>
 
@@ -287,8 +287,8 @@ export default function GarageVehicleTab({
         {/* Vehicles List */}
         <div className="mt-6 space-y-4">
           {vehicles.length === 0 ? (
-            <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/60">
-              <div className="h-12 w-12 rounded-2xl bg-slate-200/80 text-slate-500 flex items-center justify-center mx-auto mb-3">
+            <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/60">
+              <div className="h-12 w-12 rounded-xl bg-slate-200/80 text-slate-500 flex items-center justify-center mx-auto mb-3">
                 <Car className="h-6 w-6" />
               </div>
               <h3 className="text-sm font-bold text-slate-800">
@@ -314,7 +314,7 @@ export default function GarageVehicleTab({
             return (
               <div
                 key={v.id}
-                className={`p-4 sm:p-5 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                className={`p-4 sm:p-5 rounded-xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                   isCurrentlyFiltering
                     ? "border-sky-500 bg-sky-50/40 ring-1 ring-sky-500/30"
                     : "border-slate-200 hover:border-slate-300 bg-white"
@@ -355,29 +355,31 @@ export default function GarageVehicleTab({
                 </div>
 
                 <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                  {isCurrentlyFiltering ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200">
+                  {isCurrentlyFiltering && (
+                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200">
                       <Check className="h-3.5 w-3.5" />
                       <span>{dict.hoSoPage.activeFiltering}</span>
                     </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onApplyCar(formatted)}
-                      className="px-3 py-1.5 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition"
-                    >
-                      {dict.hoSoPage.applyToFilter}
-                    </button>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => onDeleteCar(v.id)}
-                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                    title={dict.hoSoPage.deleteCar}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <RowActionMenu
+                    label={dict.hoSoPage.moreActions}
+                    actions={[
+                      {
+                        key: "apply",
+                        label: dict.hoSoPage.applyToFilterShort,
+                        icon: <Check className="h-4 w-4 shrink-0" />,
+                        disabled: isCurrentlyFiltering,
+                        onSelect: () => onApplyCar(formatted),
+                      },
+                      {
+                        key: "delete",
+                        label: dict.hoSoPage.deleteCar,
+                        icon: <Trash2 className="h-4 w-4 shrink-0" />,
+                        danger: true,
+                        onSelect: () => onDeleteCar(v.id),
+                      },
+                    ]}
+                  />
                 </div>
               </div>
             );

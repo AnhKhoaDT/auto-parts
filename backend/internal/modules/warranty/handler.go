@@ -36,6 +36,8 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware, optionalAuth func
 		cr.With(warrantyLimiter).Post("/warranties/{code}/claims", h.CreateClaim)
 		cr.With(warrantyLimiter).Post("/warranties/claims/{rmaCode}/inbound-tracking", h.SubmitInboundTracking)
 		cr.With(warrantyLimiter).Post("/warranties/claims/{rmaCode}/quote-decision", h.SubmitQuoteDecision)
+		cr.With(warrantyLimiter).Post("/warranties/claims/{rmaCode}/resubmit", h.ResubmitClaim)
+		cr.Get("/warranties/claims/{rmaCode}/history", h.GetClaimHistory)
 	})
 }
 
@@ -44,7 +46,10 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 	r.Group(func(admin chi.Router) {
 		admin.Use(authMiddleware)
 		admin.Get("/warranties", h.AdminListWarranties)
+		admin.Patch("/warranties/{id}/status", h.AdminUpdateWarrantyStatus)
+		admin.Delete("/warranties/{id}", h.AdminDeleteWarranty)
 		admin.Get("/warranties/claims", h.AdminListClaims)
+		admin.Get("/warranties/claims/{id}/history", h.AdminGetClaimHistory)
 		admin.Patch("/warranties/claims/{id}/status", h.AdminUpdateClaimStatus)
 	})
 }
@@ -173,7 +178,7 @@ func (h *Handler) SubmitQuoteDecision(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"claim": claim})
 }
 
-// AdminListWarranties returns all electronic warranty stickers for admin inspection.
+// AdminListWarranties returns all electronic warranty stickers enriched with customer info.
 func (h *Handler) AdminListWarranties(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
 	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
@@ -181,12 +186,56 @@ func (h *Handler) AdminListWarranties(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	list, err := h.svc.ListAllWarranties(r.Context(), q.Get("status"), q.Get("search"))
+	list, err := h.svc.ListAllWarrantiesAdmin(r.Context(), q.Get("status"), q.Get("search"))
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not load warranties")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"warranties": list})
+}
+
+// AdminUpdateWarrantyStatus overrides a warranty sticker's status.
+func (h *Handler) AdminUpdateWarrantyStatus(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid warranty ID")
+		return
+	}
+	var in AdminUpdateWarrantyStatusInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
+		return
+	}
+	updated, err := h.svc.AdminUpdateWarrantyStatus(r.Context(), id, actor, in.Status, r.RemoteAddr)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_STATUS", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"warranty": updated})
+}
+
+// AdminDeleteWarranty permanently deletes a warranty sticker.
+func (h *Handler) AdminDeleteWarranty(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid warranty ID")
+		return
+	}
+	if err := h.svc.AdminDeleteWarranty(r.Context(), id, actor, r.RemoteAddr); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not delete warranty")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // AdminListClaims returns all RMA tickets for admin operations.
@@ -243,4 +292,70 @@ func writeClaimError(w http.ResponseWriter, err error) {
 	default:
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to process RMA request")
 	}
+}
+
+// ResubmitClaim lets a user edit and resubmit a previously rejected RMA claim.
+func (h *Handler) ResubmitClaim(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.ID == uuid.Nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	rmaCode := chi.URLParam(r, "rmaCode")
+	var in ResubmitClaimInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
+		return
+	}
+	claim, err := h.svc.ResubmitClaim(r.Context(), rmaCode, actor, in)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "RESUBMIT_FAILED", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"claim": claim})
+}
+
+// GetClaimHistory returns the state transition log for an RMA claim.
+func (h *Handler) GetClaimHistory(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.ID == uuid.Nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	rmaCode := chi.URLParam(r, "rmaCode")
+	claim, err := h.svc.GetClaimByRMACode(r.Context(), rmaCode)
+	if err != nil {
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Claim not found")
+		return
+	}
+	if !strings.EqualFold(actor.Role, "ADMIN") && (claim.UserID == nil || *claim.UserID != actor.ID) {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Access denied")
+		return
+	}
+	history, err := h.svc.GetClaimHistory(r.Context(), claim.ID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not load history")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"history": history})
+}
+
+// AdminGetClaimHistory returns the state transition log for an RMA claim (admin view).
+func (h *Handler) AdminGetClaimHistory(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid claim ID")
+		return
+	}
+	history, err := h.svc.GetClaimHistory(r.Context(), id)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not load history")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"history": history})
 }

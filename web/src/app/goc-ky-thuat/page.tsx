@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/formatDate";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,6 +11,7 @@ import { getDictionary } from "@/lib/i18n";
 import { postsApi, CommunityPost } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
+import { postCategoryLabel } from "@/features/community/postCategory";
 
 // Public Technical Forum & Editorial Blog listing page (readable without login).
 export default function CommunityListPage() {
@@ -40,6 +42,7 @@ export default function CommunityListPage() {
 
   useEffect(() => {
     loadPosts(category, search);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category]);
 
   const handleSearch = (e: React.FormEvent) => {
@@ -79,13 +82,13 @@ export default function CommunityListPage() {
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <Link href="/" className="hover:text-sky-600 transition">
+        <nav aria-label="Breadcrumb" className="crumbs">
+          <Link href="/" className="hover:text-sky-600 transition font-medium">
             {dict.nav.home}
           </Link>
-          <ChevronRight className="h-3.5 w-3.5" />
-          <span className="font-semibold text-slate-900">{dict.megaNav.community}</span>
-        </div>
+          <ChevronRight className="h-3 w-3 text-slate-300" />
+          <span className="font-bold text-slate-900">{dict.megaNav.community}</span>
+        </nav>
 
         <div className="border-b border-slate-200 pb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="space-y-2 max-w-2xl border-l-4 border-sky-600 pl-4">
@@ -103,20 +106,21 @@ export default function CommunityListPage() {
 
           <form onSubmit={handleSearch} className="w-full lg:w-80 shrink-0">
             <div className="flex items-center gap-2 bg-white border border-slate-300 focus-within:border-sky-600 rounded-lg px-3 py-2.5 transition">
-              <Search className="h-4 w-4 text-slate-400 shrink-0" />
+              <Search className="h-4 w-4 text-slate-500 shrink-0" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={dict.communityPage.searchPlaceholder}
-                className="w-full bg-transparent text-xs text-slate-900 border-0 outline-none focus:outline-none focus:ring-0 placeholder:text-slate-400"
+                aria-label={dict.communityPage.searchPlaceholder}
+              placeholder={dict.communityPage.searchPlaceholder}
+                className="w-full bg-transparent text-xs text-slate-900 border-0 outline-none focus:outline-none focus:ring-0 placeholder:text-slate-500"
               />
             </div>
           </form>
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="flex flex-wrap items-center gap-4 border-b border-slate-200">
+        <div className="flex flex-nowrap items-center gap-4 overflow-x-auto scroll-fade border-b border-slate-200">
           {[
             { key: "ALL", label: dict.communityPage.allCategories },
             { key: "KY_THUAT", label: dict.communityPage.catTech },
@@ -128,7 +132,7 @@ export default function CommunityListPage() {
               key={c.key}
               type="button"
               onClick={() => setCategory(c.key)}
-              className={`min-h-[44px] px-1 py-2.5 text-xs font-bold border-b-2 -mb-px transition cursor-pointer ${
+              className={`min-h-[44px] shrink-0 whitespace-nowrap px-1 py-2.5 text-xs font-bold border-b-2 -mb-px transition cursor-pointer ${
                 category === c.key
                   ? "border-sky-600 text-sky-700"
                   : "border-transparent text-slate-500 hover:text-slate-900"
@@ -141,7 +145,7 @@ export default function CommunityListPage() {
 
         {/* Articles Bento Grid */}
         {loading ? (
-          <div className="py-16 text-center text-xs text-slate-400">{dict.auth.loading}</div>
+          <div className="py-16 text-center text-xs text-slate-500">{dict.auth.loading}</div>
         ) : posts.length === 0 ? (
           <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs text-slate-500">
             {dict.communityPage.empty}
@@ -174,18 +178,18 @@ export default function CommunityListPage() {
                   <div className="p-5 space-y-2.5">
                     <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
                       <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-700">
-                        {post.category}
+                        {postCategoryLabel(post.category, dict.communityPage)}
                       </span>
-                      <span className="text-slate-400 font-mono">
-                        {new Date(post.createdAt).toLocaleDateString("vi-VN")}
+                      <span className="text-slate-500 font-mono">
+                        {formatDate(post.createdAt)}
                       </span>
                     </div>
 
-                    <h2 className="text-base font-black text-slate-900 group-hover:text-sky-700 transition leading-snug">
+                    <h2 className="text-base font-black text-slate-900 group-hover:text-sky-700 transition leading-snug break-words">
                       {post.title}
                     </h2>
 
-                    <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">
+                    <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed break-words">
                       {post.excerpt}
                     </p>
                   </div>

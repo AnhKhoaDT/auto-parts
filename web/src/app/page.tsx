@@ -130,7 +130,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100/70 text-slate-900 antialiased pb-20 md:pb-0 flex flex-col justify-between">
+    <div className="min-h-screen bg-slate-100/70 text-slate-900 antialiased flex flex-col justify-between">
       {/* Decoupled Header Bar */}
       <Header
         dict={dict}
@@ -139,7 +139,7 @@ export default function HomePage() {
         logout={logout}
         activeCarFilter={activeCarFilter}
         onOpenProfile={() => {
-          window.location.href = "/ho-so";
+          router.push("/ho-so");
         }}
         cartCount={cartCount}
         searchQuery={searchQuery}
@@ -204,7 +204,7 @@ export default function HomePage() {
         user={user}
         cartCount={cartCount}
         onOpenProfile={() => {
-          window.location.href = "/ho-so";
+          router.push("/ho-so");
         }}
       />
 

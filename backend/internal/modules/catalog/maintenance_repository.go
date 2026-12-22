@@ -24,7 +24,7 @@ func (r *pgRepo) GetMilestones(ctx context.Context, make, model string) ([]Maint
 	}
 	defer rows.Close()
 
-	var milestones []MaintenanceMilestone
+	milestones := []MaintenanceMilestone{}
 	for rows.Next() {
 		var m MaintenanceMilestone
 		var itemsRaw, partsRaw []byte
@@ -76,7 +76,7 @@ func (r *pgRepo) GetServiceLogs(ctx context.Context, userID uuid.UUID, vehicleID
 	}
 	defer rows.Close()
 
-	var logs []VehicleServiceLog
+	logs := []VehicleServiceLog{}
 	for rows.Next() {
 		var l VehicleServiceLog
 		var itemsRaw []byte
@@ -132,7 +132,7 @@ func (r *pgRepo) DeleteServiceLog(ctx context.Context, userID uuid.UUID, logID u
 		return fmt.Errorf("delete service log: %w", err)
 	}
 	if res.RowsAffected() == 0 {
-		return fmt.Errorf("service log not found or unauthorized")
+		return ErrNotFound
 	}
 	return nil
 }

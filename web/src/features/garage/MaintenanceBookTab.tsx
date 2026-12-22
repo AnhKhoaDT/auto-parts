@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 import Link from "next/link";
 import {
   Calendar,
@@ -12,7 +13,6 @@ import {
   Clock,
   Car,
   CheckCircle2,
-  Sparkles,
   Gauge,
   X,
   RotateCw,
@@ -42,7 +42,6 @@ const serviceLogMemoryCache = new Map<string, VehicleServiceLog[]>();
 export default function MaintenanceBookTab({
   dict,
   vehicles,
-  activeCarFilter,
   user,
 }: MaintenanceBookTabProps) {
   const hp = dict.hoSoPage;
@@ -75,6 +74,7 @@ export default function MaintenanceBookTab({
 
   // Modal log state
   const [isModalOpen, setIsModalOpen] = useState(false);
+  useModalDismiss(isModalOpen, () => setIsModalOpen(false));
   const [logTitle, setLogTitle] = useState("");
   const [logMileage, setLogMileage] = useState(10500);
   const [logDate, setLogDate] = useState(new Date().toISOString().slice(0, 10));
@@ -242,7 +242,7 @@ export default function MaintenanceBookTab({
     setIsModalOpen(false);
   };
 
-  const saveLocalLog = (targetId: string, payload: any) => {
+  const saveLocalLog = (targetId: string, payload: Omit<VehicleServiceLog, "id" | "user_id" | "user_vehicle_id" | "created_at">) => {
     const newLog: VehicleServiceLog = {
       id: `local-log-${Date.now()}`,
       user_id: user?.id || "guest",
@@ -291,7 +291,7 @@ export default function MaintenanceBookTab({
   return (
     <div className="space-y-6">
       {/* 01. Header Card with Vehicle Selector & ODO Controller */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+      <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
           <div>
             <div className="flex items-center gap-2">
@@ -321,7 +321,7 @@ export default function MaintenanceBookTab({
         {/* Vehicle Quick Switcher if user has saved vehicles */}
         {vehicles.length > 0 && (
           <div className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+            <div className="flex items-center gap-2 overflow-x-auto scroll-fade pb-1 sm:pb-0">
               <span className="text-xs font-bold text-slate-500 shrink-0">
                 {hp.selectVehicleToView}
               </span>
@@ -372,7 +372,6 @@ export default function MaintenanceBookTab({
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-sky-600" />
             <span>
               {activeVehicle
                 ? hp.recommendedForVehicle.replace(
@@ -390,7 +389,7 @@ export default function MaintenanceBookTab({
               type="button"
               onClick={() => loadMilestones(true)}
               title={hp.refreshSchedule}
-              className="p-1 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-slate-100 transition"
+              className="p-1 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-slate-100 transition"
             >
               <RotateCw className={`h-3.5 w-3.5 ${isLoadingMilestones ? "animate-spin text-sky-600" : ""}`} />
             </button>
@@ -398,12 +397,12 @@ export default function MaintenanceBookTab({
         </div>
 
         {isLoadingMilestones ? (
-          <div className="p-8 text-center text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">
+          <div className="p-8 text-center text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
             <div className="w-5 h-5 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
             <span>{hp.loadingSchedule}</span>
           </div>
         ) : milestones.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-500 bg-white rounded-2xl border border-dashed border-slate-300 space-y-2">
+          <div className="p-8 text-center text-xs text-slate-500 bg-white rounded-xl border border-dashed border-slate-300 space-y-2">
             <Calendar className="h-8 w-8 text-slate-300 mx-auto" />
             <p className="font-semibold text-slate-700">{hp.noMilestones}</p>
           </div>
@@ -417,7 +416,7 @@ export default function MaintenanceBookTab({
               return (
                 <div
                   key={m.id}
-                  className={`p-5 rounded-2xl border transition flex flex-col justify-between ${
+                  className={`p-5 rounded-xl border transition flex flex-col justify-between ${
                     isOverdue
                       ? "border-amber-300 bg-amber-50/40"
                       : isUpcoming
@@ -523,7 +522,7 @@ export default function MaintenanceBookTab({
       </div>
 
       {/* 03. Actual Vehicle Service History Records */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div>
             <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
@@ -545,8 +544,8 @@ export default function MaintenanceBookTab({
         </div>
 
         {serviceLogs.length === 0 ? (
-          <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/60">
-            <Wrench className="h-8 w-8 text-slate-400 mx-auto mb-2" />
+          <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/60">
+            <Wrench className="h-8 w-8 text-slate-500 mx-auto mb-2" />
             <p className="text-xs text-slate-500 max-w-md mx-auto mb-4">
               {hp.noServiceLogs}
             </p>
@@ -608,7 +607,7 @@ export default function MaintenanceBookTab({
                   <button
                     type="button"
                     onClick={() => handleDeleteLog(log.id)}
-                    className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                    className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
                     title={hp.deleteLog}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -627,7 +626,7 @@ export default function MaintenanceBookTab({
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-lg bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="relative w-full max-w-lg bg-white border border-slate-200 rounded-xl p-6 shadow-lg space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
                 <Wrench className="h-5 w-5 text-sky-600" />
@@ -636,7 +635,7 @@ export default function MaintenanceBookTab({
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 transition"
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-700 transition"
               >
                 <X className="h-5 w-5" />
               </button>

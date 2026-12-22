@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/formatDate";
 import Link from "next/link";
 import { QrCode, ShoppingBag, Truck, CheckCircle2 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
@@ -20,7 +21,12 @@ export interface UserOrder {
   items: OrderItem[];
   totalAmount: number;
   shippingMethod?: string;
-  status?: "DANG_XU_LY" | "DANG_GIAO_2H" | "HOAN_THANH" | "CHO_THANH_TOAN";
+  shippingFee?: number;
+  discountAmount?: number;
+  customerName?: string;
+  phone?: string;
+  address?: string;
+  status?: "DANG_XU_LY" | "DANG_GIAO_2H" | "HOAN_THANH" | "CHO_THANH_TOAN" | "DA_HUY";
 }
 
 interface OrdersHistoryTabProps {
@@ -35,7 +41,7 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-6">
+    <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-6">
       <div className="pb-4 border-b border-slate-100">
         <h2 className="text-base sm:text-lg font-black text-slate-900">{dict.hoSoPage.tabOrders}</h2>
         <p className="text-xs text-slate-500 mt-0.5">
@@ -44,7 +50,7 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
       </div>
 
       {orders.length === 0 ? (
-        <div className="py-12 text-center border border-dashed border-slate-200 rounded-2xl bg-slate-50/50 space-y-3">
+        <div className="py-12 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-3">
           <ShoppingBag className="h-9 w-9 text-slate-300 mx-auto" />
           <p className="text-xs font-semibold text-slate-500">{dict.hoSoPage.noOrders}</p>
           <Link
@@ -57,13 +63,13 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
       ) : (
       <div className="space-y-4">
         {orders.map((ord) => (
-          <div key={ord.orderCode} className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/60">
+          <div key={ord.orderCode} className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/60">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold text-sky-700">#{ord.orderCode}</span>
-                <span className="text-xs text-slate-400">•</span>
+                <span className="text-xs text-slate-500">•</span>
                 <span className="text-xs text-slate-500">
-                  {new Date(ord.createdAt).toLocaleDateString("vi-VN")}
+                  {formatDate(ord.createdAt)}
                 </span>
               </div>
               {ord.status === "DANG_GIAO_2H" ? (
@@ -75,6 +81,10 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
                   <CheckCircle2 className="h-3 w-3 text-emerald-600" />
                   <span>{dict.hoSoPage.statusDelivered}</span>
+                </span>
+              ) : ord.status === "DA_HUY" ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                  {dict.hoSoPage.statusCancelled}
                 </span>
               ) : (
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
@@ -94,11 +104,13 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
               ))}
             </div>
 
-            <OrderStatusTracker
-              status={ord.status || (ord.paymentMethod === "VIETQR" ? "CHO_THANH_TOAN" : "DANG_XU_LY")}
-              dict={dict}
-              className="my-3"
-            />
+            {ord.status !== "DA_HUY" && (
+              <OrderStatusTracker
+                status={ord.status || (ord.paymentMethod === "VIETQR" ? "CHO_THANH_TOAN" : "DANG_XU_LY")}
+                dict={dict}
+                className="my-3"
+              />
+            )}
 
             <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-900">

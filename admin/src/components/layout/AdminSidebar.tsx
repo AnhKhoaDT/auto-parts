@@ -55,6 +55,7 @@ interface AdminSidebarProps {
   onToggleCollapse: () => void;
   isMobileOpen: boolean;
   onCloseMobile: () => void;
+  featureFlags?: Record<string, boolean>;
 }
 
 // AdminSidebar provides collapsible, high-density industrial control navigation with mobile drawer support.
@@ -71,7 +72,10 @@ export default function AdminSidebar({
   onToggleCollapse,
   isMobileOpen,
   onCloseMobile,
+  featureFlags,
 }: AdminSidebarProps) {
+  const showQuotes = featureFlags?.b2b_fast_quote !== false;
+  const showB2b = featureFlags?.b2b_garage !== false;
   const navGroups = [
     {
       id: "operations",
@@ -89,12 +93,16 @@ export default function AdminSidebar({
           icon: ClipboardCheck,
           badge: pendingOrdersCount > 0 ? pendingOrdersCount : null,
         },
-        {
-          key: "quotes" as AdminTab,
-          label: dict.nav.quotes,
-          icon: FileText,
-          badge: null,
-        },
+        ...(showQuotes
+          ? [
+              {
+                key: "quotes" as AdminTab,
+                label: dict.nav.quotes,
+                icon: FileText,
+                badge: null,
+              },
+            ]
+          : []),
         {
           key: "warranty" as AdminTab,
           label: dict.nav.warranty,
@@ -113,12 +121,16 @@ export default function AdminSidebar({
           icon: Bell,
           badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : null,
         },
-        {
-          key: "b2b" as AdminTab,
-          label: dict.nav.b2b,
-          icon: Users,
-          badge: null,
-        },
+        ...(showB2b
+          ? [
+              {
+                key: "b2b" as AdminTab,
+                label: dict.nav.b2b,
+                icon: Users,
+                badge: null,
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -212,9 +224,9 @@ export default function AdminSidebar({
       >
         <div>
           {/* Header Brand */}
-          <div className="flex items-center justify-between px-3.5 py-4 border-b border-slate-850 h-14 overflow-hidden">
+          <div className="flex items-center justify-between px-3.5 border-b border-slate-850 h-14 overflow-hidden">
             <div className="flex items-center overflow-hidden">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-600 font-black text-white text-xs shrink-0 shadow-sm">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 font-black text-white text-xs shrink-0 shadow-sm">
                 KV
               </span>
               <div
@@ -270,7 +282,7 @@ export default function AdminSidebar({
                         type="button"
                         onClick={() => handleSelectTab(item.key)}
                         title={isCollapsed ? item.label : undefined}
-                        className={`w-full flex items-center h-10 px-3.5 rounded-xl transition-colors duration-200 text-left group relative ${
+                        className={`w-full flex items-center h-10 px-3.5 rounded-lg transition-colors duration-200 text-left group relative ${
                           isActive
                             ? "bg-sky-600 text-white shadow-xs"
                             : "text-slate-400 hover:bg-slate-900 hover:text-white"
@@ -320,7 +332,7 @@ export default function AdminSidebar({
               type="button"
               onClick={onToggleCollapse}
               title={isCollapsed ? dict.sidebar.expand : dict.sidebar.collapse}
-              className="w-full flex items-center rounded-xl px-3.5 py-2 text-slate-500 hover:text-slate-300 hover:bg-slate-900 transition-colors duration-200 text-xs font-semibold"
+              className="w-full flex items-center rounded-lg px-3.5 py-2 text-slate-500 hover:text-slate-300 hover:bg-slate-900 transition-colors duration-200 text-xs font-semibold"
             >
               <div className="flex items-center justify-center shrink-0 w-5 h-5">
                 <ChevronLeft
@@ -342,7 +354,7 @@ export default function AdminSidebar({
           </div>
 
           {/* User Profile info with smooth collapse */}
-          <div className="p-2 rounded-xl bg-slate-900/90 border border-slate-850 flex items-center justify-between overflow-hidden">
+          <div className="p-2 rounded-lg bg-slate-900/90 border border-slate-850 flex items-center justify-between overflow-hidden">
             <div
               className={`flex items-center min-w-0 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
                 isCollapsed

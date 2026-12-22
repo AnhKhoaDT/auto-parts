@@ -395,6 +395,8 @@ export interface SiteSettings {
   bank_name?: string;
   bank_account_number?: string;
   bank_account_name?: string;
+  warranty_policies?: string[];
+  feature_flags?: Record<string, boolean>;
   updated_at: string;
 }
 
@@ -494,6 +496,35 @@ export const adminOrdersApi = {
         body: JSON.stringify({ status }),
       }
     ),
+
+  createOrder: (payload: {
+    customerName: string;
+    phone: string;
+    address: string;
+    vinNote?: string;
+    paymentMethod: "VIETQR" | "COD";
+    shippingMethod?: string;
+    couponCode?: string;
+    items: { product_id?: string; tier_id?: string; name?: string; oem?: string; quantity: number; price?: number }[];
+  }) =>
+    request<{ order: AdminOrder }>("/admin/orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateOrder: (
+    orderCode: string,
+    payload: { customerName: string; phone: string; address: string; vinNote: string }
+  ) =>
+    request<{ order: AdminOrder }>(`/admin/orders/${encodeURIComponent(orderCode)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteOrder: (orderCode: string) =>
+    request<{ status: string }>(`/admin/orders/${encodeURIComponent(orderCode)}`, {
+      method: "DELETE",
+    }),
 };
 
 export interface DailyRevenueItem {
@@ -693,6 +724,27 @@ export interface AdminProduct {
   updated_at: string;
 }
 
+export interface ImportProductRow {
+  row: number;
+  sku: string;
+  oem_number: string;
+  name: string;
+  brand: string;
+  category: string;
+  grade: string;
+  retail_price: number;
+  wholesale_price: number;
+  stock_quantity: number;
+  warehouse_location: string;
+  warranty_months: number;
+}
+
+export interface ImportProductsResult {
+  created: number;
+  updated: number;
+  errors: { row: number; sku: string; message: string }[];
+}
+
 export const adminInventoryApi = {
   getProducts: (params?: { categoryId?: string; stockStatus?: string; search?: string; page?: number; limit?: number }) => {
     const sp = new URLSearchParams();
@@ -712,6 +764,12 @@ export const adminInventoryApi = {
     request<{ product: AdminProduct }>("/admin/products", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+
+  importProducts: (rows: ImportProductRow[]) =>
+    request<ImportProductsResult>("/admin/products/import", {
+      method: "POST",
+      body: JSON.stringify({ rows }),
     }),
 
   updateProduct: (id: string, payload: Partial<AdminProduct>) =>
@@ -1173,9 +1231,15 @@ export interface AdminWarrantyRecord {
   status: string;
   vehicle_model: string;
   license_plate: string;
+  vin: string;
+  odometer_km: string;
+  installed_garage: string;
   activated_at?: string;
   expires_at?: string;
   created_at: string;
+  customer_name: string;
+  customer_email: string;
+  customer_phone: string;
 }
 
 export const adminWarrantyApi = {
@@ -1214,7 +1278,27 @@ export const adminWarrantyApi = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+  updateWarrantyStatus: (id: string, status: string) =>
+    request<{ warranty: AdminWarrantyRecord }>(`/admin/warranties/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }),
+  deleteWarranty: (id: string) =>
+    request<void>(`/admin/warranties/${id}`, { method: "DELETE" }),
+  getClaimHistory: (claimId: string) =>
+    request<{ history: AdminClaimHistory[] }>(`/admin/warranties/claims/${claimId}/history`, {
+      method: "GET",
+    }),
 };
+
+export interface AdminClaimHistory {
+  id: string;
+  claim_id: string;
+  status: string;
+  note: string;
+  actor: "USER" | "ADMIN" | "SYSTEM";
+  created_at: string;
+}
 
 
 
@@ -1261,6 +1345,6 @@ export const adminQuotesApi = {
   updateStatus: (id: string, status: string, adminReply: string) =>
     request<{ status: string }>(`/admin/quotes/${encodeURIComponent(id)}/status`, {
       method: "PATCH",
-      body: JSON.stringify({ status, admin_reply: adminReply }),
+      body: JSON.stringify({ status, adminReply }),
     }),
 };

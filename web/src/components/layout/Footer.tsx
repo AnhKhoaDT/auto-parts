@@ -38,6 +38,7 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
     return () => {
       isMounted = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSettings]);
 
   const companyName = settings?.company_name || dict.footer.companyName;
@@ -115,15 +116,15 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
           <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">
             {dict.footer.colCustomerCare}
           </h4>
-          <ul className="space-y-2 text-[11px]">
+          <ul className="space-y-0 sm:space-y-2 text-[11px]">
             {customerLinks.map((item, idx) => (
               <li key={idx}>
                 {item.url && item.url !== "#" ? (
-                  <Link href={item.url} className="hover:text-white transition block">
+                  <Link href={item.url} className="hover:text-white transition flex items-center min-h-[44px] sm:min-h-0">
                     {item.title}
                   </Link>
                 ) : (
-                  <span className="hover:text-white cursor-pointer transition block">
+                  <span className="hover:text-white cursor-pointer transition flex items-center min-h-[44px] sm:min-h-0">
                     {item.title}
                   </span>
                 )}
@@ -137,15 +138,15 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
           <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">
             {dict.footer.colAbout}
           </h4>
-          <ul className="space-y-2 text-[11px]">
+          <ul className="space-y-0 sm:space-y-2 text-[11px]">
             {aboutLinks.map((item, idx) => (
               <li key={idx}>
                 {item.url && item.url !== "#" ? (
-                  <Link href={item.url} className="hover:text-white transition block">
+                  <Link href={item.url} className="hover:text-white transition flex items-center min-h-[44px] sm:min-h-0">
                     {item.title}
                   </Link>
                 ) : (
-                  <span className="hover:text-white cursor-pointer transition block">
+                  <span className="hover:text-white cursor-pointer transition flex items-center min-h-[44px] sm:min-h-0">
                     {item.title}
                   </span>
                 )}
@@ -175,7 +176,7 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
         </div>
       </div>
 
-      <div className="mx-auto max-w-[1560px] pt-6 border-t border-slate-800 text-center text-[11px] text-slate-500">
+      <div className="mx-auto max-w-[1560px] pt-6 pr-16 md:pr-0 border-t border-slate-800 text-center text-[11px] text-slate-400">
         {copyrightText}
       </div>
     </footer>

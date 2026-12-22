@@ -27,8 +27,10 @@ type OrderStatusFilter =
   | "CHO_THANH_TOAN"
   | "DANG_XU_LY"
   | "DANG_GIAO_2H"
-  | "HOAN_THANH";
+  | "HOAN_THANH"
+  | "DA_HUY";
 
+const PAGE_SIZE = 10;
 // OrdersPage displays purchase history, status filters, and 4-step delivery tracking.
 export default function OrdersPage() {
   const dict = getDictionary("vi");
@@ -39,6 +41,9 @@ export default function OrdersPage() {
 
   const [orders, setOrders] = useState<UserOrder[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("ALL");
   const [activeCarFilter, setActiveCarFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -57,14 +62,18 @@ export default function OrdersPage() {
       return;
     }
     setLoadingOrders(true);
+    setLoadFailed(false);
     api
       .getMyOrders()
       .then((res) => {
         setOrders((res?.orders as UserOrder[]) || []);
       })
-      .catch(() => setOrders([]))
+      .catch(() => {
+        setOrders([]);
+        setLoadFailed(true);
+      })
       .finally(() => setLoadingOrders(false));
-  }, [user, authLoading]);
+  }, [user, authLoading, reloadTick]);
 
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
@@ -74,12 +83,18 @@ export default function OrdersPage() {
       ? orders
       : orders.filter((o) => (o.status || "DANG_XU_LY") === statusFilter);
 
+  const payLabels: Record<string, string> = {
+    VIETQR: od.payVietQR,
+    COD: od.payCOD,
+    DEBT: od.payDebt,
+  };
   const filterTabs: { key: OrderStatusFilter; label: string }[] = [
     { key: "ALL", label: od.filterAll },
     { key: "CHO_THANH_TOAN", label: od.filterPendingPay },
     { key: "DANG_XU_LY", label: od.filterProcessing },
     { key: "DANG_GIAO_2H", label: od.filterShipping },
     { key: "HOAN_THANH", label: od.filterCompleted },
+    { key: "DA_HUY", label: od.filterCancelled },
   ];
 
   return (
@@ -114,7 +129,7 @@ export default function OrdersPage() {
       ) : (
         <main className="flex-1 mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6 space-y-6">
           {/* Breadcrumb */}
-          <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="crumbs">
             <Link href="/" className="hover:text-sky-600 transition">
               {dict.nav.home}
             </Link>
@@ -133,7 +148,7 @@ export default function OrdersPage() {
             </div>
             <Link
               href="/phu-tung"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 whitespace-nowrap shrink-0 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition self-start sm:self-auto"
             >
               <ShoppingBag className="h-4 w-4" />
               <span>{dict.hoSoPage.shopNow}</span>
@@ -146,7 +161,10 @@ export default function OrdersPage() {
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setStatusFilter(tab.key)}
+                onClick={() => {
+                  setStatusFilter(tab.key);
+                  setVisibleCount(PAGE_SIZE);
+                }}
                 className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition ${
                   statusFilter === tab.key
                     ? "bg-slate-900 text-white border-slate-900"
@@ -160,37 +178,48 @@ export default function OrdersPage() {
 
           {/* Orders List */}
           {loadingOrders ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-400">
+            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500">
               {dict.auth.loading}
             </div>
+          ) : loadFailed ? (
+            <div className="bg-white rounded-xl border border-rose-200 p-10 text-center space-y-3">
+              <p className="text-xs font-semibold text-rose-700">{od.loadError}</p>
+              <button
+                type="button"
+                onClick={() => setReloadTick((n) => n + 1)}
+                className="min-h-[44px] px-4 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                {od.retry}
+              </button>
+            </div>
           ) : orders.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-12 text-center space-y-3">
+            <div className="bg-white rounded-xl border border-dashed border-slate-200 p-12 text-center space-y-3">
               <ShoppingBag className="h-10 w-10 text-slate-300 mx-auto" />
               <p className="text-xs font-semibold text-slate-500">{dict.hoSoPage.noOrders}</p>
               <Link
                 href="/phu-tung"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 whitespace-nowrap shrink-0 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition"
               >
                 <span>{dict.hoSoPage.shopNow}</span>
               </Link>
             </div>
           ) : filteredOrders.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs font-semibold text-slate-500">
+            <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs font-semibold text-slate-500">
               {od.emptyFiltered}
             </div>
           ) : (
             <div className="space-y-4">
-              {filteredOrders.map((ord) => (
+              {filteredOrders.slice(0, visibleCount).map((ord) => (
                 <div
                   key={ord.orderCode}
-                  className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4"
+                  className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                     <div className="flex items-center gap-2.5">
                       <span className="font-mono font-bold text-sm text-sky-700">
                         #{ord.orderCode}
                       </span>
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs text-slate-500">
                         • {new Date(ord.createdAt).toLocaleString("vi-VN")}
                       </span>
                     </div>
@@ -200,6 +229,8 @@ export default function OrdersPage() {
                           ? "bg-sky-100 text-sky-700"
                           : ord.status === "HOAN_THANH"
                           ? "bg-emerald-100 text-emerald-700"
+                          : ord.status === "DA_HUY"
+                          ? "bg-rose-100 text-rose-700"
                           : "bg-amber-100 text-amber-700"
                       }`}
                     >
@@ -214,30 +245,56 @@ export default function OrdersPage() {
                         ? dict.hoSoPage.statusDelivered
                         : ord.status === "CHO_THANH_TOAN"
                         ? od.filterPendingPay
-                        : dict.hoSoPage.statusProcessingVietQr}
+                        : ord.status === "DA_HUY"
+                        ? dict.hoSoPage.statusCancelled
+                        : od.filterProcessing}
                     </span>
                   </div>
 
                   <div className="space-y-1.5 text-xs">
                     {ord.items.map((item, idx) => (
-                      <div key={idx} className="flex justify-between text-slate-700">
-                        <span>
+                      <div key={idx} className="flex justify-between gap-3 text-slate-700">
+                        <span className="min-w-0 break-words">
                           {item.quantity}x {item.name}{" "}
-                          <span className="text-slate-400">({item.oem})</span>
+                          <span className="text-slate-500">({item.oem})</span>
                         </span>
-                        <span className="font-bold text-slate-900">
+                        <span className="font-bold text-slate-900 shrink-0">
                           {formatVnd(item.price * item.quantity)}
                         </span>
                       </div>
                     ))}
                   </div>
 
-                  <OrderStatusTracker
-                    status={ord.status || "DANG_XU_LY"}
-                    dict={dict}
-                    className="my-2"
-                  />
+                  {ord.status !== "DA_HUY" && (
+                    <OrderStatusTracker
+                      status={ord.status || "DANG_XU_LY"}
+                      dict={dict}
+                      className="my-2"
+                    />
+                  )}
 
+                  <div className="text-xs text-slate-600 space-y-0.5 pt-3 border-t border-slate-100">
+                    <p className="break-words">
+                      <span className="text-slate-500">{od.shipTo}: </span>
+                      {ord.customerName} · {ord.phone} · {ord.address}
+                    </p>
+                    <p>
+                      <span className="text-slate-500">{od.payMethodLabel}: </span>
+                      {payLabels[ord.paymentMethod] ?? ord.paymentMethod}
+                      {typeof ord.shippingFee === "number" && (
+                        <span className="text-slate-500">
+                          {" · "}
+                          {od.shippingFee}: {ord.shippingFee > 0 ? formatVnd(ord.shippingFee) : od.free}
+                        </span>
+                      )}
+                      {ord.discountAmount ? (
+                        <span className="text-slate-500">
+                          {" · "}
+                          {od.discount}: -{formatVnd(ord.discountAmount)}
+                        </span>
+                      ) : null}
+                    </p>
+                  </div>
                   <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs">
                       <span className="text-slate-500">{dict.checkout.total}: </span>
@@ -255,6 +312,15 @@ export default function OrdersPage() {
                   </div>
                 </div>
               ))}
+              {filteredOrders.length > visibleCount && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+                  className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  {od.showMore} ({filteredOrders.length - visibleCount})
+                </button>
+              )}
             </div>
           )}
         </main>

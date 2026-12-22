@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/formatDate";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -20,8 +21,11 @@ import { getDictionary } from "@/lib/i18n";
 import { postsApi, PostDetail, PostComment } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
+import { postCategoryLabel } from "@/features/community/postCategory";
 import { toast } from "@/components/ui/ToastProvider";
 
+// Backend caps comments at 1500 bytes; 3 bytes is the worst case per Vietnamese char.
+const COMMENT_MAX_CHARS = 500;
 // Public Article Detail page: anyone can read; authenticated users can post comments.
 export default function CommunityPostDetailPage() {
   const router = useRouter();
@@ -139,21 +143,21 @@ export default function CommunityPostDetailPage() {
       />
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <Link href="/" className="hover:text-sky-600 transition">
+        <nav aria-label="Breadcrumb" className="crumbs">
+          <Link href="/" className="hover:text-sky-600 transition font-medium">
             {dict.nav.home}
           </Link>
-          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-          <Link href="/goc-ky-thuat" className="hover:text-sky-600 transition">
+          <ChevronRight className="h-3 w-3 text-slate-300" />
+          <Link href="/goc-ky-thuat" className="hover:text-sky-600 transition font-medium">
             {dict.megaNav.community}
           </Link>
           {detail?.post.title && (
             <>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-              <span className="font-semibold text-slate-900 truncate">{detail.post.title}</span>
+              <ChevronRight className="h-3 w-3 text-slate-300" />
+              <span title={detail.post.title} className="font-bold text-slate-900">{detail.post.title}</span>
             </>
           )}
-        </div>
+        </nav>
 
         <Link
           href="/goc-ky-thuat"
@@ -164,12 +168,12 @@ export default function CommunityPostDetailPage() {
         </Link>
 
         {loading ? (
-          <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center text-xs text-slate-400">
+          <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500">
             {dict.auth.loading}
           </div>
         ) : !detail ? (
-          <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center text-xs text-slate-500">
-            {dict.communityPage.empty}
+          <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500">
+            {dict.communityPage.postNotFound}
           </div>
         ) : (
           <>
@@ -185,28 +189,28 @@ export default function CommunityPostDetailPage() {
               <div className="p-6 sm:p-8 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold uppercase tracking-wider text-[11px]">
-                    {detail.post.category}
+                    {postCategoryLabel(detail.post.category, dict.communityPage)}
                   </span>
                   <div className="flex items-center gap-4 text-slate-500 font-mono text-[11px]">
                     <span>{detail.post.authorName}</span>
-                    <span>{new Date(detail.post.createdAt).toLocaleDateString("vi-VN")}</span>
+                    <span>{formatDate(detail.post.createdAt)}</span>
                     <span className="inline-flex items-center gap-1">
                       <Eye className="h-3.5 w-3.5" /> {detail.post.viewsCount}
                     </span>
                   </div>
                 </div>
 
-                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
+                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight break-words">
                   {detail.post.title}
                 </h1>
 
                 {detail.post.videoUrl && (
-                  <div className="rounded-2xl overflow-hidden bg-slate-950 border border-slate-200">
+                  <div className="rounded-xl overflow-hidden bg-slate-950 border border-slate-200">
                     <video src={detail.post.videoUrl} controls className="w-full max-h-[420px]" />
                   </div>
                 )}
 
-                <div className="prose prose-slate max-w-none text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                <div className="prose prose-slate max-w-none text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">
                   {(detail.post.content || "").replace(/\\n/g, "\n")}
                 </div>
 
@@ -234,7 +238,7 @@ export default function CommunityPostDetailPage() {
 
             {/* Tagged Recommended Parts */}
             {detail.recommendedProducts && detail.recommendedProducts.length > 0 && (
-              <section className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4 shadow-xs">
+              <section className="bg-white rounded-xl border border-slate-200 p-6 space-y-4 shadow-xs">
                 <h2 className="text-sm font-black text-slate-900 flex items-center gap-2 uppercase tracking-wider">
                   <ShoppingBag className="h-4 w-4 text-sky-600" />
                   <span>{dict.communityPage.recommendedParts}</span>
@@ -244,20 +248,20 @@ export default function CommunityPostDetailPage() {
                     <Link
                       key={p.id}
                       href={`/phu-tung/${p.slug}`}
-                      className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200 hover:border-sky-300 hover:bg-sky-50/40 transition"
+                      className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-sky-300 hover:bg-sky-50/40 transition"
                     >
                       <div className="min-w-0">
                         <span className="font-mono text-[10px] font-bold text-sky-700 block">
                           OEM: {p.oem_number}
                         </span>
-                        <span className="font-bold text-xs text-slate-900 block truncate">
+                        <span className="font-bold text-xs text-slate-900 block line-clamp-2 break-words">
                           {p.name}
                         </span>
                         <span className="font-black text-xs text-emerald-700">
                           {formatVnd(p.retail_price)}
                         </span>
                       </div>
-                      <span className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold shrink-0">
+                      <span className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold shrink-0 whitespace-nowrap">
                         {dict.communityPage.viewProduct}
                       </span>
                     </Link>
@@ -267,7 +271,7 @@ export default function CommunityPostDetailPage() {
             )}
 
             {/* Discussion & Comments (Public to read, Login required to post) */}
-            <section className="bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-xs">
+            <section className="bg-white rounded-xl border border-slate-200 p-6 space-y-5 shadow-xs">
               <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
                 <MessageCircle className="h-4 w-4 text-sky-600" />
                 <span>
@@ -280,10 +284,11 @@ export default function CommunityPostDetailPage() {
                   <textarea
                     rows={3}
                     required
+                    maxLength={COMMENT_MAX_CHARS}
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
                     placeholder={dict.communityPage.commentPlaceholder}
-                    className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs outline-hidden focus:border-sky-500 focus:bg-white"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs outline-hidden focus:border-sky-500 focus:bg-white"
                   />
                   <div className="flex justify-end">
                     <button
@@ -297,7 +302,7 @@ export default function CommunityPostDetailPage() {
                   </div>
                 </form>
               ) : (
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 text-xs text-slate-700 font-medium">
                     <Lock className="h-4 w-4 text-amber-600 shrink-0" />
                     <span>{dict.communityPage.loginPrompt}</span>
@@ -313,7 +318,7 @@ export default function CommunityPostDetailPage() {
 
               <div className="space-y-3">
                 {comments.length === 0 ? (
-                  <p className="text-xs text-slate-400 text-center py-4">
+                  <p className="text-xs text-slate-500 text-center py-4">
                     {dict.communityPage.noComments}
                   </p>
                 ) : (
@@ -349,11 +354,11 @@ export default function CommunityPostDetailPage() {
                                   {roleLabel}
                                 </span>
                               </div>
-                              <span className="text-[10px] font-mono text-slate-400">
+                              <span className="text-[10px] font-mono text-slate-500">
                                 {new Date(item.createdAt).toLocaleString("vi-VN")}
                               </span>
                             </div>
-                            <p className="text-slate-700 leading-relaxed">{item.content}</p>
+                            <p className="text-slate-700 leading-relaxed break-words whitespace-pre-line">{item.content}</p>
                             <div className="flex items-center gap-3 pt-1">
                               <button
                                 type="button"
@@ -396,6 +401,7 @@ export default function CommunityPostDetailPage() {
                               <input
                                 type="text"
                                 required
+                                maxLength={COMMENT_MAX_CHARS}
                                 value={replyText}
                                 onChange={(e) => setReplyText(e.target.value)}
                                 placeholder={`${dict.communityPage.replyingTo} ${c.authorName}...`}

@@ -11,6 +11,8 @@ import (
 var (
 	ErrProductNotFound = errors.New("product not found")
 	ErrVehicleNotFound = errors.New("vehicle not found")
+	// ErrNotFound marks a taxonomy, banner or tier row that does not exist.
+	ErrNotFound = errors.New("record not found")
 )
 
 // Repository encapsulates database operations for automotive catalog and garage.
@@ -31,6 +33,7 @@ type Repository interface {
 	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error)
 	ListAdminProducts(ctx context.Context, filter AdminProductFilter) (*PaginatedProducts, error)
 	CreateProduct(ctx context.Context, in CreateProductInput) (*Product, error)
+	BulkImportProducts(ctx context.Context, rows []ImportProductRow) (*ImportProductsResult, error)
 	UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProductInput) (*Product, error)
 	AdjustProductStock(ctx context.Context, id uuid.UUID, in AdjustStockInput) (*Product, error)
 	DeleteProduct(ctx context.Context, id uuid.UUID) error

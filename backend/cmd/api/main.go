@@ -123,6 +123,12 @@ func main() {
 		}
 	})
 
+	orderSvc.SetOrderCancelledHook(func(ctx context.Context, orderID uuid.UUID) {
+		_ = warrantySvc.CancelForOrder(ctx, orderID)
+	})
+
+	warrantySvc.SetHub(chatSvc.Hub())
+
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)

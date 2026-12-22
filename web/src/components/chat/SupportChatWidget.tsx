@@ -12,17 +12,24 @@ import {
   Reply,
   Loader2,
   ArrowDown,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { chatApi, getApiUrl, SupportMessage } from "@/lib/api";
 import { toast } from "@/components/ui/ToastProvider";
 
+// Backend caps chat messages at 2000 characters.
+const CHAT_MAX_CHARS = 2000;
 export default function SupportChatWidget() {
   const dict = getDictionary("vi");
   const cdict = dict.supportChat;
   const { user, fetchUser } = useAuth();
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [overFooter, setOverFooter] = useState(false);
+  const toggleBtnRef = useRef<HTMLButtonElement>(null);
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -45,6 +52,19 @@ export default function SupportChatWidget() {
 
   useEffect(() => {
     openRef.current = open;
+  }, [open]);
+  useEffect(() => {
+    const openFromNav = () => setOpen(true);
+    window.addEventListener("open-support-chat", openFromNav);
+    return () => window.removeEventListener("open-support-chat", openFromNav);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
   const formatVnd = (amount: number) =>
@@ -126,6 +146,7 @@ export default function SupportChatWidget() {
     if (open && typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, open]);
 
   // Realtime SSE stream for instant (<100ms) message & order-card updates
@@ -135,6 +156,13 @@ export default function SupportChatWidget() {
     es.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
+
+        // Broadcast RMA updates to any listener on the page (e.g. warranty tab).
+        if (data?.type === "rma_update" && data?.rma_update) {
+          window.dispatchEvent(new CustomEvent("rma_update", { detail: data.rma_update }));
+          return;
+        }
+
         if (data?.type !== "message" || !data?.message) return;
         const msg = data.message as SupportMessage;
 
@@ -171,6 +199,7 @@ export default function SupportChatWidget() {
       }
     };
     return () => es.close();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
   const handleScroll = () => {
@@ -183,6 +212,29 @@ export default function SupportChatWidget() {
       loadOlderMessages();
     }
   };
+
+  useEffect(() => {
+    if (open) return;
+    const checkFooterOverlap = () => {
+      const btn = toggleBtnRef.current;
+      const footer = document.querySelector("footer");
+      if (!btn || !footer) {
+        setOverFooter(false);
+        return;
+      }
+      const btnRect = btn.getBoundingClientRect();
+      const footerRect = footer.getBoundingClientRect();
+      const btnMidY = btnRect.top + btnRect.height / 2;
+      setOverFooter(btnMidY >= footerRect.top && btnMidY <= footerRect.bottom);
+    };
+    checkFooterOverlap();
+    window.addEventListener("scroll", checkFooterOverlap, { passive: true });
+    window.addEventListener("resize", checkFooterOverlap);
+    return () => {
+      window.removeEventListener("scroll", checkFooterOverlap);
+      window.removeEventListener("resize", checkFooterOverlap);
+    };
+  }, [open, user]);
 
   if (!user) return null;
 
@@ -207,9 +259,15 @@ export default function SupportChatWidget() {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-40">
+    <div className="fixed bottom-24 md:bottom-5 right-5 z-40">
       {open ? (
-        <div className="w-[340px] sm:w-[380px] h-[500px] bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden relative">
+        <div
+          className={`${
+            expanded
+              ? "w-[calc(100vw-2.5rem)] sm:w-[680px] h-[min(780px,calc(100vh-3rem))]"
+              : "w-[min(380px,calc(100vw-2.5rem))] h-[500px]"
+          } bg-white rounded-xl border border-slate-200 shadow-lg flex flex-col overflow-hidden relative transition-[width,height] duration-200`}
+        >
           {/* Header */}
           <div className="px-4 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -222,16 +280,35 @@ export default function SupportChatWidget() {
                   </span>
                 )}
               </div>
-              <p className="text-[10px] text-slate-300 truncate mt-0.5">{cdict.subtitle}</p>
+              <p className="text-[10px] text-slate-300 leading-snug mt-0.5">{cdict.subtitle}</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0"
-              aria-label="Close"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setExpanded((prev) => !prev)}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer transition"
+                aria-label={expanded ? cdict.collapseBtn : cdict.expandBtn}
+                title={expanded ? cdict.collapseBtn : cdict.expandBtn}
+              >
+                {expanded ? (
+                  <Minimize2 className="h-4 w-4" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  setExpanded(false);
+                }}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer transition"
+                aria-label={cdict.closeBtn}
+                title={cdict.closeBtn}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {/* Messages */}
@@ -255,23 +332,33 @@ export default function SupportChatWidget() {
             )}
 
             {messages.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 text-xs text-slate-600 leading-relaxed">
+              <div className="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-600 leading-relaxed">
                 {cdict.emptyState}
               </div>
             ) : (
               messages.map((m) => {
                 if (m.message_type === "ORDER_CARD" && m.order_snapshot) {
                   const snap = m.order_snapshot;
+                  const statusMap = cdict.orderStatuses as Record<string, string>;
+                  const statusText = statusMap[snap.status] ?? snap.status;
+                  const statusStyle =
+                    snap.status === "DA_HUY"
+                      ? "bg-rose-50 text-rose-700"
+                      : snap.status === "HOAN_THANH"
+                      ? "bg-emerald-50 text-emerald-700"
+                      : snap.status === "CHO_THANH_TOAN"
+                      ? "bg-amber-50 text-amber-700"
+                      : "bg-sky-50 text-sky-700";
                   return (
                     <div key={m.id} className="flex justify-center">
-                      <div className="w-full rounded-2xl border border-sky-200 bg-white p-3 space-y-1.5">
+                      <div className="w-full rounded-xl border border-sky-200 bg-white p-3 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1 text-[11px] font-black text-sky-700">
                             <Package className="h-3.5 w-3.5" />
                             {cdict.orderCardTitle} #{snap.order_code}
                           </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                            {snap.status}
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusStyle}`}>
+                            {statusText}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-100">
@@ -315,13 +402,13 @@ export default function SupportChatWidget() {
                         type="button"
                         onClick={() => setReplyTo(m)}
                         title={cdict.replyAction}
-                        className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
+                        className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
                       >
                         <Reply className="h-3 w-3" />
                       </button>
                     )}
                     <div
-                      className={`max-w-[80%] rounded-2xl px-3 py-2 text-xs ${
+                      className={`max-w-[80%] rounded-xl px-3 py-2 text-xs ${
                         isMe
                           ? "bg-sky-600 text-white rounded-br-xs"
                           : "bg-white border border-slate-200 text-slate-800 rounded-bl-xs"
@@ -338,10 +425,10 @@ export default function SupportChatWidget() {
                           {m.reply_preview}
                         </div>
                       )}
-                      <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
+                      <p className="whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>
                       <p
                         className={`text-[9px] mt-1 tabular-nums ${
-                          isMe ? "text-sky-100 text-right" : "text-slate-400"
+                          isMe ? "text-sky-100 text-right" : "text-slate-500"
                         }`}
                       >
                         {new Date(m.created_at).toLocaleTimeString("vi-VN", {
@@ -355,7 +442,7 @@ export default function SupportChatWidget() {
                         type="button"
                         onClick={() => setReplyTo(m)}
                         title={cdict.replyAction}
-                        className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
+                        className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
                       >
                         <Reply className="h-3 w-3" />
                       </button>
@@ -393,7 +480,7 @@ export default function SupportChatWidget() {
                 type="button"
                 onClick={() => setReplyTo(null)}
                 aria-label={cdict.cancelReply}
-                className="p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+                className="p-0.5 text-slate-500 hover:text-slate-700 cursor-pointer shrink-0"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -411,6 +498,7 @@ export default function SupportChatWidget() {
             <input
               type="text"
               value={text}
+              maxLength={CHAT_MAX_CHARS}
               onChange={(e) => setText(e.target.value)}
               placeholder={cdict.inputPlaceholder}
               className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-sky-500"
@@ -427,12 +515,22 @@ export default function SupportChatWidget() {
         </div>
       ) : (
         <button
+          ref={toggleBtnRef}
           type="button"
           onClick={() => setOpen(true)}
-          className="relative min-h-[48px] px-4 py-3 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-xl flex items-center gap-2 text-xs font-black cursor-pointer transition"
+          aria-label={cdict.buttonLabel}
+          className={`relative max-md:hidden min-h-[48px] min-w-[48px] justify-center px-3 md:px-4 py-3 rounded-full shadow-md flex items-center gap-2 text-xs font-black cursor-pointer transition-colors duration-200 ${
+            overFooter
+              ? "bg-white hover:bg-slate-100 text-slate-900 border border-slate-300"
+              : "bg-slate-900 hover:bg-slate-800 text-white border border-transparent"
+          }`}
         >
-          <MessageCircle className="h-5 w-5 text-sky-400" />
-          <span>{cdict.buttonLabel}</span>
+          <MessageCircle
+            className={`h-5 w-5 transition-colors duration-200 ${
+              overFooter ? "text-sky-600" : "text-sky-400"
+            }`}
+          />
+          <span className="hidden md:inline">{cdict.buttonLabel}</span>
           {unreadCount > 0 && (
             <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black leading-none tabular-nums">
               {unreadCount}

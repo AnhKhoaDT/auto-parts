@@ -1,10 +1,12 @@
 "use client";
 
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState, useTransition } from "react";
-import { Plus, Edit2, Trash2, Car, X, Filter, Search } from "lucide-react";
+import { Plus, Car, X, Filter, Search } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { adminVehicleApi, AdminVehicle } from "@/lib/api";
 import { toast } from "@/components/ui/ToastProvider";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 interface VehiclesManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -50,7 +52,7 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
     setFormModel("");
     setFormYearFrom(2018);
     setFormYearTo(2024);
-    setFormEngine("1.5L 2NR-FE (Xăng)");
+    setFormEngine(dict.vehicleManager.engineDefault);
     setFormFuelType("GASOLINE");
     setIsModalOpen(true);
   };
@@ -159,7 +161,7 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
               onChange={(e) => setSelectedMakeFilter(e.target.value)}
               className="bg-transparent text-slate-700 font-semibold outline-none cursor-pointer"
             >
-              <option value="">{dict.fitment.filterPlaceholder}</option>
+              <option value="">{dict.maintenance.allMakes}</option>
               {makes.map((m) => (
                 <option key={m} value={m}>
                   {m}
@@ -189,7 +191,7 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
       </div>
 
       {/* Vehicles Content: Mobile Cards + Desktop Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         {/* Mobile View (< 640px) */}
         <div className="block sm:hidden divide-y divide-slate-100">
           {isLoading ? (
@@ -208,21 +210,13 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                     </span>
                     <span className="font-black text-slate-900 text-sm">{v.model}</span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleOpenEditModal(v)}
-                      className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                      title={dict.vehicleManager.edit}
-                    >
-                      <Edit2 className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(v.id)}
-                      className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                      title={dict.vehicleManager.delete}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                  <div className="flex items-center justify-end">
+                    <RowActionMenu
+                      actions={[
+                        { key: "edit", label: dict.vehicleManager.edit, onClick: () => handleOpenEditModal(v) },
+                        { key: "delete", label: dict.vehicleManager.delete, danger: true, onClick: () => handleDelete(v.id) },
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -292,21 +286,13 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => handleOpenEditModal(v)}
-                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                          title={dict.vehicleManager.edit}
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(v.id)}
-                          className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                          title={dict.vehicleManager.delete}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                      <div className="flex items-center justify-end">
+                        <RowActionMenu
+                          actions={[
+                            { key: "edit", label: dict.vehicleManager.edit, onClick: () => handleOpenEditModal(v) },
+                            { key: "delete", label: dict.vehicleManager.delete, danger: true, onClick: () => handleDelete(v.id) },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -319,8 +305,8 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
 
       {/* Create / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
+        <ModalOverlay onClose={() => setIsModalOpen(false)}>
+          <div className="bg-white rounded-lg max-w-lg w-full p-6 sm:p-8 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-black uppercase text-slate-900 tracking-wider flex items-center gap-2">
                 <Car className="h-4 w-4 text-sky-600" />
@@ -345,7 +331,7 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                     placeholder="Toyota / Honda / Ford..."
                     value={formMake}
                     onChange={(e) => setFormMake(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
                   />
                 </div>
                 <div>
@@ -356,7 +342,7 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                     placeholder="Vios / Camry / Ranger..."
                     value={formModel}
                     onChange={(e) => setFormModel(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
                   />
                 </div>
               </div>
@@ -370,7 +356,7 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                     max={2030}
                     value={formYearFrom}
                     onChange={(e) => setFormYearFrom(Number(e.target.value) || 2000)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono"
                   />
                 </div>
                 <div>
@@ -381,7 +367,7 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                     max={2030}
                     value={formYearTo}
                     onChange={(e) => setFormYearTo(Number(e.target.value) || 2024)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono"
                   />
                 </div>
               </div>
@@ -391,10 +377,10 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                 <input
                   type="text"
                   required
-                  placeholder="VD: 1.5L 2NR-FE (Xăng) / 2.0L Turbo..."
+                  placeholder={dict.vehicleManager.enginePlaceholder}
                   value={formEngine}
                   onChange={(e) => setFormEngine(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
                 />
               </div>
 
@@ -403,12 +389,12 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                 <select
                   value={formFuelType}
                   onChange={(e) => setFormFuelType(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-bold"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-bold"
                 >
-                  <option value="GASOLINE">GASOLINE (Xăng)</option>
-                  <option value="DIESEL">DIESEL (Dầu)</option>
-                  <option value="HYBRID">HYBRID (Xăng lai Điện)</option>
-                  <option value="ELECTRIC">ELECTRIC (Thuần Điện)</option>
+                  <option value="GASOLINE">{dict.vehicleManager.fuelGasoline}</option>
+                  <option value="DIESEL">{dict.vehicleManager.fuelDiesel}</option>
+                  <option value="HYBRID">{dict.vehicleManager.fuelHybrid}</option>
+                  <option value="ELECTRIC">{dict.vehicleManager.fuelElectric}</option>
                 </select>
               </div>
 
@@ -417,21 +403,21 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold rounded-xl transition cursor-pointer"
+                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold rounded-lg transition cursor-pointer"
                 >
                   {dict.vehicleManager.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={isPending || !formMake.trim() || !formModel.trim() || !formEngine.trim()}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-xl transition cursor-pointer shadow-xs"
+                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-lg transition cursor-pointer shadow-xs"
                 >
                   {dict.vehicleManager.save}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   );

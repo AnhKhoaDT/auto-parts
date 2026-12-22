@@ -205,7 +205,7 @@ export default function AdminUniversalSearch({
           }}
           onFocus={() => setIsOpen(true)}
           placeholder={dict.topbar.searchPlaceholder}
-          className="w-full pl-9 pr-16 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sky-600 focus:bg-white transition"
+          className="w-full pl-9 pr-9 xl:pr-16 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-sky-600 focus:bg-white transition"
         />
 
         <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
@@ -224,7 +224,7 @@ export default function AdminUniversalSearch({
               <X className="h-3.5 w-3.5" />
             </button>
           ) : (
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 border border-slate-200 bg-white">
+            <span className="hidden xl:inline px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 border border-slate-200 bg-white">
               ⌘K
             </span>
           )}
@@ -233,7 +233,7 @@ export default function AdminUniversalSearch({
 
       {/* Autocomplete Dropdown Attached Directly Below Input */}
       {isOpen && (
-        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden max-h-[460px] overflow-y-auto divide-y divide-slate-100">
+        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white rounded-lg shadow-md border border-slate-200 overflow-hidden max-h-[460px] overflow-y-auto divide-y divide-slate-100">
           {!normalized ? (
             /* Quick Suggestions When Empty */
             <div className="p-4 space-y-3">
@@ -302,7 +302,7 @@ export default function AdminUniversalSearch({
                             key={prod.id}
                             type="button"
                             onClick={() => handleSelectNav("inventory")}
-                            className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center justify-between gap-3 transition cursor-pointer group"
+                            className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-between gap-3 transition cursor-pointer group"
                           >
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2">
@@ -334,7 +334,7 @@ export default function AdminUniversalSearch({
                             key={part.id}
                             type="button"
                             onClick={() => handleSelectNav("inventory")}
-                            className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center justify-between gap-3 transition cursor-pointer group"
+                            className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-between gap-3 transition cursor-pointer group"
                           >
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2">
@@ -382,7 +382,7 @@ export default function AdminUniversalSearch({
                         key={order.orderCode}
                         type="button"
                         onClick={() => handleSelectOrder(order)}
-                        className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center justify-between gap-3 transition cursor-pointer group"
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-between gap-3 transition cursor-pointer group"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
@@ -407,6 +407,8 @@ export default function AdminUniversalSearch({
                                 ? "bg-amber-100 text-amber-800"
                                 : order.status === "DANG_GIAO_2H"
                                 ? "bg-sky-100 text-sky-800"
+                                : order.status === "DA_HUY"
+                                ? "bg-rose-100 text-rose-800"
                                 : "bg-emerald-100 text-emerald-800"
                             }`}
                           >
@@ -432,7 +434,7 @@ export default function AdminUniversalSearch({
                         key={vehicle.id}
                         type="button"
                         onClick={() => handleSelectNav("vehicles", "fitment")}
-                        className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center justify-between gap-3 transition cursor-pointer group"
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-between gap-3 transition cursor-pointer group"
                       >
                         <div className="min-w-0 flex-1">
                           <span className="font-bold text-xs text-slate-900 group-hover:text-sky-700">
@@ -463,7 +465,7 @@ export default function AdminUniversalSearch({
                         key={nav.key}
                         type="button"
                         onClick={() => handleSelectNav(nav.key)}
-                        className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center justify-between gap-3 transition cursor-pointer group"
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-between gap-3 transition cursor-pointer group"
                       >
                         <span className="font-bold text-xs text-slate-800 group-hover:text-sky-700">
                           {dict.topbar.openPagePrefix} {nav.label}

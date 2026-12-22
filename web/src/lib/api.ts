@@ -178,7 +178,7 @@ export interface ApiError {
 
 interface ETagCacheEntry {
   etag: string;
-  data: any;
+  data: unknown;
   cachedAt: number;
 }
 
@@ -196,10 +196,30 @@ function isStaticCatalogEndpoint(endpoint: string): boolean {
   );
 }
 
+const SESSION_FLAG_KEY = "kv_has_session";
+// The flag lets guests skip /auth/me and /auth/refresh calls that would only return 401.
+export const sessionFlag = {
+  get: (): boolean => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem(SESSION_FLAG_KEY) === "1";
+    } catch {
+      return false;
+    }
+  },
+  set: (on: boolean) => {
+    try {
+      if (on) localStorage.setItem(SESSION_FLAG_KEY, "1");
+      else localStorage.removeItem(SESSION_FLAG_KEY);
+    } catch {
+      // Storage unavailable
+    }
+  },
+};
 let refreshPromise: Promise<boolean> | null = null;
 
 // performSilentRefresh invokes /auth/refresh ensuring single concurrent refresh attempt.
 async function performSilentRefresh(): Promise<boolean> {
+  if (!sessionFlag.get()) return false;
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
@@ -208,6 +228,7 @@ async function performSilentRefresh(): Promise<boolean> {
           headers: { "Content-Type": "application/json" },
           credentials: "include",
         });
+        if (!res.ok) sessionFlag.set(false);
         return res.ok;
       } catch {
         return false;
@@ -582,7 +603,7 @@ export interface CreateOrderPayload {
     quantity: number;
     price: number;
   }[];
-  vatInfo?: Record<string, any> | null;
+  vatInfo?: Record<string, unknown> | null;
 }
 
 export interface ValuePropItem {
@@ -620,6 +641,8 @@ export interface SiteSettings {
   bank_name?: string;
   bank_account_number?: string;
   bank_account_name?: string;
+  warranty_policies?: string[];
+  feature_flags?: Record<string, boolean>;
   updated_at: string;
 }
 
@@ -822,7 +845,7 @@ export interface WarrantyRecord {
   brand_name: string;
   quantity: number;
   warranty_months: number;
-  status: "PENDING" | "ACTIVE" | "EXPIRED";
+  status: "PENDING" | "ACTIVE" | "EXPIRED" | "VOIDED";
   vehicle_model: string;
   license_plate: string;
   vin: string;
@@ -951,7 +974,39 @@ export const warrantyApi = {
         body: JSON.stringify({ accept }),
       }
     ),
+  resubmitClaim: (
+    rmaCode: string,
+    payload: {
+      defect_group: string;
+      description: string;
+      media_urls: string[];
+      return_method: string;
+      vehicle_model: string;
+      license_plate: string;
+      vin: string;
+      odometer_km: string;
+      installed_garage: string;
+    }
+  ) =>
+    request<{ claim: WarrantyClaim }>(
+      `/warranties/claims/${encodeURIComponent(rmaCode)}/resubmit`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+  getClaimHistory: (rmaCode: string) =>
+    request<{ history: ClaimHistory[] }>(
+      `/warranties/claims/${encodeURIComponent(rmaCode)}/history`,
+      { method: "GET" }
+    ),
 };
+
+export interface ClaimHistory {
+  id: string;
+  claim_id: string;
+  status: string;
+  note: string;
+  actor: "USER" | "ADMIN" | "SYSTEM";
+  created_at: string;
+}
 
 export interface QuoteRequest {
   id: string;

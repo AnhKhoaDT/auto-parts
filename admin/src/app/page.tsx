@@ -6,14 +6,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAdminAuth } from "@/features/auth/useAdminAuth";
-import { adminOrdersApi, adminOverviewApi, adminNotificationsApi, adminChatApi, getApiUrl, AdminOverview } from "@/lib/api";
+import { adminOrdersApi, adminOverviewApi, adminNotificationsApi, adminChatApi, adminSettingsApi, adminInventoryApi, getApiUrl, AdminOverview } from "@/lib/api";
 import AdminSidebar, { AdminTab } from "@/components/layout/AdminSidebar";
 import AdminTopHeader from "@/components/layout/AdminTopHeader";
 import OrdersTable from "@/features/orders/OrdersTable";
 import QuotesManager from "@/features/quotes/QuotesManager";
 import PackingSlipModal, { AdminOrder } from "@/features/orders/PackingSlipModal";
 import FitmentMatrixTable, { InventoryPart } from "@/features/fitment/FitmentMatrixTable";
-import AddPartModal from "@/features/fitment/AddPartModal";
 import MaintenanceScheduleManager from "@/features/maintenance/MaintenanceScheduleManager";
 import VehiclesManager from "@/features/vehicles/VehiclesManager";
 import BrandsManager from "@/features/brands/BrandsManager";
@@ -32,158 +31,6 @@ import SiteSettingsManager from "@/features/settings/SiteSettingsManager";
 import NotificationsManager, { AdminNotification } from "@/features/notifications/NotificationsManager";
 import { toast } from "@/components/ui/ToastProvider";
 
-const DEFAULT_ORDERS: AdminOrder[] = [
-  {
-    orderCode: "KV-2026-9812",
-    createdAt: "2026-11-15T10:30:00Z",
-    customerName: "Nguyễn Văn Khách (Gara AutoCare)",
-    phone: "097 3333 217",
-    address: "467 An Dương Vương, P. Chợ Quán, Q.5, TP.HCM",
-    vinNote: "Toyota Vios 1.5L (2021) - VIN: RL4BA12E0J1234567",
-    items: [
-      { name: "Bộ má phanh trước Denso Japan", oem: "04465-0D150", quantity: 2, price: 370000 },
-      { name: "Bugi Iridium Chân Dài Denso SC20HR11", oem: "90919-01253", quantity: 4, price: 175000 },
-    ],
-    totalAmount: 1440000,
-    paymentMethod: "VIETQR",
-    status: "DANG_XU_LY",
-  },
-  {
-    orderCode: "KV-2026-9450",
-    createdAt: "2026-11-15T14:15:00Z",
-    customerName: "Trần Văn Bình",
-    phone: "091 8888 920",
-    address: "88 Tam Trinh, Q. Hoàng Mai, Hà Nội",
-    vinNote: "Toyota Corolla Cross 1.8L (2022)",
-    items: [
-      { name: "Cặp Phuộc Nhún Giảm Xóc Trước KYB Excel-G", oem: "48510-0D590", quantity: 1, price: 1650000 },
-    ],
-    totalAmount: 1650000,
-    paymentMethod: "COD",
-    status: "DANG_GIAO_2H",
-  },
-  {
-    orderCode: "KV-2026-9110",
-    createdAt: "2026-11-14T09:00:00Z",
-    customerName: "Gara Quang Vũ",
-    phone: "090 9999 112",
-    address: "235 Quốc Lộ 13, TP. Thủ Đức, TP.HCM",
-    vinNote: "Mazda 3 (2020) 1.5L",
-    items: [
-      { name: "Lốc Lạnh Điều Hòa Denso 10S11C Chuẩn Hãng", oem: "88310-0D330", quantity: 1, price: 4100000 },
-    ],
-    totalAmount: 4100000,
-    paymentMethod: "VIETQR",
-    status: "HOAN_THANH",
-  },
-];
-
-const INITIAL_PARTS: InventoryPart[] = [
-  {
-    id: "p1",
-    oem: "04465-0D150",
-    name: "Bộ má phanh đĩa trước chuẩn OEM",
-    brand: "Denso Japan",
-    compatible: "Toyota Vios 2014-2023, Yaris",
-    location: "HCM-A2-K03",
-    stock: 45,
-    minThreshold: 10,
-    price: 450000,
-  },
-  {
-    id: "p2",
-    oem: "90919-01253",
-    name: "Bugi Iridium Chân Dài Denso SC20HR11",
-    brand: "Denso Japan",
-    compatible: "Toyota Vios, Altis, Corolla Cross",
-    location: "HCM-B1-K08",
-    stock: 120,
-    minThreshold: 20,
-    price: 220000,
-  },
-  {
-    id: "p3",
-    oem: "17801-0Y040",
-    name: "Lọc gió động cơ High-Flow chống ẩm",
-    brand: "Bosch Germany",
-    compatible: "Toyota Vios, Altis (2016-2023)",
-    location: "HN-C3-K12",
-    stock: 8,
-    minThreshold: 15,
-    price: 180000,
-  },
-  {
-    id: "p4",
-    oem: "88310-0D330",
-    name: "Lốc lạnh máy nén điều hòa Denso 10S11C",
-    brand: "Denso Japan",
-    compatible: "Toyota Vios, Yaris (2018-2022)",
-    location: "HCM-D1-K02",
-    stock: 15,
-    minThreshold: 5,
-    price: 4850000,
-  },
-  {
-    id: "p5",
-    oem: "48510-0D590",
-    name: "Cặp phuộc nhún giảm xóc trước KYB Excel-G",
-    brand: "KYB Japan",
-    compatible: "Toyota Vios 2018-2023",
-    location: "HN-A1-K05",
-    stock: 6,
-    minThreshold: 8,
-    price: 1650000,
-  },
-];
-
-const DEFAULT_NOTIFICATIONS: AdminNotification[] = [
-  {
-    id: "notif-1",
-    type: "order",
-    title: "Đơn hàng mới KV-2026-9812 cần đối soát số VIN",
-    message: "Gara AutoCare đặt bộ má phanh trước Denso cho Toyota Vios 2021 (VIN: RL4BA12E0J1234567).",
-    created_at: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
-    is_read: false,
-    link_tab: "orders",
-  },
-  {
-    id: "notif-2",
-    type: "inventory",
-    title: "Cảnh báo tồn kho: Bugi Iridium Denso SC20HR11",
-    message: "Số lượng tồn kho thực tế chỉ còn 4 chiếc, dưới ngưỡng an toàn tối thiểu (10 chiếc).",
-    created_at: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
-    is_read: false,
-    link_tab: "inventory",
-  },
-  {
-    id: "notif-3",
-    type: "b2b",
-    title: "Yêu cầu cấp hạn mức công nợ từ Gara Auto Spa Hà Nội",
-    message: "Gara gửi hồ sơ đăng ký mạng lưới B2B và xin hạn mức công nợ ban đầu 50 triệu đồng.",
-    created_at: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
-    is_read: false,
-    link_tab: "b2b",
-  },
-  {
-    id: "notif-4",
-    type: "maintenance",
-    title: "Lịch nhắc bảo dưỡng định kỳ: Toyota Fortuner 2.4L Diesel",
-    message: "Khách hàng Nguyễn Văn Khách sắp đến mốc bảo dưỡng cấp lớn 40.000 km.",
-    created_at: new Date(Date.now() - 1000 * 60 * 360).toISOString(),
-    is_read: true,
-    link_tab: "vehicles",
-  },
-  {
-    id: "notif-5",
-    type: "system",
-    title: "Đã cập nhật cấu hình website & chân trang",
-    message: "Hotline và 4 trụ cột cam kết dịch vụ đã được cập nhật thành công lên hệ thống.",
-    created_at: new Date(Date.now() - 1000 * 60 * 720).toISOString(),
-    is_read: true,
-    link_tab: "settings",
-  },
-];
-
 // AdminDashboard composes decoupled operation modules for warehouse, fitment, and orders.
 export default function AdminDashboard() {
   const dict = getDictionary("vi");
@@ -191,7 +38,7 @@ export default function AdminDashboard() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-400 text-xs antialiased">
-          <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-2xl text-center max-w-xs w-full space-y-4">
+          <div className="bg-slate-900 border border-slate-800 p-8 rounded-lg shadow-lg text-center max-w-xs w-full space-y-4">
             <div className="w-8 h-8 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto" />
             <div className="space-y-1">
               <p className="text-sm font-bold text-white tracking-wide">{dict.brand.title}</p>
@@ -206,13 +53,19 @@ export default function AdminDashboard() {
   );
 }
 
+const ADMIN_TABS = [
+  "orders", "quotes", "warranty", "chat", "notifications", "vehicles", "categories", "inventory",
+  "b2b", "users", "banners", "community", "analytics", "audit", "coupons", "settings",
+] as const;
+
 function DashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const dict = getDictionary("vi");
   const { admin, isLoading, hydrateFromCache, fetchAdmin, logout } = useAdminAuth();
 
-  const urlTab = searchParams.get("tab") as AdminTab | null;
+  const rawTab = searchParams.get("tab");
+  const urlTab = (ADMIN_TABS as readonly string[]).includes(rawTab ?? "") ? (rawTab as AdminTab) : null;
   const urlSub = searchParams.get("sub") as
     | "fitment"
     | "vehicles"
@@ -230,13 +83,53 @@ function DashboardContent() {
   const [ordersPage, setOrdersPage] = useState<number>(1);
   const [ordersTotal, setOrdersTotal] = useState<number>(0);
   const [ordersTotalPages, setOrdersTotalPages] = useState<number>(1);
-  const [parts, setParts] = useState<InventoryPart[]>(INITIAL_PARTS);
+  const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!admin) return;
+    adminSettingsApi
+      .getSettings()
+      .then((res) => {
+        if (res?.settings?.feature_flags) {
+          setFeatureFlags(res.settings.feature_flags);
+        }
+      })
+      .catch(() => {});
+    adminInventoryApi
+      .getProducts({ limit: 100 })
+      .then((res) => {
+        if (res?.products) {
+          setParts(
+            res.products.map((p) => ({
+              id: p.id,
+              oem: p.oem_number,
+              name: p.name,
+              brand: p.brand_name || "",
+              compatible: "",
+              location: p.warehouse_location || "",
+              stock: p.stock_quantity,
+              minThreshold: p.min_stock_threshold,
+              price: p.retail_price,
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, [admin]);
+  const [parts, setParts] = useState<InventoryPart[]>([]);
+  const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+  useEffect(() => {
+    if (!admin) return;
+    adminOrdersApi
+      .getOrders({ status: "DANG_XU_LY", limit: 1 })
+      .then((res) => setPendingOrdersCount(res?.total ?? 0))
+      .catch(() => {});
+  }, [admin, orders]);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
   const activeTabRef = useRef<AdminTab>(activeTab);
 
   const [printingOrder, setPrintingOrder] = useState<AdminOrder | null>(null);
-  const [showAddPartModal, setShowAddPartModal] = useState(false);
 
   // Collapsible sidebar state persisted in localStorage
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -455,15 +348,11 @@ function DashboardContent() {
     toast.info(dict.toast.stockAdjusted);
   };
 
-  const handleAddPart = (newPart: InventoryPart) => {
-    setParts([newPart, ...parts]);
-    toast.success(dict.toast.partAdded);
-  };
 
   if (isLoading) {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-400 text-xs antialiased">
-        <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-2xl text-center max-w-xs w-full space-y-4">
+        <div className="bg-slate-900 border border-slate-800 p-8 rounded-lg shadow-lg text-center max-w-xs w-full space-y-4">
           <div className="w-8 h-8 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto" />
           <div className="space-y-1">
             <p className="text-sm font-bold text-white tracking-wide">{dict.brand.title}</p>
@@ -497,8 +386,9 @@ function DashboardContent() {
         dict={dict}
         admin={admin}
         activeTab={activeTab}
+        featureFlags={featureFlags}
         onTabChange={handleTabChange}
-        pendingOrdersCount={orders.filter((o) => o.status === "DANG_XU_LY").length}
+        pendingOrdersCount={pendingOrdersCount}
         unreadNotificationsCount={unreadNotificationsCount}
         unreadChatCount={unreadChatCount}
         onLogout={handleLogout}
@@ -514,7 +404,7 @@ function DashboardContent() {
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={handleToggleSidebarCollapse}
           onOpenMobile={() => setIsMobileSidebarOpen(true)}
-          pendingOrdersCount={orders.filter((o) => o.status === "DANG_XU_LY").length}
+          pendingOrdersCount={pendingOrdersCount}
           unreadNotificationsCount={unreadNotificationsCount}
           onOpenNotifications={() => handleTabChange("notifications")}
           orders={orders}
@@ -540,6 +430,19 @@ function DashboardContent() {
               onPageChange={setOrdersPage}
               onUpdateStatus={handleUpdateOrderStatus}
               onPrintSlip={(ord) => setPrintingOrder(ord)}
+              onOrderCreated={(created) => {
+                setOrders((prev) => [created, ...prev]);
+                setOrdersTotal((prev) => prev + 1);
+              }}
+              onOrderUpdated={(updated) => {
+                setOrders((prev) =>
+                  prev.map((item) => (item.orderCode === updated.orderCode ? updated : item))
+                );
+              }}
+              onOrderDeleted={(code) => {
+                setOrders((prev) => prev.filter((item) => item.orderCode !== code));
+                setOrdersTotal((prev) => Math.max(0, prev - 1));
+              }}
             />
           )}
 
@@ -557,11 +460,22 @@ function DashboardContent() {
 
           {activeTab === "vehicles" && (
             <div className="space-y-6">
-              <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+              <select
+                aria-label={dict.fitment.tabFitment}
+                value={vehicleSubTab}
+                onChange={(e) => handleSubTabChange(e.target.value as typeof vehicleSubTab)}
+                className="sm:hidden w-full min-h-[44px] rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800"
+              >
+                <option value="fitment">{dict.fitment.tabFitment}</option>
+                <option value="vehicles">{dict.fitment.tabVehicles}</option>
+                <option value="brands">{dict.fitment.tabBrands}</option>
+                <option value="maintenance">{dict.fitment.tabMaintenance}</option>
+              </select>
+              <div className="hidden sm:flex items-center gap-2 overflow-x-auto scroll-fade border-b border-slate-200 pb-3">
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("fitment")}
-                  className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+                  className={`shrink-0 px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
                     vehicleSubTab === "fitment"
                       ? "bg-slate-900 text-white shadow-xs"
                       : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
@@ -572,7 +486,7 @@ function DashboardContent() {
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("vehicles")}
-                  className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+                  className={`shrink-0 px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
                     vehicleSubTab === "vehicles"
                       ? "bg-slate-900 text-white shadow-xs"
                       : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
@@ -583,7 +497,7 @@ function DashboardContent() {
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("brands")}
-                  className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+                  className={`shrink-0 px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
                     vehicleSubTab === "brands"
                       ? "bg-slate-900 text-white shadow-xs"
                       : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
@@ -594,7 +508,7 @@ function DashboardContent() {
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("maintenance")}
-                  className={`px-4 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+                  className={`shrink-0 px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
                     vehicleSubTab === "maintenance"
                       ? "bg-slate-900 text-white shadow-xs"
                       : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
@@ -608,7 +522,6 @@ function DashboardContent() {
                 <FitmentMatrixTable
                   dict={dict}
                   parts={parts}
-                  onOpenAddModal={() => setShowAddPartModal(true)}
                 />
               )}
               {vehicleSubTab === "vehicles" && <VehiclesManager dict={dict} />}
@@ -651,7 +564,14 @@ function DashboardContent() {
 
           {activeTab === "coupons" && <CouponsManager dict={dict} />}
 
-          {activeTab === "settings" && <SiteSettingsManager dict={dict} />}
+          {activeTab === "settings" && (
+            <SiteSettingsManager
+              dict={dict}
+              onSettingsSaved={(updated) => {
+                if (updated.feature_flags) setFeatureFlags(updated.feature_flags);
+              }}
+            />
+          )}
         </main>
       </div>
 
@@ -661,12 +581,6 @@ function DashboardContent() {
         onClose={() => setPrintingOrder(null)}
       />
 
-      <AddPartModal
-        dict={dict}
-        isOpen={showAddPartModal}
-        onClose={() => setShowAddPartModal(false)}
-        onAddPart={handleAddPart}
-      />
     </div>
   );
 }

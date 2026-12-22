@@ -2,7 +2,9 @@ package chat
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,7 +15,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+// isMissingUser reports a foreign-key failure on the user, i.e. the session
+// belongs to an account that has since been deleted.
+func isMissingUser(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
+}
 
 // Handler exposes HTTP endpoints for customer and admin support messaging.
 type Handler struct {
@@ -72,7 +82,14 @@ func (h *Handler) GetMyChat(w http.ResponseWriter, r *http.Request) {
 	markRead := r.URL.Query().Get("mark_read") != "false"
 	before, limit := parseChatPagination(r)
 	conv, msgs, hasMore, err := h.svc.GetMyChat(r.Context(), actor.ID, markRead, before, limit)
+	if isMissingUser(err) {
+		httpx.Error(w, http.StatusUnauthorized, "USER_NOT_FOUND", "Account does not exist")
+		return
+	}
 	if err != nil {
+		if r.Context().Err() == nil {
+			slog.Error("load chat failed", "error", err)
+		}
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not load chat")
 		return
 	}
@@ -96,6 +113,10 @@ func (h *Handler) SendMyMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg, err := h.svc.SendUserMessage(r.Context(), actor.ID, in)
+	if isMissingUser(err) {
+		httpx.Error(w, http.StatusUnauthorized, "USER_NOT_FOUND", "Account does not exist")
+		return
+	}
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
 		return

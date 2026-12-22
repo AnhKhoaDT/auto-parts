@@ -61,8 +61,6 @@ const defaultVehicles: Vehicle[] = [
 // HeroWithSidebar pairs the catalog category drawer with an EPC vehicle cascading filter.
 export default function HeroWithSidebar({
   dict,
-  selectedYear,
-  setSelectedYear,
   selectedMake,
   setSelectedMake,
   selectedModel,
@@ -218,7 +216,7 @@ export default function HeroWithSidebar({
       {/* Left Sidebar: Quick Systems & Popular Makes (Desktop) */}
       <aside className="hidden lg:block lg:col-span-3 space-y-4">
         {/* Systems Category Drawer */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
           <div className="flex items-center gap-2 pb-3 mb-2 border-b border-slate-100">
             <Layers className="h-4 w-4 text-sky-600" />
             <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
@@ -235,7 +233,7 @@ export default function HeroWithSidebar({
                     className="flex items-center justify-between p-2 rounded-xl text-xs text-slate-700 hover:bg-sky-50 hover:text-sky-700 transition group"
                   >
                     <div className="flex items-center gap-2">
-                      <Icon className="h-4 w-4 text-slate-400 group-hover:text-sky-600 transition" />
+                      <Icon className="h-4 w-4 text-slate-500 group-hover:text-sky-600 transition" />
                       <span className="font-medium">{c.name}</span>
                     </div>
                     <ChevronRight className="h-3.5 w-3.5 text-slate-300 group-hover:text-sky-600 transition" />
@@ -247,7 +245,7 @@ export default function HeroWithSidebar({
         </div>
 
         {/* Popular Car Makes Selector */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
           <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 pb-2 mb-3 border-b border-slate-100">
             {dict.hero.popularMakes}
           </h3>
@@ -276,7 +274,7 @@ export default function HeroWithSidebar({
       {/* Right Column: Hero Banner + Vehicle Fitment Selector Widget */}
       <div className="col-span-12 lg:col-span-9 space-y-4">
         {/* Editorial Hero Technical Banner */}
-        <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-sky-950 p-6 sm:p-8 text-white shadow-md relative overflow-hidden group">
+        <div className="rounded-xl bg-slate-900 p-6 sm:p-8 text-white shadow-md relative overflow-hidden group">
           <div className="relative z-10 max-w-xl">
             {badgeText && (
               <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-3 py-1 text-xs font-semibold text-sky-300">
@@ -304,7 +302,7 @@ export default function HeroWithSidebar({
         {/* Vehicle Fitment Filter Bar (EPC Selector Widget) */}
         <form
           onSubmit={onApplyVehicle}
-          className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
+          className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
             <div className="flex items-center gap-2">
@@ -334,6 +332,7 @@ export default function HeroWithSidebar({
                 </label>
               </div>
               <select
+              aria-label={dict.vehicleFilter.selectFuel}
                 value={selectedFuel}
                 onChange={(e) => handleFuelChange(e.target.value)}
                 className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white transition"
@@ -357,6 +356,7 @@ export default function HeroWithSidebar({
                 </label>
               </div>
               <select
+              aria-label={dict.vehicleFilter.selectMake}
                 value={selectedMake}
                 onChange={(e) => handleMakeChange(e.target.value)}
                 className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white transition"
@@ -375,26 +375,27 @@ export default function HeroWithSidebar({
               <div className="flex items-center gap-1.5 mb-1.5">
                 <span
                   className={`inline-flex items-center justify-center h-4 w-4 rounded-full text-[10px] font-black text-white shrink-0 ${
-                    selectedMake ? "bg-slate-900" : "bg-slate-300"
+                    selectedMake ? "bg-slate-900" : "bg-slate-500"
                   }`}
                 >
                   3
                 </span>
                 <label
                   className={`text-[11px] font-bold uppercase tracking-wider ${
-                    selectedMake ? "text-slate-700" : "text-slate-400"
+                    selectedMake ? "text-slate-700" : "text-slate-500"
                   }`}
                 >
                   {dict.vehicleFilter.selectModel}
                 </label>
               </div>
               <select
+              aria-label={dict.vehicleFilter.selectModel}
                 disabled={!selectedMake}
                 value={selectedModel}
                 onChange={(e) => handleModelChange(e.target.value)}
                 className={`w-full min-h-[42px] rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none transition ${
                   !selectedMake
-                    ? "bg-slate-100/70 border-slate-200 text-slate-400 cursor-not-allowed"
+                    ? "bg-slate-100/70 border-slate-200 text-slate-500 cursor-not-allowed"
                     : "bg-slate-50 border-slate-200 text-slate-800 focus:border-sky-600 focus:bg-white"
                 }`}
               >
@@ -418,26 +419,27 @@ export default function HeroWithSidebar({
               <div className="flex items-center gap-1.5 mb-1.5">
                 <span
                   className={`inline-flex items-center justify-center h-4 w-4 rounded-full text-[10px] font-black text-white shrink-0 ${
-                    selectedModel ? "bg-slate-900" : "bg-slate-300"
+                    selectedModel ? "bg-slate-900" : "bg-slate-500"
                   }`}
                 >
                   4
                 </span>
                 <label
                   className={`text-[11px] font-bold uppercase tracking-wider ${
-                    selectedModel ? "text-slate-700" : "text-slate-400"
+                    selectedModel ? "text-slate-700" : "text-slate-500"
                   }`}
                 >
                   {dict.vehicleFilter.selectEngine}
                 </label>
               </div>
               <select
+              aria-label={dict.vehicleFilter.selectEngine}
                 disabled={!selectedModel}
                 value={selectedEngine}
                 onChange={(e) => setSelectedEngine(e.target.value)}
                 className={`w-full min-h-[42px] rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none transition ${
                   !selectedModel
-                    ? "bg-slate-100/70 border-slate-200 text-slate-400 cursor-not-allowed"
+                    ? "bg-slate-100/70 border-slate-200 text-slate-500 cursor-not-allowed"
                     : "bg-slate-50 border-slate-200 text-slate-800 focus:border-sky-600 focus:bg-white"
                 }`}
               >
@@ -466,7 +468,7 @@ export default function HeroWithSidebar({
                 </strong>
               </div>
             ) : (
-              <span className="text-xs text-slate-400">{dict.vehicleFilter.notSelected}</span>
+              <span className="text-xs text-slate-500">{dict.vehicleFilter.notSelected}</span>
             )}
 
             <div className="flex gap-2 shrink-0 justify-end">

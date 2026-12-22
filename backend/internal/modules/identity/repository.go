@@ -14,9 +14,9 @@ import (
 )
 
 var (
-	ErrUserNotFound    = errors.New("user not found")
-	ErrTokenNotFound   = errors.New("refresh token not found")
-	ErrDuplicateEmail  = errors.New("email already registered")
+	ErrUserNotFound   = errors.New("user not found")
+	ErrTokenNotFound  = errors.New("refresh token not found")
+	ErrDuplicateEmail = errors.New("email already registered")
 )
 
 // Repository defines data access contract for identity domain.
@@ -403,7 +403,7 @@ func (r *pgRepo) ListResetOTPs(ctx context.Context, status, search, dateFrom, da
 	}
 
 	var total int
-	var items []PasswordResetOTP
+	items := []PasswordResetOTP{}
 	var wg sync.WaitGroup
 	var countErr, listErr error
 
@@ -462,4 +462,3 @@ func (r *pgRepo) ListResetOTPs(ctx context.Context, status, search, dateFrom, da
 		TotalPages: totalPages,
 	}, nil
 }
-

@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState, Suspense } from "react";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronRight,
   ShieldCheck,
   CheckCircle2,
-  Car,
   QrCode,
   Truck,
   Building2,
@@ -16,7 +16,6 @@ import {
   CreditCard,
   Banknote,
   AlertCircle,
-  FileText,
   Clock,
   ArrowRight,
   Package,
@@ -89,6 +88,7 @@ function CheckoutPageContent() {
   const [vinNote, setVinNote] = useState("");
   const [shippingMethod, setShippingMethod] = useState<"EXPRESS" | "STANDARD">("EXPRESS");
   const [paymentMethod, setPaymentMethod] = useState<"VIETQR" | "COD" | "DEBT">("VIETQR");
+  const [b2bGarageEnabled, setB2bGarageEnabled] = useState(true);
   const [b2bGarage, setB2bGarage] = useState<B2BGarage | null>(null);
 
   // VAT invoice states
@@ -98,6 +98,7 @@ function CheckoutPageContent() {
   const [companyAddress, setCompanyAddress] = useState("");
   const [vatEmail, setVatEmail] = useState("");
   const [draftLoadedKey, setDraftLoadedKey] = useState<string | null>(null);
+  const [prefilledKey, setPrefilledKey] = useState<string | null>(null);
 
   // Process & modal states
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -143,6 +144,10 @@ function CheckoutPageContent() {
           if (res.settings.bank_code) setBankCode(res.settings.bank_code);
           if (res.settings.bank_name) setBankName(res.settings.bank_name);
           if (res.settings.bank_account_number) setBankAccountNo(res.settings.bank_account_number);
+          if (res.settings.feature_flags?.b2b_garage === false) {
+            setB2bGarageEnabled(false);
+            setPaymentMethod((prev) => (prev === "DEBT" ? "VIETQR" : prev));
+          }
           if (res.settings.bank_account_name) setBankAccountName(res.settings.bank_account_name);
         }
       })
@@ -223,20 +228,19 @@ function CheckoutPageContent() {
     vatEmail,
   ]);
 
-  // Pre-fill user information when available
+  // Pre-fill profile data once per draft so clearing a field is not undone.
   useEffect(() => {
-    if (user && draftLoadedKey === draftKey) {
-      if (!fullName && user.full_name) setFullName(user.full_name);
-      if (!phone && user.phone) setPhone(user.phone);
-      if (user.role === "GARAGE") {
-        api
-          .getMyGarage()
-          .then((res) => setB2bGarage(res?.garage ?? null))
-          .catch(() => setB2bGarage(null));
-      }
+    if (!user || draftLoadedKey !== draftKey || prefilledKey === draftKey) return;
+    setPrefilledKey(draftKey);
+    if (!fullName && user.full_name) setFullName(user.full_name);
+    if (!phone && user.phone) setPhone(user.phone);
+    if (user.role === "GARAGE") {
+      api
+        .getMyGarage()
+        .then((res) => setB2bGarage(res?.garage ?? null))
+        .catch(() => setB2bGarage(null));
     }
-  }, [user, draftLoadedKey, draftKey, fullName, phone]);
-
+  }, [user, draftLoadedKey, draftKey, prefilledKey, fullName, phone]);
   const checkoutItems: CartItem[] = isBuyNow
     ? buyNowItem
       ? [buyNowItem]
@@ -270,7 +274,7 @@ function CheckoutPageContent() {
       } else {
         setAppliedCoupon(null);
         setDiscountAmount(0);
-        setCouponError(res.message || cdict.couponInvalid);
+        setCouponError(cdict.couponInvalid);
       }
     } catch {
       setCouponError(cdict.couponInvalid);
@@ -322,6 +326,13 @@ function CheckoutPageContent() {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
+  const validateCheckoutForm = (): string | null => {
+    if (!/^(0|\+84)\d{9}$/.test(phone.replace(/[\s.-]/g, ""))) return cdict.phoneInvalid;
+    if (!requestVat) return null;
+    if (!companyName.trim() || !taxCode.trim()) return cdict.vatRequired;
+    if (!/^\d{10}(\d{3})?$/.test(taxCode.replace(/-/g, ""))) return cdict.taxCodeInvalid;
+    return null;
+  };
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -331,9 +342,15 @@ function CheckoutPageContent() {
       window.scrollTo({ top: 120, behavior: "smooth" });
       return;
     }
+    const failure = validateCheckoutForm();
+    if (failure) {
+      setErrorMsg(failure);
+      window.scrollTo({ top: 120, behavior: "smooth" });
+      return;
+    }
 
     setIsSubmitting(true);
-    const fullAddress = `${address}, ${city === "HCM" ? "TP.HCM" : city === "HN" ? "Hà Nội" : "Tỉnh thành khác"}`;
+    const fullAddress = `${address}, ${city === "HCM" ? cdict.cityHcm : city === "HN" ? cdict.cityHn : cdict.cityOther}`;
     const orderItems = checkoutItems.map((i) => ({
       product_id: i.id.length === 36 ? i.id : undefined,
       tier_id: i.tier_id,
@@ -343,9 +360,8 @@ function CheckoutPageContent() {
       price: isGarageUser ? i.wholesale_price : i.retail_price,
     }));
 
-    let newCode = `KV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    let expiresMs = Date.now() + 10 * 60 * 1000;
-
+    let newCode = "";
+    let expiresMs = new Date().getTime() + 10 * 60 * 1000;
     try {
       const res = await api.createOrder({
         customerName: fullName,
@@ -369,30 +385,27 @@ function CheckoutPageContent() {
       const { toast } = await import("@/components/ui/ToastProvider");
       toast.success(`${dict.toast.orderCreated} (#${newCode})`);
     } catch (err: unknown) {
-      const apiErr = err as { code?: string; message?: string };
-      if (apiErr?.code === "ERR_GARAGE_NOT_ELIGIBLE") {
-        setErrorMsg(cdict.payDebtUnavailable);
-        setIsSubmitting(false);
-        window.scrollTo({ top: 120, behavior: "smooth" });
-        return;
-      }
-      if (apiErr?.code === "ERR_CREDIT_LIMIT_EXCEEDED") {
-        setErrorMsg(cdict.errCreditLimitExceeded);
-        setIsSubmitting(false);
-        window.scrollTo({ top: 120, behavior: "smooth" });
-        return;
-      }
-      if (
-        apiErr?.code === "ERR_OUT_OF_STOCK" ||
-        apiErr?.code === "ERR_INVALID_COUPON"
-      ) {
-        setErrorMsg(apiErr.message || dict.toast.orderFailed);
+      const apiErr = err as { code?: string };
+      const known: Record<string, string> = {
+        ERR_GARAGE_NOT_ELIGIBLE: cdict.payDebtUnavailable,
+        ERR_CREDIT_LIMIT_EXCEEDED: cdict.errCreditLimitExceeded,
+        ERR_OUT_OF_STOCK: cdict.errOutOfStock,
+        ERR_INVALID_COUPON: cdict.errInvalidCoupon,
+        INVALID_INPUT: cdict.errInvalidInput,
+      };
+      const knownMsg = apiErr?.code ? known[apiErr.code] : undefined;
+      if (knownMsg) {
+        setErrorMsg(knownMsg);
         setIsSubmitting(false);
         window.scrollTo({ top: 120, behavior: "smooth" });
         return;
       }
       const { toast } = await import("@/components/ui/ToastProvider");
       toast.warning(dict.toast.orderFailed);
+      setErrorMsg(dict.toast.orderFailed);
+      setIsSubmitting(false);
+      window.scrollTo({ top: 120, behavior: "smooth" });
+      return;
     }
 
     setOrderCode(newCode);
@@ -404,31 +417,6 @@ function CheckoutPageContent() {
       totalAmount,
       paymentMethod,
     });
-
-    // Save order record for fallback tracking
-    const orderRecord = {
-      orderCode: newCode,
-      createdAt: new Date().toISOString(),
-      items: orderItems,
-      totalAmount,
-      customerName: fullName,
-      phone,
-      address: fullAddress,
-      vinNote: vinNote || activeCarFilter,
-      paymentMethod,
-      status: paymentMethod === "VIETQR" ? "CHO_THANH_TOAN" : "DANG_XU_LY",
-      requestVat,
-      vatInfo: requestVat ? { companyName, taxCode, companyAddress, vatEmail } : null,
-    };
-
-    try {
-      const existingRaw = localStorage.getItem("kv_user_orders");
-      const list = existingRaw ? JSON.parse(existingRaw) : [];
-      list.unshift(orderRecord);
-      localStorage.setItem("kv_user_orders", JSON.stringify(list));
-    } catch {
-      // Fail-safe storage fallback
-    }
 
     try {
       localStorage.removeItem(draftKey);
@@ -452,6 +440,8 @@ function CheckoutPageContent() {
     finalizeCheckoutSource();
     setIsSuccess(true);
   };
+  // Closing the QR popup keeps the created order, so it must not leave the cart open for a duplicate.
+  useModalDismiss(showQrModal, handleConfirmTransfer);
 
   // VietQR standard URL parameters from admin settings
   const vietQrUrl = `https://img.vietqr.io/image/${encodeURIComponent(bankCode)}-${encodeURIComponent(
@@ -464,8 +454,8 @@ function CheckoutPageContent() {
   if (authLoading) {
     return (
       <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col justify-center items-center p-6">
-        <div className="bg-white border border-slate-200 p-8 rounded-3xl shadow-sm text-center max-w-md w-full space-y-4">
-          <div className="h-12 w-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
+        <div className="bg-white border border-slate-200 p-8 rounded-xl shadow-sm text-center max-w-md w-full space-y-4">
+          <div className="h-12 w-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
             <Package className="h-6 w-6 animate-pulse" />
           </div>
           <p className="text-xs text-slate-500 font-medium">{dict.auth.loading}</p>
@@ -533,7 +523,7 @@ function CheckoutPageContent() {
 
       <main className="flex-1 mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6">
         {/* Breadcrumb */}
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-6">
+        <div className="crumbs mb-6">
           <Link href="/" className="hover:text-sky-600 transition">
             {cdict.breadcrumbHome}
           </Link>
@@ -566,8 +556,8 @@ function CheckoutPageContent() {
 
         {/* Success Screen */}
         {isSuccess ? (
-          <div className="max-w-xl mx-auto bg-white border border-slate-200 rounded-3xl p-8 sm:p-12 text-center shadow-xs">
-            <div className="h-16 w-16 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+          <div className="max-w-xl mx-auto bg-white border border-slate-200 rounded-xl p-8 sm:p-12 text-center shadow-xs">
+            <div className="h-16 w-16 bg-emerald-100 text-emerald-600 rounded-xl flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 className="h-9 w-9" />
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 mb-1">
@@ -587,7 +577,7 @@ function CheckoutPageContent() {
               className="mb-6 text-left"
             />
 
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 text-left text-xs space-y-2 mb-6">
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 text-left text-xs space-y-2 mb-6">
               <div className="flex justify-between">
                 <span className="text-slate-500">{cdict.customerLabel}</span>
                 <span className="font-bold text-slate-900">{confirmedOrder?.fullName ?? fullName}</span>
@@ -609,7 +599,9 @@ function CheckoutPageContent() {
             </div>
 
             <p className="text-xs text-slate-600 mb-6 leading-relaxed">
-              {cdict.orderSuccessDesc}
+              {(confirmedOrder?.paymentMethod ?? paymentMethod) === "VIETQR"
+                ? cdict.orderSuccessDescPending
+                : cdict.orderSuccessDesc}
             </p>
 
             <div className="flex flex-col sm:flex-row gap-3">
@@ -630,7 +622,7 @@ function CheckoutPageContent() {
           </div>
         ) : checkoutReady && checkoutItems.length === 0 ? (
           /* Empty Redirection */
-          <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center max-w-md mx-auto shadow-xs">
+          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center max-w-md mx-auto shadow-xs">
             <h2 className="text-base font-bold text-slate-900 mb-2">{cdict.emptyTitle}</h2>
             <p className="text-xs text-slate-500 mb-4">{cdict.emptyDesc}</p>
             <Link
@@ -646,14 +638,14 @@ function CheckoutPageContent() {
             {/* Left Column: Input Sections (7 cols) */}
             <div className="lg:col-span-7 space-y-6">
               {errorMsg && (
-                <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center gap-3 text-rose-900 text-xs shadow-xs">
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-center gap-3 text-rose-900 text-xs shadow-xs">
                   <AlertCircle className="h-5 w-5 text-rose-600 shrink-0" />
                   <span>{errorMsg}</span>
                 </div>
               )}
 
               {/* 1. Delivery Info */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="pb-3 border-b border-slate-100">
                   <h2 className="text-sm sm:text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
                     <Truck className="h-4 w-4 text-sky-600" />
@@ -807,7 +799,7 @@ function CheckoutPageContent() {
               </div>
 
               {/* 2. Payment Method */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="pb-3 border-b border-slate-100">
                   <h2 className="text-sm sm:text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
                     <CreditCard className="h-4 w-4 text-sky-600" />
@@ -874,7 +866,7 @@ function CheckoutPageContent() {
                     </div>
                   </label>
 
-                  {isGarageUser && (() => {
+                  {b2bGarageEnabled && isGarageUser && (() => {
                     const remainingCredit = b2bGarage
                       ? Math.max(0, b2bGarage.credit_limit - b2bGarage.current_debt)
                       : 0;
@@ -927,7 +919,7 @@ function CheckoutPageContent() {
               </div>
 
               {/* 3. VAT Invoice Option */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
                 <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-900 select-none">
                   <input
                     type="checkbox"
@@ -998,7 +990,7 @@ function CheckoutPageContent() {
 
             {/* Right Column: Order Summary (5 cols, Sticky) */}
             <div className="lg:col-span-5 space-y-4">
-              <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs sticky top-28 space-y-5">
+              <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs sticky top-28 space-y-5">
                 <h3 className="text-base font-black text-slate-900 tracking-tight pb-3 border-b border-slate-100 flex items-center justify-between">
                   <span className="flex items-center gap-2">
                     <span>{cdict.orderSummary}</span>
@@ -1021,7 +1013,7 @@ function CheckoutPageContent() {
                         <span className="font-bold text-slate-900 block leading-tight">
                           {item.name}
                         </span>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-slate-500">
                           OEM: {item.oem_number} • SL: {item.quantity}
                         </span>
                       </div>
@@ -1098,7 +1090,7 @@ function CheckoutPageContent() {
                 <div className="pt-3 border-t border-slate-100 flex items-end justify-between">
                   <div>
                     <span className="text-xs font-bold text-slate-900 block">{cdict.total}</span>
-                    <span className="text-[10px] text-slate-400">{cdict.vatIncluded}</span>
+                    <span className="text-[10px] text-slate-500">{cdict.vatIncluded}</span>
                   </div>
                   <div className="text-right">
                     <span className="text-2xl font-black text-sky-600 tracking-tight">
@@ -1141,8 +1133,11 @@ function CheckoutPageContent() {
 
         {/* VietQR Modal */}
         {showQrModal && (
-          <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
+            onClick={(e) => e.target === e.currentTarget && handleConfirmTransfer()}
+          >
+            <div className="bg-white rounded-xl max-w-lg max-h-[92vh] overflow-y-auto w-full p-6 sm:p-8 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
               <div className="text-center pb-4 border-b border-slate-100">
                 <h3 className="text-lg font-black text-slate-900">
                   {cdict.vietqrModalTitle}
@@ -1158,20 +1153,20 @@ function CheckoutPageContent() {
               </div>
 
               {/* QR Image Container */}
-              <div className="my-5 p-4 bg-slate-50 rounded-2xl border border-slate-200/80 flex flex-col items-center justify-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
+              <div className="my-5 p-4 bg-slate-50 rounded-xl border border-slate-200/80 flex flex-col items-center justify-center">
+                { }
                 <img
                   src={vietQrUrl}
-                  alt="VietQR Phụ Tùng Ô Tô KV"
+                  alt={cdict.vietQrAlt}
                   className="w-56 h-auto rounded-xl shadow-xs"
                 />
-                <span className="text-[10px] text-slate-400 mt-2">
+                <span className="text-[10px] text-slate-500 mt-2">
                   {cdict.vietqrStandard}
                 </span>
               </div>
 
               {/* Transfer Details Card */}
-              <div className="space-y-2.5 text-xs bg-slate-50/60 p-4 rounded-2xl border border-slate-200/60 mb-5">
+              <div className="space-y-2.5 text-xs bg-slate-50/60 p-4 rounded-xl border border-slate-200/60 mb-5">
                 <div className="flex justify-between items-center">
                   <span className="text-slate-500">{cdict.bankName}:</span>
                   <span className="font-bold text-slate-900 text-right">{bankName}</span>
@@ -1186,7 +1181,7 @@ function CheckoutPageContent() {
                     <button
                       type="button"
                       onClick={() => handleCopy(bankAccountNo, "account")}
-                      className="text-slate-400 hover:text-sky-600 p-1 rounded transition"
+                      className="text-slate-500 hover:text-sky-600 p-1 rounded transition"
                       title={cdict.copy}
                     >
                       {copiedField === "account" ? (
@@ -1212,7 +1207,7 @@ function CheckoutPageContent() {
                     <button
                       type="button"
                       onClick={() => handleCopy(totalAmount.toString(), "amount")}
-                      className="text-slate-400 hover:text-sky-600 p-1 rounded transition"
+                      className="text-slate-500 hover:text-sky-600 p-1 rounded transition"
                       title={cdict.copy}
                     >
                       {copiedField === "amount" ? (
@@ -1231,7 +1226,7 @@ function CheckoutPageContent() {
                     <button
                       type="button"
                       onClick={() => handleCopy(orderCode, "content")}
-                      className="text-slate-400 hover:text-sky-600 p-1 rounded transition"
+                      className="text-slate-500 hover:text-sky-600 p-1 rounded transition"
                       title={cdict.copy}
                     >
                       {copiedField === "content" ? (
@@ -1254,7 +1249,7 @@ function CheckoutPageContent() {
                   <CheckCircle2 className="h-4 w-4" />
                   <span>{cdict.confirmTransferred}</span>
                 </button>
-                <p className="text-[10px] text-center text-slate-400">
+                <p className="text-[10px] text-center text-slate-500">
                   {cdict.waitingPayment}
                 </p>
               </div>

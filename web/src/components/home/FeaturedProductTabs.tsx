@@ -79,11 +79,11 @@ export default function FeaturedProductTabs({
         </div>
 
         {/* Product Filter Underline Tabs */}
-        <div className="flex gap-5 border-b border-slate-200">
+        <div className="flex gap-5 border-b border-slate-200 max-w-full overflow-x-auto scroll-fade">
           <button
             type="button"
             onClick={() => setActiveTab("COMPATIBLE")}
-            className={`min-h-[44px] px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
+            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
               activeTab === "COMPATIBLE"
                 ? "border-sky-600 text-sky-700"
                 : "border-transparent text-slate-500 hover:text-slate-900"
@@ -94,7 +94,7 @@ export default function FeaturedProductTabs({
           <button
             type="button"
             onClick={() => setActiveTab("MAINTENANCE")}
-            className={`min-h-[44px] px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
+            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
               activeTab === "MAINTENANCE"
                 ? "border-sky-600 text-sky-700"
                 : "border-transparent text-slate-500 hover:text-slate-900"
@@ -105,7 +105,7 @@ export default function FeaturedProductTabs({
           <button
             type="button"
             onClick={() => setActiveTab("WHOLESALE")}
-            className={`min-h-[44px] px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
+            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
               activeTab === "WHOLESALE"
                 ? "border-sky-600 text-sky-700"
                 : "border-transparent text-slate-500 hover:text-slate-900"
@@ -150,7 +150,7 @@ export default function FeaturedProductTabs({
                     ? dict.featured.oem
                     : dict.featured.aftermarket}
                 </span>
-                <span className="text-[10px] font-mono text-slate-400">
+                <span className="text-[10px] font-mono text-slate-500">
                   OEM: {p.oem}
                 </span>
               </div>
@@ -206,7 +206,7 @@ export default function FeaturedProductTabs({
                   {formatVnd(p.price)}
                 </span>
                 {p.originalPrice > p.price && (
-                  <span className="text-xs text-slate-400 line-through">
+                  <span className="text-xs text-slate-500 line-through">
                     {formatVnd(p.originalPrice)}
                   </span>
                 )}

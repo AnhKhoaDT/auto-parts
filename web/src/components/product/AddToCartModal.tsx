@@ -60,7 +60,7 @@ export default function AddToCartModal({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden"
+        className="bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-sm overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -74,7 +74,7 @@ export default function AddToCartModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition"
+            className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition"
           >
             <X className="h-4 w-4" />
           </button>

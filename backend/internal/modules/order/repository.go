@@ -19,6 +19,7 @@ var (
 	ErrInvalidCoupon       = errors.New("coupon is invalid or expired")
 	ErrCreditLimitExceeded = errors.New("b2b credit limit exceeded")
 	ErrGarageNotEligible   = errors.New("account is not an active b2b garage")
+	ErrInvalidOrder        = errors.New("invalid order")
 )
 
 // Repository handles database transactions for automotive order processing.
@@ -59,68 +60,6 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		shippingMethod = "EXPRESS"
 	}
 
-	// Reserve/decrement tier or product stock atomically and compute authoritative item subtotal.
-	var subtotal int64
-	items := make([]OrderItem, 0, len(input.Items))
-	for _, it := range input.Items {
-		itemID := uuid.New()
-		productID := it.ProductID
-		if productID == nil && it.OEMNumber != "" {
-			var resolvedID uuid.UUID
-			if err := tx.QueryRow(ctx, `SELECT id FROM products WHERE oem_number = $1 LIMIT 1`, it.OEMNumber).Scan(&resolvedID); err == nil {
-				productID = &resolvedID
-			}
-		}
-
-		reservedDelta := 0
-		if status == "CHO_THANH_TOAN" {
-			reservedDelta = it.Quantity
-		}
-
-		if it.TierID != nil {
-			var availableStock int
-			if err := tx.QueryRow(ctx, `SELECT stock_quantity FROM product_tiers WHERE id = $1 FOR UPDATE`, *it.TierID).Scan(&availableStock); err == nil {
-				if availableStock < it.Quantity {
-					return nil, fmt.Errorf("%w: %s", ErrOutOfStock, it.ProductName)
-				}
-				if _, err := tx.Exec(
-					ctx,
-					`UPDATE product_tiers SET stock_quantity = stock_quantity - $1, reserved_quantity = reserved_quantity + $2, updated_at = NOW() WHERE id = $3`,
-					it.Quantity, reservedDelta, *it.TierID,
-				); err != nil {
-					return nil, fmt.Errorf("reserve tier stock %s: %w", it.ProductName, err)
-				}
-			}
-		} else if productID != nil {
-			var availableStock int
-			if err := tx.QueryRow(ctx, `SELECT stock_quantity FROM products WHERE id = $1 FOR UPDATE`, *productID).Scan(&availableStock); err == nil {
-				if availableStock < it.Quantity {
-					return nil, fmt.Errorf("%w: %s", ErrOutOfStock, it.ProductName)
-				}
-				if _, err := tx.Exec(
-					ctx,
-					`UPDATE products SET stock_quantity = stock_quantity - $1, reserved_quantity = reserved_quantity + $2, updated_at = NOW() WHERE id = $3`,
-					it.Quantity, reservedDelta, *productID,
-				); err != nil {
-					return nil, fmt.Errorf("reserve stock %s: %w", it.ProductName, err)
-				}
-			}
-		}
-
-		subtotal += it.UnitPrice * int64(it.Quantity)
-		items = append(items, OrderItem{
-			ID:          itemID,
-			OrderID:     orderID,
-			ProductID:   productID,
-			TierID:      it.TierID,
-			ProductName: it.ProductName,
-			OEMNumber:   it.OEMNumber,
-			Quantity:    it.Quantity,
-			UnitPrice:   it.UnitPrice,
-			CreatedAt:   now,
-		})
-	}
-
 	// Compute dynamic shipping fee from system_settings.
 	var expressFee, standardFee, freeThreshold int64 = 45000, 25000, 1000000
 	_ = tx.QueryRow(ctx, `SELECT COALESCE(express_shipping_fee, 45000), COALESCE(standard_shipping_fee, 25000), COALESCE(free_ship_threshold, 1000000) FROM system_settings WHERE id = 'default' LIMIT 1`).Scan(&expressFee, &standardFee, &freeThreshold)
@@ -132,6 +71,77 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 			isGarage = true
 		}
 	}
+	// Reserve/decrement tier or product stock atomically; prices always come from the database.
+	var subtotal int64
+	items := make([]OrderItem, 0, len(input.Items))
+	for _, it := range input.Items {
+		itemID := uuid.New()
+		productID := it.ProductID
+		if productID == nil && it.OEMNumber != "" {
+			var resolvedID uuid.UUID
+			if err := tx.QueryRow(ctx, `SELECT id FROM products WHERE oem_number = $1 LIMIT 1`, it.OEMNumber).Scan(&resolvedID); err == nil {
+				productID = &resolvedID
+			}
+		}
+		reservedDelta := 0
+		if status == "CHO_THANH_TOAN" {
+			reservedDelta = it.Quantity
+		}
+		var unitPrice int64
+		var name, oem string
+		if it.TierID != nil {
+			var tierProduct uuid.UUID
+			var retail, wholesale int64
+			var availableStock int
+			err := tx.QueryRow(ctx, `SELECT t.product_id, t.retail_price, t.wholesale_price, t.stock_quantity, p.name, p.oem_number
+				FROM product_tiers t JOIN products p ON p.id = t.product_id WHERE t.id = $1 AND p.is_active FOR UPDATE OF t`, *it.TierID).
+				Scan(&tierProduct, &retail, &wholesale, &availableStock, &name, &oem)
+			if err != nil {
+				return nil, fmt.Errorf("%w: unknown product tier", ErrInvalidOrder)
+			}
+			if availableStock < it.Quantity {
+				return nil, fmt.Errorf("%w: %s", ErrOutOfStock, name)
+			}
+			if _, err := tx.Exec(ctx,
+				`UPDATE product_tiers SET stock_quantity = stock_quantity - $1, reserved_quantity = reserved_quantity + $2, updated_at = NOW() WHERE id = $3`,
+				it.Quantity, reservedDelta, *it.TierID); err != nil {
+				return nil, fmt.Errorf("reserve tier stock %s: %w", name, err)
+			}
+			if _, err := tx.Exec(ctx, syncProductStockSQL, *it.TierID); err != nil {
+				return nil, fmt.Errorf("sync product stock: %w", err)
+			}
+			unitPrice, productID = pickPrice(isGarage, retail, wholesale), &tierProduct
+		} else if productID != nil {
+			var retail, wholesale int64
+			var availableStock int
+			err := tx.QueryRow(ctx, `SELECT retail_price, wholesale_price, stock_quantity, name, oem_number FROM products WHERE id = $1 AND is_active FOR UPDATE`, *productID).
+				Scan(&retail, &wholesale, &availableStock, &name, &oem)
+			if err != nil {
+				return nil, fmt.Errorf("%w: unknown product", ErrInvalidOrder)
+			}
+			if availableStock < it.Quantity {
+				return nil, fmt.Errorf("%w: %s", ErrOutOfStock, name)
+			}
+			if err := reserveProductStock(ctx, tx, *productID, it.Quantity, reservedDelta); err != nil {
+				return nil, fmt.Errorf("reserve stock %s: %w", name, err)
+			}
+			unitPrice = pickPrice(isGarage, retail, wholesale)
+		} else {
+			return nil, fmt.Errorf("%w: item must reference a product or tier", ErrInvalidOrder)
+		}
+		subtotal += unitPrice * int64(it.Quantity)
+		items = append(items, OrderItem{
+			ID:          itemID,
+			OrderID:     orderID,
+			ProductID:   productID,
+			TierID:      it.TierID,
+			ProductName: name,
+			OEMNumber:   oem,
+			Quantity:    it.Quantity,
+			UnitPrice:   unitPrice,
+			CreatedAt:   now,
+		})
+	}
 	var shippingFee int64
 	if !isGarage && subtotal < freeThreshold {
 		if shippingMethod == "STANDARD" {
@@ -140,7 +150,6 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 			shippingFee = expressFee
 		}
 	}
-
 	// Validate and apply coupon if provided.
 	var discountAmount int64
 	var appliedCoupon *string
@@ -162,9 +171,6 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		totalAmount = 0
 	}
 	totalAmount += shippingFee
-	if subtotal == 0 && input.TotalAmount > 0 {
-		totalAmount = input.TotalAmount
-	}
 
 	var garageID *uuid.UUID
 	if input.PaymentMethod == "DEBT" {
@@ -219,6 +225,18 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		if _, err := tx.Exec(ctx, itemQuery, it.ID, orderID, it.ProductID, it.TierID, it.ProductName, it.OEMNumber, it.Quantity, it.UnitPrice, now); err != nil {
 			return nil, fmt.Errorf("insert order item %s: %w", it.ProductName, err)
 		}
+	}
+
+	creatorActor := "ADMIN"
+	if userID != nil {
+		creatorActor = "USER"
+	}
+	if _, err := tx.Exec(
+		ctx,
+		`INSERT INTO order_status_history (order_id, status, note, actor, created_at) VALUES ($1, $2, '', $3, $4)`,
+		orderID, status, creatorActor, now,
+	); err != nil {
+		return nil, fmt.Errorf("insert order history: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -499,14 +517,45 @@ func (r *Repository) GetOrderByCode(ctx context.Context, code string) (*Order, e
 	}
 	o.Items = items
 
+	history, err := r.loadOrderHistory(ctx, o.ID)
+	if err != nil {
+		return nil, err
+	}
+	o.History = history
+
 	return &o, nil
 }
 
+func (r *Repository) loadOrderHistory(ctx context.Context, orderID uuid.UUID) ([]OrderHistoryEntry, error) {
+	rows, err := r.pool.Query(
+		ctx,
+		`SELECT id, order_id, status, note, actor, created_at
+		 FROM order_status_history
+		 WHERE order_id = $1
+		 ORDER BY created_at DESC`,
+		orderID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("load order history: %w", err)
+	}
+	defer rows.Close()
+
+	entries := make([]OrderHistoryEntry, 0)
+	for rows.Next() {
+		var h OrderHistoryEntry
+		if err := rows.Scan(&h.ID, &h.OrderID, &h.Status, &h.Note, &h.Actor, &h.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan order history: %w", err)
+		}
+		entries = append(entries, h)
+	}
+	return entries, nil
+}
+
 // UpdateOrderStatus transitions fulfillment status and reconciles reserved/restored stock.
-func (r *Repository) UpdateOrderStatus(ctx context.Context, orderCode, newStatus string) error {
+func (r *Repository) UpdateOrderStatus(ctx context.Context, orderCode, newStatus string) (uuid.UUID, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("begin status tx: %w", err)
+		return uuid.Nil, fmt.Errorf("begin status tx: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
@@ -516,13 +565,26 @@ func (r *Repository) UpdateOrderStatus(ctx context.Context, orderCode, newStatus
 	var garageID *uuid.UUID
 	if err := tx.QueryRow(ctx, `SELECT id, status, payment_method, total_amount, garage_id FROM orders WHERE order_code = $1 FOR UPDATE`, orderCode).Scan(&orderID, &prevStatus, &paymentMethod, &totalAmount, &garageID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("order not found")
+			return uuid.Nil, ErrOrderNotFound
 		}
-		return fmt.Errorf("lock order: %w", err)
+		return uuid.Nil, fmt.Errorf("lock order: %w", err)
 	}
 
+	if prevStatus != newStatus && !allowedTransitions[prevStatus][newStatus] {
+		return uuid.Nil, ErrInvalidTransition
+	}
 	if _, err := tx.Exec(ctx, `UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2`, newStatus, orderID); err != nil {
-		return fmt.Errorf("update order status: %w", err)
+		return uuid.Nil, fmt.Errorf("update order status: %w", err)
+	}
+
+	if prevStatus != newStatus {
+		if _, err := tx.Exec(
+			ctx,
+			`INSERT INTO order_status_history (order_id, status, note, actor) VALUES ($1, $2, $3, 'ADMIN')`,
+			orderID, newStatus, fmt.Sprintf("%s -> %s", prevStatus, newStatus),
+		); err != nil {
+			return uuid.Nil, fmt.Errorf("record status history: %w", err)
+		}
 	}
 
 	if newStatus == "DA_HUY" && prevStatus != "DA_HUY" && paymentMethod == "DEBT" && garageID != nil {
@@ -531,17 +593,79 @@ func (r *Repository) UpdateOrderStatus(ctx context.Context, orderCode, newStatus
 			`UPDATE b2b_garages SET current_debt = GREATEST(0, current_debt - $1), updated_at = NOW() WHERE id = $2`,
 			totalAmount, *garageID,
 		); err != nil {
-			return fmt.Errorf("revert garage debt: %w", err)
+			return uuid.Nil, fmt.Errorf("revert garage debt: %w", err)
 		}
 	}
 
 	// Adjust reserved_quantity and restore stock_quantity if cancelled.
 	if prevStatus != newStatus && (prevStatus == "CHO_THANH_TOAN" || newStatus == "DA_HUY") {
 		if err := reconcileOrderItemsStockTx(ctx, tx, orderID, prevStatus, newStatus); err != nil {
-			return err
+			return uuid.Nil, err
 		}
 	}
 
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, err
+	}
+	return orderID, nil
+}
+
+// UpdateOrderDetails updates editable customer and shipping details on an existing order.
+func (r *Repository) UpdateOrderDetails(ctx context.Context, orderCode string, in UpdateOrderInput) error {
+	var orderID uuid.UUID
+	var status string
+	if err := r.pool.QueryRow(
+		ctx,
+		`UPDATE orders
+		 SET customer_name = $2, phone = $3, address = $4, vin_note = $5, updated_at = NOW()
+		 WHERE order_code = $1
+		 RETURNING id, status`,
+		orderCode, in.CustomerName, in.Phone, in.Address, in.VINNote,
+	).Scan(&orderID, &status); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrOrderNotFound
+		}
+		return fmt.Errorf("update order details: %w", err)
+	}
+	if _, err := r.pool.Exec(
+		ctx,
+		`INSERT INTO order_status_history (order_id, status, note, actor) VALUES ($1, $2, 'DETAILS_UPDATED', 'ADMIN')`,
+		orderID, status,
+	); err != nil {
+		return fmt.Errorf("record detail update history: %w", err)
+	}
+	return nil
+}
+
+// DeleteCancelledOrder removes an order only when its status is DA_HUY.
+func (r *Repository) DeleteCancelledOrder(ctx context.Context, orderCode string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin delete order tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var orderID uuid.UUID
+	var status string
+	if err := tx.QueryRow(
+		ctx,
+		`SELECT id, status FROM orders WHERE order_code = $1 FOR UPDATE`,
+		orderCode,
+	).Scan(&orderID, &status); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrOrderNotFound
+		}
+		return fmt.Errorf("lock order for delete: %w", err)
+	}
+	if status != "DA_HUY" {
+		return ErrOrderNotCancelled
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM order_items WHERE order_id = $1`, orderID); err != nil {
+		return fmt.Errorf("delete order items: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM orders WHERE id = $1`, orderID); err != nil {
+		return fmt.Errorf("delete order: %w", err)
+	}
 	return tx.Commit(ctx)
 }
 
@@ -586,12 +710,11 @@ func reconcileOrderItemsStockTx(ctx context.Context, tx pgx.Tx, orderID uuid.UUI
 			); err != nil {
 				return fmt.Errorf("reconcile tier stock: %w", err)
 			}
+			if _, err := tx.Exec(ctx, syncProductStockSQL, *a.tierID); err != nil {
+				return fmt.Errorf("sync product stock: %w", err)
+			}
 		} else if a.productID != nil {
-			if _, err := tx.Exec(
-				ctx,
-				`UPDATE products SET stock_quantity = stock_quantity + $1, reserved_quantity = GREATEST(0, reserved_quantity - $2), updated_at = NOW() WHERE id = $3`,
-				restoreStock, releaseReserved, *a.productID,
-			); err != nil {
+			if err := releaseProductStock(ctx, tx, *a.productID, restoreStock, releaseReserved); err != nil {
 				return fmt.Errorf("reconcile product stock: %w", err)
 			}
 		}
@@ -600,10 +723,10 @@ func reconcileOrderItemsStockTx(ctx context.Context, tx pgx.Tx, orderID uuid.UUI
 }
 
 // ExpireUnpaidOrders cancels CHO_THANH_TOAN orders past payment_expires_at and restores stock.
-func (r *Repository) ExpireUnpaidOrders(ctx context.Context) (int, error) {
+func (r *Repository) ExpireUnpaidOrders(ctx context.Context) ([]uuid.UUID, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("begin expire tx: %w", err)
+		return nil, fmt.Errorf("begin expire tx: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
@@ -612,7 +735,7 @@ func (r *Repository) ExpireUnpaidOrders(ctx context.Context) (int, error) {
 		`SELECT id FROM orders WHERE status = 'CHO_THANH_TOAN' AND payment_expires_at IS NOT NULL AND payment_expires_at < NOW() FOR UPDATE SKIP LOCKED LIMIT 50`,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("query expired orders: %w", err)
+		return nil, fmt.Errorf("query expired orders: %w", err)
 	}
 	var expiredIDs []uuid.UUID
 	for rows.Next() {
@@ -624,22 +747,29 @@ func (r *Repository) ExpireUnpaidOrders(ctx context.Context) (int, error) {
 	rows.Close()
 
 	if len(expiredIDs) == 0 {
-		return 0, nil
+		return nil, nil
 	}
 
 	for _, id := range expiredIDs {
 		if _, err := tx.Exec(ctx, `UPDATE orders SET status = 'DA_HUY', updated_at = NOW() WHERE id = $1`, id); err != nil {
-			return 0, fmt.Errorf("cancel expired order: %w", err)
+			return nil, fmt.Errorf("cancel expired order: %w", err)
+		}
+		if _, err := tx.Exec(
+			ctx,
+			`INSERT INTO order_status_history (order_id, status, note, actor) VALUES ($1, 'DA_HUY', 'PAYMENT_EXPIRED', 'SYSTEM')`,
+			id,
+		); err != nil {
+			return nil, fmt.Errorf("record expired order history: %w", err)
 		}
 		if err := reconcileOrderItemsStockTx(ctx, tx, id, "CHO_THANH_TOAN", "DA_HUY"); err != nil {
-			return 0, err
+			return nil, err
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("commit expire tx: %w", err)
+		return nil, fmt.Errorf("commit expire tx: %w", err)
 	}
-	return len(expiredIDs), nil
+	return expiredIDs, nil
 }
 
 // loadOrderItems retrieves line items for an order header.
@@ -670,21 +800,22 @@ func (r *Repository) loadOrderItems(ctx context.Context, orderID uuid.UUID) ([]O
 
 // GetAdminMetrics computes summary dashboard metrics and retrieves recent orders.
 func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverview, error) {
-	if days <= 0 || days > 90 {
+	if days <= 0 || days > 365 {
 		days = 7
 	}
 
 	var (
-		total, pending, dispatching, completed int
-		revenue, b2bRevenue                    int64
-		metricsErr                             error
-		chart                                  []DailyRevenueItem
-		catShares                              []CategoryShareItem
-		recent                                 []Order
-		wg                                     sync.WaitGroup
+		total, pending, dispatching, completed, cancelled int
+		revenue, b2bRevenue                               int64
+		onTimeRate, fitmentAcc                            float64
+		metricsErr, metricsErr2                           error
+		chart                                             []DailyRevenueItem
+		catShares                                         []CategoryShareItem
+		recent                                            []Order
+		wg                                                sync.WaitGroup
 	)
 
-	wg.Add(4)
+	wg.Add(5)
 
 	// 1. Order summary counts & revenue
 	go func() {
@@ -695,11 +826,12 @@ func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverv
 				COUNT(*) FILTER (WHERE status = 'CHO_THANH_TOAN' OR status = 'DANG_XU_LY') AS pending,
 				COUNT(*) FILTER (WHERE status = 'DANG_GIAO_2H') AS dispatching,
 				COUNT(*) FILTER (WHERE status = 'HOAN_THANH') AS completed,
+				COUNT(*) FILTER (WHERE status = 'DA_HUY') AS cancelled,
 				COALESCE(SUM(total_amount) FILTER (WHERE status != 'DA_HUY'), 0) AS revenue,
-				COALESCE(SUM(total_amount) FILTER (WHERE status != 'DA_HUY' AND (LOWER(customer_name) LIKE '%gara%' OR LOWER(customer_name) LIKE '%garage%' OR LOWER(customer_name) LIKE '%xưởng%')), 0) AS b2b_revenue
+				COALESCE(SUM(total_amount) FILTER (WHERE status != 'DA_HUY' AND (garage_id IS NOT NULL OR payment_method = 'DEBT')), 0) AS b2b_revenue
 			FROM orders
 		`
-		if err := r.pool.QueryRow(ctx, query).Scan(&total, &pending, &dispatching, &completed, &revenue, &b2bRevenue); err != nil {
+		if err := r.pool.QueryRow(ctx, query).Scan(&total, &pending, &dispatching, &completed, &cancelled, &revenue, &b2bRevenue); err != nil {
 			metricsErr = fmt.Errorf("query admin metrics: %w", err)
 		}
 	}()
@@ -710,10 +842,11 @@ func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverv
 		chartQuery := `
 			SELECT 
 				TO_CHAR(d, 'DD/MM') AS date_label,
+				TO_CHAR(d, 'YYYY-MM-DD') AS iso_date,
 				COALESCE(SUM(o.total_amount), 0) AS daily_rev,
 				COUNT(o.id) AS daily_orders
-			FROM generate_series(CURRENT_DATE - (($1::int - 1) * INTERVAL '1 day'), CURRENT_DATE, '1 day'::interval) d
-			LEFT JOIN orders o ON DATE(o.created_at) = DATE(d) AND o.status != 'DA_HUY'
+			FROM generate_series((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - (($1::int - 1) * INTERVAL '1 day'), (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, '1 day'::interval) d
+			LEFT JOIN orders o ON DATE(o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = DATE(d) AND o.status != 'DA_HUY'
 			GROUP BY d
 			ORDER BY d ASC
 		`
@@ -722,7 +855,7 @@ func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverv
 			defer chartRows.Close()
 			for chartRows.Next() {
 				var item DailyRevenueItem
-				if err := chartRows.Scan(&item.DateLabel, &item.Revenue, &item.OrderCount); err == nil {
+				if err := chartRows.Scan(&item.DateLabel, &item.ISODate, &item.Revenue, &item.OrderCount); err == nil {
 					chart = append(chart, item)
 				}
 			}
@@ -773,7 +906,7 @@ func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverv
 			for _, tc := range tempCats {
 				pct := 0
 				if totalCatRev > 0 {
-					pct = int((tc.rev * 100) / totalCatRev)
+					pct = int((tc.rev*100 + totalCatRev/2) / totalCatRev)
 				}
 				catShares = append(catShares, CategoryShareItem{
 					CategoryID: tc.id,
@@ -794,24 +927,48 @@ func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverv
 	// 4. Recent orders
 	go func() {
 		defer wg.Done()
-		res, err := r.ListOrders(ctx, "", "")
+		res, err := r.ListOrdersPaginated(ctx, "", "", 1, 10)
 		if err != nil {
 			recent = []Order{}
 			return
 		}
-		if len(res) > 10 {
-			res = res[:10]
-		}
-		recent = res
+		recent = res.Orders
 	}()
 
+	// 5. Fitment accuracy and on-time delivery, both derived from order rows.
+	go func() {
+		defer wg.Done()
+		// An order fits when every item has a compatibility row for the vehicle named in its VIN note.
+		if err := r.pool.QueryRow(ctx, `
+			SELECT COALESCE(100.0 * COUNT(*) FILTER (WHERE ok) / NULLIF(COUNT(*), 0), 0) FROM (
+				SELECT o.id, NOT EXISTS (
+					SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND NOT EXISTS (
+						SELECT 1 FROM product_vehicle_compatibilities c JOIN vehicles v ON v.id = c.vehicle_id
+						WHERE c.product_id = oi.product_id AND o.vin_note ILIKE v.make || ' ' || v.model || '%')) AS ok
+				FROM orders o WHERE o.status <> 'DA_HUY' AND o.vin_note <> ''
+			) t`).Scan(&fitmentAcc); err != nil {
+			metricsErr2 = fmt.Errorf("query fitment accuracy: %w", err)
+		}
+		// On-time means delivered within 2 hours of the DANG_GIAO_2H handover in status history.
+		if err := r.pool.QueryRow(ctx, `
+			SELECT COALESCE(100.0 * COUNT(*) FILTER (WHERE d.created_at - g.created_at <= INTERVAL '2 hours') / NULLIF(COUNT(*), 0), 0)
+			FROM orders o
+			JOIN order_status_history g ON g.order_id = o.id AND g.status = 'DANG_GIAO_2H'
+			JOIN order_status_history d ON d.order_id = o.id AND d.status = 'HOAN_THANH'
+			WHERE o.status = 'HOAN_THANH'`).Scan(&onTimeRate); err != nil {
+			metricsErr2 = fmt.Errorf("query on-time rate: %w", err)
+		}
+	}()
 	wg.Wait()
 
 	if metricsErr != nil {
 		return nil, metricsErr
 	}
+	if metricsErr2 != nil {
+		return nil, metricsErr2
+	}
 
-	b2bPercent := 72.4
+	b2bPercent := 0.0
 	if revenue > 0 {
 		b2bPercent = float64(b2bRevenue) / float64(revenue) * 100.0
 	}
@@ -823,8 +980,8 @@ func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverv
 		TotalOrdersCount:       total,
 		TotalRevenue:           revenue,
 		RevenueB2BPercent:      b2bPercent,
-		OnTimeDeliveryRate:     98.6,
-		FitmentAccuracy:        99.8,
+		OnTimeDeliveryRate:     onTimeRate,
+		FitmentAccuracy:        fitmentAcc,
 		RecentOrders:           recent,
 		RevenueChart:           chart,
 		CategoryShares:         catShares,
@@ -991,9 +1148,103 @@ func (r *Repository) UpdateCoupon(ctx context.Context, id uuid.UUID, in UpsertCo
 
 // DeleteCoupon deletes a coupon by ID.
 func (r *Repository) DeleteCoupon(ctx context.Context, id uuid.UUID) error {
-	_, err := r.pool.Exec(ctx, `DELETE FROM coupons WHERE id = $1`, id)
+	tag, err := r.pool.Exec(ctx, `DELETE FROM coupons WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("delete coupon: %w", err)
 	}
+	if tag.RowsAffected() == 0 {
+		return ErrCouponNotFound
+	}
 	return nil
 }
+
+func pickPrice(isGarage bool, retail, wholesale int64) int64 {
+	if isGarage && wholesale > 0 {
+		return wholesale
+	}
+	return retail
+}
+
+// reserveProductStock takes qty for a line without a tier from the product's tiers
+// (largest first), so products.stock_quantity stays equal to the tier sum.
+func reserveProductStock(ctx context.Context, tx pgx.Tx, productID uuid.UUID, qty, reservedDelta int) error {
+	rows, err := tx.Query(ctx, `SELECT id, stock_quantity FROM product_tiers WHERE product_id = $1 ORDER BY stock_quantity DESC, id FOR UPDATE`, productID)
+	if err != nil {
+		return err
+	}
+	type tierStock struct {
+		id    uuid.UUID
+		stock int
+	}
+	var tiers []tierStock
+	for rows.Next() {
+		var t tierStock
+		if err := rows.Scan(&t.id, &t.stock); err != nil {
+			rows.Close()
+			return err
+		}
+		tiers = append(tiers, t)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(tiers) == 0 {
+		_, err := tx.Exec(ctx,
+			`UPDATE products SET stock_quantity = stock_quantity - $1, reserved_quantity = reserved_quantity + $2, updated_at = NOW() WHERE id = $3`,
+			qty, reservedDelta, productID)
+		return err
+	}
+	left := qty
+	for _, t := range tiers {
+		if left == 0 {
+			break
+		}
+		take := min(left, t.stock)
+		if take <= 0 {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE product_tiers SET stock_quantity = stock_quantity - $1, updated_at = NOW() WHERE id = $2`, take, t.id); err != nil {
+			return err
+		}
+		left -= take
+	}
+	if left > 0 {
+		return fmt.Errorf("%w: tier stock lower than product stock", ErrOutOfStock)
+	}
+	_, err = tx.Exec(ctx, `UPDATE products SET reserved_quantity = reserved_quantity + $1 WHERE id = $2`, reservedDelta, productID)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, syncProductStockSQL, tiers[0].id)
+	return err
+}
+
+// releaseProductStock reverses reserveProductStock; restored units go back to the
+// product's largest-stock tier.
+func releaseProductStock(ctx context.Context, tx pgx.Tx, productID uuid.UUID, restore, releaseReserved int) error {
+	var tierID uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT id FROM product_tiers WHERE product_id = $1 ORDER BY stock_quantity DESC, id LIMIT 1`, productID).Scan(&tierID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		_, err = tx.Exec(ctx,
+			`UPDATE products SET stock_quantity = stock_quantity + $1, reserved_quantity = GREATEST(0, reserved_quantity - $2), updated_at = NOW() WHERE id = $3`,
+			restore, releaseReserved, productID)
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE product_tiers SET stock_quantity = stock_quantity + $1, updated_at = NOW() WHERE id = $2`, restore, tierID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE products SET reserved_quantity = GREATEST(0, reserved_quantity - $1) WHERE id = $2`, releaseReserved, productID); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, syncProductStockSQL, tierID)
+	return err
+}
+
+// syncProductStockSQL keeps products.stock_quantity equal to the sum of its tiers ($1 is a tier id).
+const syncProductStockSQL = `
+	UPDATE products SET stock_quantity = (SELECT COALESCE(SUM(stock_quantity), 0) FROM product_tiers WHERE product_id = products.id), updated_at = NOW()
+	WHERE id = (SELECT product_id FROM product_tiers WHERE id = $1)`

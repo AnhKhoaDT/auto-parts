@@ -157,11 +157,11 @@ export default function AdminPostDetailPage() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
         {loading ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-xs text-slate-400">
+          <div className="bg-white border border-slate-200 rounded-lg p-12 text-center text-xs text-slate-400">
             {dict.auth.loading}
           </div>
         ) : !detail ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-3">
+          <div className="bg-white border border-slate-200 rounded-lg p-12 text-center space-y-3">
             <p className="text-xs text-slate-500">{dict.community.notFound}</p>
             <button
               type="button"
@@ -175,7 +175,7 @@ export default function AdminPostDetailPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Column: Full Article Content & Tagged Products */}
             <div className="lg:col-span-7 space-y-5">
-              <article className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <article className="bg-white border border-slate-200 rounded-lg overflow-hidden">
                 {detail.post.coverImageUrl && (
                   <img
                     src={detail.post.coverImageUrl}
@@ -251,7 +251,7 @@ export default function AdminPostDetailPage() {
               </article>
 
               {detail.recommendedProducts.length > 0 && (
-                <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
                   <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
                     <Package className="h-4 w-4 text-sky-600" />
                     <span>{dict.community.taggedProducts}</span>
@@ -279,7 +279,7 @@ export default function AdminPostDetailPage() {
             <div className="lg:col-span-5 space-y-5">
               {/* Engagement Summary */}
               <div className="grid grid-cols-3 gap-3">
-                <div className="bg-white border border-slate-200 rounded-xl p-4">
+                <div className="bg-white border border-slate-200 rounded-lg p-4">
                   <span className="text-[11px] text-slate-500 font-semibold flex items-center gap-1">
                     <Eye className="h-3.5 w-3.5 text-slate-400" />
                     {dict.community.viewsLabel}
@@ -288,7 +288,7 @@ export default function AdminPostDetailPage() {
                     {detail.post.viewsCount}
                   </span>
                 </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-4">
+                <div className="bg-white border border-slate-200 rounded-lg p-4">
                   <span className="text-[11px] text-slate-500 font-semibold flex items-center gap-1">
                     <ThumbsUp className="h-3.5 w-3.5 text-sky-600" />
                     {dict.community.likesLabel}
@@ -297,7 +297,7 @@ export default function AdminPostDetailPage() {
                     {detail.post.likesCount}
                   </span>
                 </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-4">
+                <div className="bg-white border border-slate-200 rounded-lg p-4">
                   <span className="text-[11px] text-slate-500 font-semibold flex items-center gap-1">
                     <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
                     {dict.community.commentsLabel}
@@ -309,7 +309,7 @@ export default function AdminPostDetailPage() {
               </div>
 
               {/* Likers List */}
-              <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+              <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
                 <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
                   <ThumbsUp className="h-4 w-4 text-sky-600" />
                   <span>
@@ -349,7 +349,7 @@ export default function AdminPostDetailPage() {
               </section>
 
               {/* Comments Moderation & Reply */}
-              <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+              <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
                 <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
                   <MessageCircle className="h-4 w-4 text-sky-600" />
                   <span>

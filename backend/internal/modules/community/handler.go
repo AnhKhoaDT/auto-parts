@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 	"time"
 
 	"autoparts-backend/internal/modules/audit"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+"github.com/jackc/pgx/v5"
 )
 
 // Handler serves public community reading endpoints and authenticated commenting/admin management.
@@ -58,13 +61,20 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 }
 
 func resolveVisitorKey(r *http.Request) string {
+	if actor, err := authz.GetActor(r.Context()); err == nil && actor.ID != uuid.Nil {
+		return "user:" + actor.ID.String()
+	}
 	if vid := strings.TrimSpace(r.Header.Get("X-Visitor-Id")); vid != "" {
 		if len(vid) > 64 {
 			vid = vid[:64]
 		}
 		return "visitor:" + vid
 	}
-	return "ip:" + r.RemoteAddr
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	return "ip:" + host
 }
 
 // ListPublicPosts returns published articles for storefront readers without login.
@@ -168,8 +178,9 @@ func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON payload")
 		return
 	}
-	cleanContent := strings.TrimSpace(html.EscapeString(in.Content))
-	if cleanContent == "" || len(cleanContent) > 1500 {
+	rawContent := strings.TrimSpace(in.Content)
+	cleanContent := html.EscapeString(rawContent)
+	if rawContent == "" || utf8.RuneCountInString(rawContent) > 1500 {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_COMMENT", "Comment must be between 1 and 1500 characters")
 		return
 	}
@@ -191,6 +202,10 @@ func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
 	comment, err := h.repo.CreateComment(r.Context(), slug, actor.ID, authorName, actor.Role, cleanContent, in.ParentID)
 	if err != nil {
+		if errors.Is(err, ErrPostNotFound) {
+			httpx.Error(w, http.StatusNotFound, "POST_NOT_FOUND", "Article not found")
+			return
+		}
 		httpx.Error(w, http.StatusBadRequest, "COMMENT_FAILED", err.Error())
 		return
 	}
@@ -276,6 +291,10 @@ func (h *Handler) AdminUpdatePost(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := h.repo.UpdatePost(r.Context(), id, in)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, http.StatusNotFound, "POST_NOT_FOUND", "Article not found")
+			return
+		}
 		httpx.Error(w, http.StatusBadRequest, "UPDATE_FAILED", err.Error())
 		return
 	}

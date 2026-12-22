@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -47,11 +48,16 @@ func (s *Service) GetMyChat(ctx context.Context, userID uuid.UUID, markRead bool
 	return conv, msgs, hasMore, nil
 }
 
+const maxMessageRunes = 2000
+
 // SendUserMessage posts a customer or garage message and broadcasts it via SSE.
 func (s *Service) SendUserMessage(ctx context.Context, userID uuid.UUID, in SendMessageInput) (*Message, error) {
 	content := strings.TrimSpace(in.Content)
 	if content == "" {
 		return nil, fmt.Errorf("message content is required")
+	}
+	if utf8.RuneCountInString(content) > maxMessageRunes {
+		return nil, fmt.Errorf("message content must be at most %d characters", maxMessageRunes)
 	}
 	convID, err := s.repo.EnsureConversation(ctx, userID)
 	if err != nil {
@@ -115,6 +121,9 @@ func (s *Service) SendAdminMessage(ctx context.Context, adminID, convID uuid.UUI
 	content := strings.TrimSpace(in.Content)
 	if content == "" {
 		return nil, fmt.Errorf("message content is required")
+	}
+	if utf8.RuneCountInString(content) > maxMessageRunes {
+		return nil, fmt.Errorf("message content must be at most %d characters", maxMessageRunes)
 	}
 	var replyPreview string
 	if in.ReplyToID != nil {

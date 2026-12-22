@@ -93,4 +93,3 @@ func Load() (*Config, error) {
 		SMTPFrom:               os.Getenv("SMTP_FROM"),
 	}, nil
 }
-

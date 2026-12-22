@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Search, ChevronRight, Package, ArrowRight, Tag } from "lucide-react";
+import { Package, ArrowRight } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
+import { catalogApi } from "@/lib/api";
 
-export interface AutocompleteItem {
+interface AutocompleteItem {
   slug: string;
   name: string;
   oem: string;
@@ -13,57 +14,6 @@ export interface AutocompleteItem {
   price: number;
   category: string;
 }
-
-const CATALOG_INDEX: AutocompleteItem[] = [
-  {
-    slug: "bo-ma-phanh-truoc-denso-japan-04465-0d150",
-    name: "Bộ má phanh trước Denso Japan chuẩn OEM",
-    oem: "04465-0D150",
-    brand: "Denso Japan",
-    price: 450000,
-    category: "Phanh - Thắng",
-  },
-  {
-    slug: "loc-dau-dong-co-toyota-vios-yaris-90915-yzze1",
-    name: "Lọc dầu nhớt động cơ Toyota Vios Yaris",
-    oem: "90915-YZZE1",
-    brand: "Toyota Genuine",
-    price: 95000,
-    category: "Bảo Dưỡng Nhanh",
-  },
-  {
-    slug: "bugi-iridium-chan-dai-denso-sc20hr11",
-    name: "Bugi Iridium chân dài Denso SC20HR11",
-    oem: "90919-01253",
-    brand: "Denso Japan",
-    price: 220000,
-    category: "Hệ Thống Đánh Lửa",
-  },
-  {
-    slug: "cap-phuoc-nhun-giam-xoc-truoc-kyb-excel-g",
-    name: "Cặp phuộc nhún giảm xóc trước KYB Excel-G",
-    oem: "48510-0D590",
-    brand: "KYB Japan",
-    price: 1650000,
-    category: "Hệ Thống Gầm",
-  },
-  {
-    slug: "loc-lanh-dieu-hoa-denso-10s11c-chuan-hang",
-    name: "Lốc lạnh điều hòa Denso 10S11C chuẩn hãng",
-    oem: "88310-0D330",
-    brand: "Denso Japan",
-    price: 4100000,
-    category: "Điều Hòa - Làm Mát",
-  },
-  {
-    slug: "loc-gio-dong-co-cao-cap-bosch-toyota-vios",
-    name: "Lọc gió động cơ cao cấp Bosch Toyota Vios",
-    oem: "17801-0Y040",
-    brand: "Bosch Germany",
-    price: 180000,
-    category: "Lọc Gió - Lọc Khí",
-  },
-];
 
 interface SearchAutocompleteProps {
   query: string;
@@ -101,29 +51,48 @@ export default function SearchAutocomplete({
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen || query.trim().length < 2) return null;
-
-  const q = query.toLowerCase().trim();
-  const matched = CATALOG_INDEX.filter((item) => {
-    return (
-      item.name.toLowerCase().includes(q) ||
-      item.oem.toLowerCase().includes(q) ||
-      item.brand.toLowerCase().includes(q) ||
-      item.category.toLowerCase().includes(q)
-    );
-  }).slice(0, 4);
-
+  const [matched, setMatched] = useState<AutocompleteItem[]>([]);
+  const term = query.trim();
+  useEffect(() => {
+    if (!isOpen || term.length < 2) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      catalogApi
+        .getProducts({ search: term, limit: 4 })
+        .then((res) => {
+          if (cancelled) return;
+          setMatched(
+            (res.products || []).map((p) => ({
+              slug: p.slug,
+              name: p.name,
+              oem: p.oem_number,
+              brand: p.brand_name || "",
+              price: p.retail_price,
+              category: p.category_name || "",
+            }))
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setMatched([]);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, term]);
+  if (!isOpen || term.length < 2) return null;
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
 
   return (
     <div
       ref={containerRef}
-      className="absolute left-0 right-0 top-full mt-2 bg-white rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden z-50 animate-in fade-in duration-150"
+      className="absolute left-0 right-0 top-full mt-2 bg-white rounded-xl border border-slate-200/90 shadow-lg overflow-hidden z-50 animate-in fade-in duration-150"
     >
       <div className="p-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-bold uppercase tracking-wider">
         <span>{sdict.suggestedParts}</span>
-        <span className="font-normal lowercase font-mono">"{query}"</span>
+        <span className="font-normal font-mono truncate max-w-[50%]">&quot;{query}&quot;</span>
       </div>
 
       {matched.length > 0 ? (
@@ -145,7 +114,7 @@ export default function SearchAutocomplete({
                   </h4>
                   <div className="flex items-center gap-2 text-[10px] text-slate-500 font-medium mt-0.5">
                     <span className="font-mono text-sky-700 font-bold bg-sky-50 px-1 rounded">
-                      OEM: {item.oem}
+                      {sdict.oemLabel} {item.oem}
                     </span>
                     <span>•</span>
                     <span>{item.brand}</span>
@@ -157,7 +126,7 @@ export default function SearchAutocomplete({
                 <span className="text-xs font-black text-slate-900 block">
                   {formatVnd(item.price)}
                 </span>
-                <span className="text-[10px] text-slate-400 font-medium">
+                <span className="text-[10px] text-slate-500 font-medium">
                   {item.category}
                 </span>
               </div>
@@ -167,18 +136,17 @@ export default function SearchAutocomplete({
       ) : (
         <div className="p-6 text-center text-xs text-slate-500">
           <p>{sdict.noResults}</p>
-          <p className="text-[11px] text-slate-400 mt-1">{sdict.pressEnter}</p>
+          <p className="text-[11px] text-slate-500 mt-1">{sdict.pressEnter}</p>
         </div>
       )}
 
-      {/* Footer link to all search results */}
-      <Link
+            <Link
         href={`/phu-tung?q=${encodeURIComponent(query)}`}
         onClick={onClose}
         className="block px-4 py-2.5 bg-slate-50 hover:bg-sky-50 text-sky-700 text-xs font-bold transition text-center border-t border-slate-100"
       >
         <span className="inline-flex items-center gap-1.5">
-          <span>{sdict.viewAll} "{query}"</span>
+          <span>{sdict.viewAll} &quot;{query}&quot;</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </span>
       </Link>

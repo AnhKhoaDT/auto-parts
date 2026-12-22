@@ -19,11 +19,11 @@ import (
 
 var (
 	ErrInvalidCredentials = errors.New("invalid email or password")
-	ErrTokenExpired        = errors.New("token has expired")
-	ErrTokenRevoked        = errors.New("token has been revoked")
-	ErrInvalidToken        = errors.New("invalid token payload")
-	ErrWeakPassword        = errors.New("password must be at least 8 characters")
-	ErrInvalidOTP          = errors.New("invalid or expired OTP code")
+	ErrTokenExpired       = errors.New("token has expired")
+	ErrTokenRevoked       = errors.New("token has been revoked")
+	ErrInvalidToken       = errors.New("invalid token payload")
+	ErrWeakPassword       = errors.New("password must be at least 8 characters")
+	ErrInvalidOTP         = errors.New("invalid or expired OTP code")
 )
 
 type otpEntry struct {
@@ -54,10 +54,12 @@ func NewService(repo Repository, jwtSecret, refreshSecret string) *Service {
 // Register validates inputs, hashes passwords with bcrypt cost 12, and creates a user.
 func (s *Service) Register(ctx context.Context, in RegisterInput) (*AuthTokens, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
-	if email == "" || !strings.Contains(email, "@") {
-		return nil, fmt.Errorf("invalid email address")
+	in.FullName = strings.TrimSpace(in.FullName)
+	for _, err := range []error{validateEmail(email), validateFullName(in.FullName), validatePhone(in.Phone), validatePasswordLength(in.Password)} {
+		if err != nil {
+			return nil, err
+		}
 	}
-
 	if len(in.Password) < 8 {
 		return nil, ErrWeakPassword
 	}
@@ -72,10 +74,8 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*AuthTokens, 
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
 
+	// Public registration always creates a standard customer account.
 	role := RoleCustomer
-	if in.Role != nil {
-		role = *in.Role
-	}
 
 	u := &User{
 		Email:        email,
@@ -98,6 +98,10 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*AuthTokens, error)
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	u, err := s.repo.GetByEmail(ctx, email)
 	if err != nil {
+		return nil, ErrInvalidCredentials
+	}
+
+	if !u.IsActive {
 		return nil, ErrInvalidCredentials
 	}
 
@@ -140,7 +144,7 @@ func (s *Service) Refresh(ctx context.Context, rawToken string) (*AuthTokens, er
 	}()
 	wg.Wait()
 
-	if userErr != nil {
+	if userErr != nil || u == nil || !u.IsActive {
 		return nil, ErrUserNotFound
 	}
 
@@ -161,8 +165,13 @@ func (s *Service) ListUsers(ctx context.Context, role, status, search string, pa
 func (s *Service) AdminCreateUser(ctx context.Context, in AdminCreateUserInput) (*User, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	fullName := strings.TrimSpace(in.FullName)
-	if email == "" || len(in.Password) < 6 || fullName == "" {
-		return nil, errors.New("email, full_name, and password (>= 6 chars) are required")
+	for _, err := range []error{validateEmail(email), validateFullName(fullName), validatePhone(in.Phone), validatePasswordLength(in.Password)} {
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(in.Password) < 6 {
+		return nil, ErrWeakPassword
 	}
 
 	if _, err := s.repo.GetByEmail(ctx, email); err == nil {
@@ -209,7 +218,13 @@ func (s *Service) AdminUpdateUser(ctx context.Context, actorID, targetID uuid.UU
 	}
 	if in.FullName != nil {
 		trimmed := strings.TrimSpace(*in.FullName)
+		if err := validateFullName(trimmed); err != nil {
+			return nil, err
+		}
 		in.FullName = &trimmed
+	}
+	if err := validatePhone(in.Phone); err != nil {
+		return nil, err
 	}
 	return s.repo.AdminUpdateUser(ctx, targetID, in)
 }
@@ -355,4 +370,3 @@ func (s *Service) VerifyAndResetPassword(ctx context.Context, rawEmail, otp, new
 	}
 	return s.repo.UpdatePasswordHash(ctx, u.ID, string(hash))
 }
-

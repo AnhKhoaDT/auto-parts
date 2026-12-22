@@ -1,6 +1,6 @@
 "use client";
 
-import { ShieldCheck, Award, CheckCircle2, ShoppingCart, Sparkles } from "lucide-react";
+import { Award, ShoppingCart } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { Product, ProductTier } from "@/lib/api";
 
@@ -24,74 +24,13 @@ export default function PartTierComparison({
 }: PartTierComparisonProps) {
   const pdict = dict.productDetail;
 
-  const baseRetail = product.retail_price;
-  const baseWholesale = product.wholesale_price;
-
-  const tiers: ProductTier[] =
-    product.tiers && product.tiers.length > 0
-      ? product.tiers
-      : [
-          {
-            id: "fallback-genuine",
-            product_id: product.id,
-            tier_key: "GENUINE",
-            name: pdict.tierGenuine,
-            badge: "Hàng Hãng",
-            brand_name: `${product.brand_name || "Toyota"} Genuine Parts`,
-            country: "Nhật Bản / Thái Lan",
-            retail_price: Math.round((baseRetail * 1.6) / 10000) * 10000,
-            wholesale_price: Math.round((baseWholesale * 1.55) / 10000) * 10000,
-            original_price: 0,
-            stock_quantity: product.stock_quantity,
-            warranty_months: 18,
-            durability: "100%",
-            description: pdict.tierGenuineDesc,
-            is_recommended: false,
-            sort_order: 1,
-          },
-          {
-            id: "fallback-oem",
-            product_id: product.id,
-            tier_key: "OEM_GENUINE",
-            name: pdict.tierOEM,
-            badge: pdict.tierBestChoice,
-            brand_name: product.brand_name || "Denso / Bosch Japan OEM",
-            country: "Nhật Bản",
-            retail_price: baseRetail,
-            wholesale_price: baseWholesale,
-            original_price: product.original_price || 0,
-            stock_quantity: product.stock_quantity,
-            warranty_months: product.warranty_months || 12,
-            durability: "99%",
-            description: pdict.tierOEMDesc,
-            is_recommended: true,
-            sort_order: 2,
-          },
-          {
-            id: "fallback-aftermarket",
-            product_id: product.id,
-            tier_key: "AFTERMARKET_PREMIUM",
-            name: pdict.tierAftermarket,
-            badge: "Tiết Kiệm",
-            brand_name: "MK Kashiyama / 555 Japan",
-            country: "Nhật Bản / Indonesia",
-            retail_price: Math.round((baseRetail * 0.65) / 10000) * 10000,
-            wholesale_price: Math.round((baseWholesale * 0.68) / 10000) * 10000,
-            original_price: 0,
-            stock_quantity: product.stock_quantity,
-            warranty_months: 6,
-            durability: "85%",
-            description: pdict.tierAftermarketDesc,
-            is_recommended: false,
-            sort_order: 3,
-          },
-        ];
-
+  const tiers: ProductTier[] = product.tiers ?? [];
+  if (tiers.length === 0) return null;
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+    <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-slate-100">
         <div>
           <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
@@ -113,7 +52,7 @@ export default function PartTierComparison({
           return (
             <div
               key={tier.id}
-              className={`rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition border ${
+              className={`rounded-xl p-4 sm:p-5 flex flex-col justify-between transition border ${
                 isSelected
                   ? "border-sky-500 bg-sky-50/30 ring-1 ring-sky-500/20 shadow-xs"
                   : "border-slate-200 bg-slate-50/50 hover:bg-slate-50"
@@ -165,7 +104,7 @@ export default function PartTierComparison({
                       {formatVnd(effectivePrice)}
                     </span>
                     {tier.original_price > effectivePrice && (
-                      <span className="text-xs text-slate-400 line-through">
+                      <span className="text-xs text-slate-500 line-through">
                         {formatVnd(tier.original_price)}
                       </span>
                     )}

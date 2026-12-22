@@ -17,11 +17,11 @@ const (
 
 // User represents an account entity stored in the database.
 type User struct {
-	ID           uuid.UUID `json:"id"`
-	Email        string    `json:"email"`
-	PasswordHash string    `json:"-"`
-	FullName     string    `json:"full_name"`
-	Phone        *string   `json:"phone,omitempty"`
+	ID            uuid.UUID `json:"id"`
+	Email         string    `json:"email"`
+	PasswordHash  string    `json:"-"`
+	FullName      string    `json:"full_name"`
+	Phone         *string   `json:"phone,omitempty"`
 	Role          Role      `json:"role"`
 	IsActive      bool      `json:"is_active"`
 	PartnerCode   *string   `json:"partner_code,omitempty"`
@@ -119,4 +119,3 @@ type PaginatedOTPs struct {
 	Limit      int                `json:"limit"`
 	TotalPages int                `json:"totalPages"`
 }
-

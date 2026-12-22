@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, ShieldAlert, Lock, ArrowRight, Loader2 } from "lucide-react";
+import { ShieldAlert, Lock, ArrowRight, Loader2 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { adminAuthApi } from "@/lib/api";
 import { useAdminAuth } from "@/features/auth/useAdminAuth";
@@ -19,6 +19,18 @@ export default function DangNhapPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (!localStorage.getItem("kv_admin_user")) return;
+    adminAuthApi
+      .getMe()
+      .then((res) => {
+        if (res.user.role === "ADMIN") {
+          setAdmin(res.user);
+          router.replace("/");
+        }
+      })
+      .catch(() => {});
+  }, [router, setAdmin]);
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
@@ -37,7 +49,6 @@ export default function DangNhapPage() {
       router.push("/");
     } catch (err: unknown) {
       const apiErr = err as { code?: string; message?: string };
-      toast.error(dict.toast.loginFailed);
       if (apiErr.code === "INVALID_CREDENTIALS") {
         setErrorMsg(dict.auth.errors.invalidCredentials);
       } else if (apiErr.code === "FORBIDDEN") {
@@ -53,7 +64,7 @@ export default function DangNhapPage() {
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 text-slate-100 antialiased">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="inline-flex items-center justify-center h-12 w-12 rounded-xl bg-sky-600 text-white font-black text-xl mb-4 shadow-lg shadow-sky-600/30">
+        <div className="inline-flex items-center justify-center h-12 w-12 rounded-lg bg-sky-600 text-white font-black text-xl mb-4 shadow-lg shadow-sky-600/30">
           <Lock className="h-6 w-6" />
         </div>
         <h1 className="text-2xl font-black tracking-tight text-white uppercase">
@@ -65,7 +76,7 @@ export default function DangNhapPage() {
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-2xl">
+        <div className="bg-slate-900 border border-slate-800 p-8 rounded-lg shadow-lg">
           {errorMsg && (
             <div className="mb-6 rounded-lg bg-red-950/80 border border-red-800 p-3.5 flex items-center gap-2.5 text-xs text-red-300">
               <ShieldAlert className="h-4 w-4 text-red-400 shrink-0" />
@@ -121,10 +132,6 @@ export default function DangNhapPage() {
             </button>
           </form>
 
-          <div className="mt-6 border-t border-slate-800 pt-4 flex items-center justify-center gap-2 text-[11px] text-slate-500">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-            <span>Xác thực an toàn RBAC với tiền tố API /admin</span>
-          </div>
         </div>
       </div>
     </div>

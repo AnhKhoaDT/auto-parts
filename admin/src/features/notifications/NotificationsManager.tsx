@@ -1,5 +1,6 @@
 "use client";
 
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useState } from "react";
 import {
   Bell,
@@ -24,6 +25,7 @@ import DateRangeFilter, {
   DEFAULT_DATE_RANGE,
   matchesDateRange,
 } from "@/components/ui/DateRangeFilter";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 export interface AdminNotification {
   id: string;
@@ -120,12 +122,12 @@ export default function NotificationsManager({
             </h2>
 
             {unreadCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+              <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                 <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
                 <span>{unreadCount} {dict.notifications.tabUnread.toLowerCase()}</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+              <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                 <span>{dict.notifications.tabRead}</span>
               </span>
@@ -139,7 +141,7 @@ export default function NotificationsManager({
             <button
               type="button"
               onClick={onMarkAllAsRead}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition cursor-pointer"
             >
               <CheckCheck className="h-4 w-4 text-sky-600" />
               <span>{dict.notifications.markAllAsRead}</span>
@@ -150,7 +152,7 @@ export default function NotificationsManager({
             <button
               type="button"
               onClick={onDeleteAll}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 font-bold text-xs transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 font-bold text-xs transition cursor-pointer"
               title={dict.notifications.deleteAll}
             >
               <Trash2 className="h-4 w-4" />
@@ -161,7 +163,7 @@ export default function NotificationsManager({
       </div>
 
       {/* Filter Tabs, Search & Date Range */}
-      <div className="space-y-3 bg-white p-3 rounded-xl border border-slate-200">
+      <div className="space-y-3 bg-white p-3 rounded-lg border border-slate-200">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {/* Status Tabs: All, Unread, Read */}
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
@@ -220,7 +222,7 @@ export default function NotificationsManager({
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pt-2 border-t border-slate-100">
           {/* Category Filters */}
-          <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+          <div className="flex flex-wrap items-center gap-1">
             <Filter className="h-3.5 w-3.5 text-slate-400 shrink-0 mr-1" />
             {[
               { id: "all", label: dict.notifications.filterAll },
@@ -251,14 +253,14 @@ export default function NotificationsManager({
 
       {/* Notifications List */}
       {filteredNotifications.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 mb-3">
+        <div className="rounded-lg border border-dashed border-slate-300 bg-white p-12 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-slate-100 text-slate-400 mb-3">
             <Bell className="h-6 w-6" />
           </div>
           <p className="text-xs font-bold text-slate-600">{dict.notifications.emptyState}</p>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+        <div className="bg-white rounded-lg border border-slate-200 divide-y divide-slate-100 overflow-hidden">
           {filteredNotifications.map((n) => (
             <div
               key={n.id}
@@ -300,7 +302,7 @@ export default function NotificationsManager({
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{n.message}</p>
+                  <p className="text-xs text-slate-500 mt-0.5 break-words">{n.message}</p>
                 </div>
               </div>
 
@@ -308,39 +310,13 @@ export default function NotificationsManager({
                 className="flex items-center gap-1 shrink-0 self-end sm:self-center"
                 onClick={(e) => e.stopPropagation()}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!n.is_read) onMarkAsRead(n.id);
-                    setSelectedNotif(n);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-sky-700 hover:bg-sky-50 inline-flex items-center gap-1 transition cursor-pointer"
-                >
-                  <span>{dict.notifications.viewDetails}</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onMarkAsRead(n.id)}
-                  title={n.is_read ? dict.notifications.markAsUnread : dict.notifications.markAsRead}
-                  className={`p-1.5 rounded-lg transition cursor-pointer ${
-                    !n.is_read
-                      ? "text-sky-700 hover:bg-sky-50"
-                      : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onDeleteNotification(n.id)}
-                  title={dict.notifications.deleteAll}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <RowActionMenu
+                  actions={[
+                    { key: "view", label: dict.notifications.viewDetails, onClick: () => { if (!n.is_read) onMarkAsRead(n.id); setSelectedNotif(n); } },
+                    { key: "read", label: n.is_read ? dict.notifications.markAsUnread : dict.notifications.markAsRead, onClick: () => onMarkAsRead(n.id) },
+                    { key: "delete", label: dict.notifications.deleteOne, danger: true, onClick: () => onDeleteNotification(n.id) },
+                  ]}
+                />
               </div>
             </div>
           ))}
@@ -349,11 +325,11 @@ export default function NotificationsManager({
 
       {/* Notification Detail Modal */}
       {selectedNotif && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5">
+        <ModalOverlay onClose={() => setSelectedNotif(null)}>
+          <div className="bg-white rounded-lg max-w-lg w-full p-6 sm:p-7 shadow-lg border border-slate-200 space-y-5">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center shrink-0">
+                <div className="h-10 w-10 rounded-lg bg-sky-50 border border-sky-100 flex items-center justify-center shrink-0">
                   {getTypeIcon(selectedNotif.type)}
                 </div>
                 <div>
@@ -387,7 +363,7 @@ export default function NotificationsManager({
               <h3 className="text-base font-black text-slate-900 leading-snug">
                 {selectedNotif.title}
               </h3>
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
+              <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
                 {selectedNotif.message}
               </div>
             </div>
@@ -396,7 +372,7 @@ export default function NotificationsManager({
               <button
                 type="button"
                 onClick={() => setSelectedNotif(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs transition cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs transition cursor-pointer"
               >
                 {dict.notifications.closeDetail}
               </button>
@@ -408,7 +384,7 @@ export default function NotificationsManager({
                     setSelectedNotif(null);
                     onNavigateTab(tab);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition cursor-pointer shadow-xs"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition cursor-pointer shadow-xs"
                 >
                   <span>{dict.notifications.goToSection}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -416,7 +392,7 @@ export default function NotificationsManager({
               )}
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   );

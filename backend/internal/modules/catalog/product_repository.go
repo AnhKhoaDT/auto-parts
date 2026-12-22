@@ -8,7 +8,10 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
+	"autoparts-backend/internal/platform/slug"
+
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // ListProducts queries spare parts filtered by vehicle compatibility, category, brand, or search.
@@ -51,7 +54,7 @@ func (r *pgRepo) ListProducts(ctx context.Context, f ProductFilter) ([]Product, 
 	}
 	defer rows.Close()
 
-	var products []Product
+	products := []Product{}
 	for rows.Next() {
 		var p Product
 		if err := rows.Scan(
@@ -91,6 +94,7 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 			SELECT COUNT(*)
 			FROM products p
 			WHERE ($1::uuid IS NULL OR p.category_id = $1)
+			  AND ($4::uuid IS NULL OR p.brand_id = $4)
 			  AND ($2 = '' OR (
 				($2 = 'OUT' AND p.stock_quantity <= 0) OR
 				($2 = 'LOW' AND p.stock_quantity > 0 AND p.stock_quantity <= p.min_stock_threshold) OR
@@ -98,7 +102,7 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 			  ))
 			  AND ($3 = '' OR p.name ILIKE '%' || $3 || '%' OR p.oem_number ILIKE '%' || $3 || '%' OR p.sku ILIKE '%' || $3 || '%' OR p.warehouse_location ILIKE '%' || $3 || '%')
 		`
-		if err := r.pool.QueryRow(ctx, countQuery, f.CategoryID, f.StockStatus, f.Search).Scan(&total); err != nil {
+		if err := r.pool.QueryRow(ctx, countQuery, f.CategoryID, f.StockStatus, f.Search, f.BrandID).Scan(&total); err != nil {
 			countErr = fmt.Errorf("count admin products: %w", err)
 		}
 	}()
@@ -116,6 +120,7 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 			JOIN brands b ON p.brand_id = b.id
 			JOIN categories c ON p.category_id = c.id
 			WHERE ($1::uuid IS NULL OR p.category_id = $1)
+			  AND ($6::uuid IS NULL OR p.brand_id = $6)
 			  AND ($2 = '' OR (
 				($2 = 'OUT' AND p.stock_quantity <= 0) OR
 				($2 = 'LOW' AND p.stock_quantity > 0 AND p.stock_quantity <= p.min_stock_threshold) OR
@@ -125,7 +130,7 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 			ORDER BY p.updated_at DESC
 			LIMIT $4 OFFSET $5
 		`
-		rows, err := r.pool.Query(ctx, dataQuery, f.CategoryID, f.StockStatus, f.Search, f.Limit, offset)
+		rows, err := r.pool.Query(ctx, dataQuery, f.CategoryID, f.StockStatus, f.Search, f.Limit, offset, f.BrandID)
 		if err != nil {
 			listErr = fmt.Errorf("query admin products: %w", err)
 			return
@@ -263,13 +268,25 @@ func (r *pgRepo) AdjustProductStock(ctx context.Context, id uuid.UUID, in Adjust
 		WHERE id = $1
 		RETURNING id
 	`
+	adjusted, err := r.adjustTierStock(ctx, id, in)
+	if err != nil {
+		return nil, err
+	}
+	if adjusted {
+		in.StockQuantity, in.Delta = nil, nil
+	}
 	var updatedID uuid.UUID
-	err := r.pool.QueryRow(ctx, query, id, in.StockQuantity, in.Delta, in.WarehouseLocation, in.MinStockThreshold).Scan(&updatedID)
+	err = r.pool.QueryRow(ctx, query, id, in.StockQuantity, in.Delta, in.WarehouseLocation, in.MinStockThreshold).Scan(&updatedID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrProductNotFound
 		}
 		return nil, fmt.Errorf("adjust product stock: %w", err)
+	}
+	if adjusted {
+		if err := r.syncProductStock(ctx, updatedID); err != nil {
+			return nil, err
+		}
 	}
 	return r.getAdminProductByID(ctx, updatedID)
 }
@@ -445,6 +462,10 @@ func (r *pgRepo) UpsertCompatibility(ctx context.Context, productID uuid.UUID, i
 	`
 	_, err := r.pool.Exec(ctx, query, productID, in.VehicleID, in.Position, in.Notes)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return ErrNotFound
+		}
 		return fmt.Errorf("upsert compatibility: %w", err)
 	}
 	return nil
@@ -607,7 +628,14 @@ func (r *pgRepo) CreateProductTier(ctx context.Context, productID uuid.UUID, in 
 		&t.WarrantyMonths, &t.Durability, &t.Description, &t.IsRecommended, &t.SortOrder,
 	)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return nil, ErrProductNotFound
+		}
 		return nil, fmt.Errorf("create product tier: %w", err)
+	}
+	if err := r.syncProductStock(ctx, t.ProductID); err != nil {
+		return nil, err
 	}
 	return &t, nil
 }
@@ -636,18 +664,92 @@ func (r *pgRepo) UpdateProductTier(ctx context.Context, tierID uuid.UUID, in Ups
 		&t.WarrantyMonths, &t.Durability, &t.Description, &t.IsRecommended, &t.SortOrder,
 	)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
 		return nil, fmt.Errorf("update product tier: %w", err)
+	}
+	if err := r.syncProductStock(ctx, t.ProductID); err != nil {
+		return nil, err
 	}
 	return &t, nil
 }
 
 // DeleteProductTier removes a tier row by ID.
 func (r *pgRepo) DeleteProductTier(ctx context.Context, tierID uuid.UUID) error {
-	_, err := r.pool.Exec(ctx, `DELETE FROM product_tiers WHERE id = $1`, tierID)
+	var productID uuid.UUID
+	err := r.pool.QueryRow(ctx, `DELETE FROM product_tiers WHERE id = $1 RETURNING product_id`, tierID).Scan(&productID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return fmt.Errorf("delete product tier: %w", err)
 	}
+	return r.syncProductStock(ctx, productID)
+}
+
+// syncProductStock sets products.stock_quantity to the sum of its tiers when it has any.
+func (r *pgRepo) syncProductStock(ctx context.Context, productID uuid.UUID) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE products SET stock_quantity = (SELECT SUM(stock_quantity) FROM product_tiers WHERE product_id = $1), updated_at = NOW()
+		WHERE id = $1 AND EXISTS (SELECT 1 FROM product_tiers WHERE product_id = $1)`, productID)
+	if err != nil {
+		return fmt.Errorf("sync product stock: %w", err)
+	}
 	return nil
+}
+
+// adjustTierStock moves a tiered product to a new total by editing its tiers in order.
+func (r *pgRepo) adjustTierStock(ctx context.Context, id uuid.UUID, in AdjustStockInput) (bool, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx) // nolint:errcheck
+	rows, err := tx.Query(ctx, `SELECT id, stock_quantity FROM product_tiers WHERE product_id = $1 ORDER BY sort_order, id FOR UPDATE`, id)
+	if err != nil {
+		return false, fmt.Errorf("load tiers: %w", err)
+	}
+	var ids []uuid.UUID
+	var qty []int
+	sum := 0
+	for rows.Next() {
+		var tid uuid.UUID
+		var q int
+		if err := rows.Scan(&tid, &q); err != nil {
+			rows.Close()
+			return false, fmt.Errorf("scan tier: %w", err)
+		}
+		ids, qty, sum = append(ids, tid), append(qty, q), sum+q
+	}
+	rows.Close()
+	if len(ids) == 0 || (in.StockQuantity == nil && in.Delta == nil) {
+		return false, nil
+	}
+	target := sum
+	if in.StockQuantity != nil {
+		target = *in.StockQuantity
+	} else {
+		target = sum + *in.Delta
+	}
+	if target < 0 {
+		target = 0
+	}
+	diff := target - sum
+	if diff > 0 {
+		qty[0] += diff
+	}
+	for i := 0; diff < 0 && i < len(qty); i++ {
+		cut := min(qty[i], -diff)
+		qty[i] -= cut
+		diff += cut
+	}
+	for i, tid := range ids {
+		if _, err := tx.Exec(ctx, `UPDATE product_tiers SET stock_quantity = $2, updated_at = NOW() WHERE id = $1`, tid, qty[i]); err != nil {
+			return false, fmt.Errorf("update tier stock: %w", err)
+		}
+	}
+	return true, tx.Commit(ctx)
 }
 
 // ListRelatedProducts returns other parts in the same category, excluding current product.
@@ -674,7 +776,7 @@ func (r *pgRepo) ListRelatedProducts(ctx context.Context, categoryID uuid.UUID, 
 	}
 	defer rows.Close()
 
-	var products []Product
+	products := []Product{}
 	for rows.Next() {
 		var p Product
 		if err := rows.Scan(
@@ -688,4 +790,120 @@ func (r *pgRepo) ListRelatedProducts(ctx context.Context, categoryID uuid.UUID, 
 		products = append(products, p)
 	}
 	return products, nil
+}
+
+// BulkImportProducts upserts spare part rows matched by SKU and returns per-row errors.
+func (r *pgRepo) BulkImportProducts(ctx context.Context, rows []ImportProductRow) (*ImportProductsResult, error) {
+	result := &ImportProductsResult{Errors: make([]ImportProductError, 0)}
+	brands := make(map[string]uuid.UUID)
+	if bRows, err := r.pool.Query(ctx, `SELECT id, LOWER(name), LOWER(slug) FROM brands`); err == nil {
+		for bRows.Next() {
+			var id uuid.UUID
+			var name, slug string
+			if err := bRows.Scan(&id, &name, &slug); err == nil {
+				brands[name] = id
+				brands[slug] = id
+			}
+		}
+		bRows.Close()
+	}
+
+	cats := make(map[string]uuid.UUID)
+	if cRows, err := r.pool.Query(ctx, `SELECT id, LOWER(name), LOWER(slug) FROM categories`); err == nil {
+		for cRows.Next() {
+			var id uuid.UUID
+			var name, slug string
+			if err := cRows.Scan(&id, &name, &slug); err == nil {
+				cats[name] = id
+				cats[slug] = id
+			}
+		}
+		cRows.Close()
+	}
+
+	for _, row := range rows {
+		sku := strings.TrimSpace(row.SKU)
+		oem := strings.TrimSpace(row.OEMNumber)
+		name := strings.TrimSpace(row.Name)
+		if sku == "" || oem == "" || name == "" {
+			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: "missing sku, oem_number, or name"})
+			continue
+		}
+		if row.RetailPrice < 0 || row.StockQuantity < 0 {
+			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: "price and stock cannot be negative"})
+			continue
+		}
+		brandID, ok := brands[strings.ToLower(strings.TrimSpace(row.Brand))]
+		if !ok {
+			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: "brand not found: " + row.Brand})
+			continue
+		}
+		catID, ok := cats[strings.ToLower(strings.TrimSpace(row.Category))]
+		if !ok {
+			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: "category not found: " + row.Category})
+			continue
+		}
+		grade := strings.ToUpper(strings.TrimSpace(row.Grade))
+		if grade == "" {
+			grade = "OEM"
+		}
+		wholesale := row.WholesalePrice
+		if wholesale <= 0 {
+			wholesale = row.RetailPrice
+		}
+		warranty := row.WarrantyMonths
+		if warranty <= 0 {
+			warranty = 12
+		}
+
+		var existingID uuid.UUID
+		err := r.pool.QueryRow(ctx, `SELECT id FROM products WHERE sku = $1 LIMIT 1`, sku).Scan(&existingID)
+		if err == nil {
+			if _, uErr := r.pool.Exec(
+				ctx,
+				`UPDATE products
+				 SET oem_number = $2, name = $3, brand_id = $4, category_id = $5, grade = $6,
+				     retail_price = $7, wholesale_price = $8, stock_quantity = $9,
+				     warehouse_location = $10, warranty_months = $11, updated_at = NOW()
+				 WHERE id = $1`,
+				existingID, oem, name, brandID, catID, grade,
+				row.RetailPrice, wholesale, row.StockQuantity,
+				strings.TrimSpace(row.WarehouseLocation), warranty,
+			); uErr != nil {
+				result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: uErr.Error()})
+				continue
+			}
+			result.Updated++
+			continue
+		}
+
+		slug := slugifyProduct(name, sku)
+		if _, iErr := r.pool.Exec(
+			ctx,
+			`INSERT INTO products (
+				id, oem_number, sku, name, slug, brand_id, category_id, grade,
+				retail_price, wholesale_price, original_price, stock_quantity,
+				warehouse_location, warranty_months, is_active, created_at, updated_at
+			) VALUES (
+				$1, $2, $3, $4, $5, $6, $7, $8,
+				$9, $10, $11, $12,
+				$13, $14, true, NOW(), NOW()
+			)`,
+			uuid.New(), oem, sku, name, slug, brandID, catID, grade,
+			row.RetailPrice, wholesale, row.RetailPrice, row.StockQuantity,
+			strings.TrimSpace(row.WarehouseLocation), warranty,
+		); iErr != nil {
+			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: iErr.Error()})
+			continue
+		}
+		result.Created++
+	}
+	return result, nil
+}
+
+func slugifyProduct(name, sku string) string {
+	if out := slug.Make(name + " " + sku); out != "" {
+		return out
+	}
+	return strings.ToLower(sku)
 }

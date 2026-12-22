@@ -8,9 +8,17 @@ import (
 
 // StreamEvent represents a realtime chat payload pushed over SSE.
 type StreamEvent struct {
-	Type         string        `json:"type"`
-	Conversation *Conversation `json:"conversation,omitempty"`
-	Message      *Message      `json:"message,omitempty"`
+	Type         string          `json:"type"`
+	Conversation *Conversation   `json:"conversation,omitempty"`
+	Message      *Message        `json:"message,omitempty"`
+	RmaUpdate    *RmaUpdateEvent `json:"rma_update,omitempty"`
+}
+
+// RmaUpdateEvent carries an RMA status change pushed to the customer.
+type RmaUpdateEvent struct {
+	RMACode string `json:"rma_code"`
+	Status  string `json:"status"`
+	Note    string `json:"note,omitempty"`
 }
 
 // Hub manages active SSE subscribers for storefront users and admins.
@@ -84,6 +92,37 @@ func (h *Hub) Publish(userID uuid.UUID, conv *Conversation, msg *Message) {
 		select {
 		case ch <- evt:
 		default:
+		}
+	}
+}
+
+// PublishRmaUpdate pushes an RMA status change event to a specific user and all admins.
+func (h *Hub) PublishRmaUpdate(userID uuid.UUID, rmaCode, status, note string) {
+	if h == nil {
+		return
+	}
+	evt := StreamEvent{
+		Type: "rma_update",
+		RmaUpdate: &RmaUpdateEvent{
+			RMACode: rmaCode,
+			Status:  status,
+			Note:    note,
+		},
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for ch := range h.adminSubs {
+		select {
+		case ch <- evt:
+		default:
+		}
+	}
+	if userID != uuid.Nil {
+		for ch := range h.userSubs[userID] {
+			select {
+			case ch <- evt:
+			default:
+			}
 		}
 	}
 }

@@ -74,6 +74,15 @@ func (r *Repository) DeleteAllNotifications(ctx context.Context) error {
 	return err
 }
 
+// InsertNotification creates a new admin notification record.
+func (r *Repository) InsertNotification(ctx context.Context, notifType, title, message, linkTab string) error {
+	_, err := r.pool.Exec(ctx,
+		`INSERT INTO admin_notifications (type, title, message, link_tab) VALUES ($1, $2, $3, $4)`,
+		notifType, title, message, linkTab,
+	)
+	return err
+}
+
 // AdminListNotifications returns persisted notifications.
 func (h *Handler) AdminListNotifications(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())

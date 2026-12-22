@@ -1,9 +1,12 @@
 "use client";
 
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState, useTransition } from "react";
-import { Plus, Edit2, Trash2, CheckCircle2, XCircle, Megaphone, X, ShieldCheck, Search } from "lucide-react";
+import { Plus, CheckCircle2, XCircle, Megaphone, X, ShieldCheck, Search } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { adminBannerApi, MarketingBanner } from "@/lib/api";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
+import { toast } from "@/components/ui/ToastProvider";
 
 interface BannersManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -13,6 +16,8 @@ interface BannersManagerProps {
 export default function BannersManager({ dict }: BannersManagerProps) {
   const [banners, setBanners] = useState<MarketingBanner[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [editingBanner, setEditingBanner] = useState<MarketingBanner | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -29,10 +34,11 @@ export default function BannersManager({ dict }: BannersManagerProps) {
   const fetchBanners = async () => {
     try {
       setIsLoading(true);
+      setLoadError(false);
       const res = await adminBannerApi.getBanners();
       setBanners(res.banners || []);
     } catch {
-      // Keep existing banners on network or authorization failure
+      setLoadError(true);
     } finally {
       setIsLoading(false);
     }
@@ -44,7 +50,7 @@ export default function BannersManager({ dict }: BannersManagerProps) {
 
   const handleOpenCreateModal = () => {
     setEditingBanner(null);
-    setFormBadge("100% Phụ tùng chuẩn mã OEM & Bảo hành điện tử");
+    setFormBadge("");
     setFormTitle("");
     setFormSubtitle("");
     setFormLinkUrl("/phu-tung");
@@ -72,23 +78,33 @@ export default function BannersManager({ dict }: BannersManagerProps) {
         prev.map((item) => (item.id === b.id ? { ...item, is_active: nextActive } : item))
       );
     } catch {
-      // Toggle failure handled silently
+      toast.error(dict.banners.errorToast);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm(dict.banners.deleteConfirm)) return;
+    if (pendingDeleteId !== id) {
+      setPendingDeleteId(id);
+      setTimeout(() => setPendingDeleteId((cur) => (cur === id ? null : cur)), 4000);
+      return;
+    }
+    setPendingDeleteId(null);
     try {
       await adminBannerApi.deleteBanner(id);
       setBanners((prev) => prev.filter((b) => b.id !== id));
+      toast.success(dict.banners.deleteSuccess);
     } catch {
-      // Deletion error handled silently
+      toast.error(dict.banners.errorToast);
     }
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) return;
+    if (!/^(\/|https?:\/\/)/.test(formLinkUrl.trim())) {
+      toast.error(dict.banners.linkInvalid);
+      return;
+    }
 
     startTransition(async () => {
       try {
@@ -104,6 +120,7 @@ export default function BannersManager({ dict }: BannersManagerProps) {
           setBanners((prev) =>
             prev.map((b) => (b.id === editingBanner.id ? res.banner : b))
           );
+          toast.success(dict.banners.updateSuccess);
         } else {
           const res = await adminBannerApi.createBanner({
             badge: formBadge.trim(),
@@ -116,10 +133,11 @@ export default function BannersManager({ dict }: BannersManagerProps) {
             is_active: formIsActive,
           });
           setBanners((prev) => [...prev, res.banner]);
+          toast.success(dict.banners.createSuccess);
         }
         setIsModalOpen(false);
       } catch {
-        // Submission failure handled silently
+        toast.error(dict.banners.errorToast);
       }
     });
   };
@@ -147,7 +165,7 @@ export default function BannersManager({ dict }: BannersManagerProps) {
         </div>
         <button
           onClick={handleOpenCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition shadow-xs shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shadow-xs shrink-0 cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           {dict.banners.addBanner}
@@ -178,11 +196,13 @@ export default function BannersManager({ dict }: BannersManagerProps) {
       </div>
 
       {/* Banners Content: Responsive Table on Desktop + Adaptive Cards on Mobile */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         {/* Mobile View (< 640px) */}
         <div className="block sm:hidden divide-y divide-slate-100">
           {isLoading ? (
-            <div className="py-12 text-center text-slate-400">...</div>
+            <div className="py-12 text-center text-slate-400">{dict.auth.loading}</div>
+          ) : loadError ? (
+            <div className="py-12 text-center text-red-600 text-xs">{dict.banners.loadError} <button type="button" onClick={fetchBanners} className="font-bold underline cursor-pointer">{dict.banners.retry}</button></div>
           ) : filteredBanners.length === 0 ? (
             <div className="py-12 text-center text-slate-400 text-xs px-4">
               {dict.banners.empty}
@@ -216,21 +236,23 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                       )}
                     </button>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleOpenEditModal(b)}
-                      className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                      title={dict.banners.edit}
-                    >
-                      <Edit2 className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(b.id)}
-                      className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                      title={dict.banners.delete}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                  <div className="flex items-center justify-end gap-1.5">
+                    {pendingDeleteId === b.id && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(b.id)}
+                        autoFocus
+                        className="min-h-[32px] px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                      >
+                        {dict.banners.confirmDelete}
+                      </button>
+                    )}
+                    <RowActionMenu
+                      actions={[
+                        { key: "edit", label: dict.banners.edit, onClick: () => handleOpenEditModal(b) },
+                        { key: "delete", label: dict.banners.delete, danger: true, hidden: pendingDeleteId === b.id, onClick: () => handleDelete(b.id) },
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -277,7 +299,16 @@ export default function BannersManager({ dict }: BannersManagerProps) {
               {isLoading ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
-                    ...
+                    {dict.auth.loading}
+                  </td>
+                </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-red-600">
+                    {dict.banners.loadError}{" "}
+                    <button type="button" onClick={fetchBanners} className="font-bold underline cursor-pointer">
+                      {dict.banners.retry}
+                    </button>
                   </td>
                 </tr>
               ) : filteredBanners.length === 0 ? (
@@ -293,9 +324,9 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                       #{b.display_order}
                     </td>
                     <td className="py-3.5 px-4 min-w-[200px]">
-                      <div className="font-bold text-slate-900 line-clamp-1">{b.title}</div>
+                      <div className="font-bold text-slate-900">{b.title}</div>
                       {b.subtitle && (
-                        <div className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                        <div className="text-[11px] text-slate-500 mt-0.5">
                           {b.subtitle}
                         </div>
                       )}
@@ -332,20 +363,22 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => handleOpenEditModal(b)}
-                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                          title={dict.banners.edit}
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(b.id)}
-                          className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                          title={dict.banners.delete}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {pendingDeleteId === b.id && (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(b.id)}
+                            autoFocus
+                            className="min-h-[32px] px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                          >
+                            {dict.banners.confirmDelete}
+                          </button>
+                        )}
+                        <RowActionMenu
+                          actions={[
+                            { key: "edit", label: dict.banners.edit, onClick: () => handleOpenEditModal(b) },
+                            { key: "delete", label: dict.banners.delete, danger: true, hidden: pendingDeleteId === b.id, onClick: () => handleDelete(b.id) },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -358,8 +391,8 @@ export default function BannersManager({ dict }: BannersManagerProps) {
 
       {/* Create / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
+        <ModalOverlay onClose={() => setIsModalOpen(false)}>
+          <div className="bg-white rounded-lg max-w-xl w-full p-6 sm:p-8 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-black uppercase text-slate-900 tracking-wider flex items-center gap-2">
                 <Megaphone className="h-4 w-4 text-sky-600" />
@@ -379,9 +412,10 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                 <label className="block font-bold text-slate-700 mb-1">{dict.banners.badge}</label>
                 <input
                   type="text"
+                  maxLength={80}
                   value={formBadge}
                   onChange={(e) => setFormBadge(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
                 />
               </div>
 
@@ -390,9 +424,10 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                 <input
                   type="text"
                   required
+                  maxLength={120}
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
                 />
               </div>
 
@@ -400,9 +435,10 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                 <label className="block font-bold text-slate-700 mb-1">{dict.banners.subtitleLabel}</label>
                 <textarea
                   rows={2}
+                  maxLength={300}
                   value={formSubtitle}
                   onChange={(e) => setFormSubtitle(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
                 />
               </div>
 
@@ -411,9 +447,10 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                   <label className="block font-bold text-slate-700 mb-1">{dict.banners.linkUrl}</label>
                   <input
                     type="text"
+                    maxLength={300}
                     value={formLinkUrl}
                     onChange={(e) => setFormLinkUrl(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono"
                   />
                 </div>
                 <div>
@@ -423,7 +460,7 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                     min={1}
                     value={formOrder}
                     onChange={(e) => setFormOrder(Number(e.target.value) || 1)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono"
                   />
                 </div>
               </div>
@@ -436,7 +473,7 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                   onChange={(e) => setFormIsActive(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
                 />
-                <label htmlFor="bannerActiveCheckbox" className="font-bold text-slate-700 cursor-pointer">
+                <label htmlFor="bannerActiveCheckbox" className="flex flex-1 min-h-[44px] items-center font-bold text-slate-700 cursor-pointer">
                   {dict.banners.active}
                 </label>
               </div>
@@ -446,7 +483,7 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                 <div className="text-[11px] font-bold uppercase text-slate-400 mb-2">
                   {dict.banners.preview}
                 </div>
-                <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-sky-950 text-white shadow-md">
+                <div className="p-5 rounded-lg bg-slate-900 text-white">
                   {formBadge && (
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium bg-emerald-950/80 text-emerald-400 border border-emerald-500/30 mb-3">
                       <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -454,10 +491,10 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                     </div>
                   )}
                   <h4 className="text-base sm:text-lg font-black tracking-tight text-white mb-1.5">
-                    {formTitle || "..."}
+                    {formTitle}
                   </h4>
                   <p className="text-xs text-slate-300 line-clamp-2">
-                    {formSubtitle || "..."}
+                    {formSubtitle}
                   </p>
                 </div>
               </div>
@@ -467,21 +504,21 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold rounded-xl transition cursor-pointer"
+                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold rounded-lg transition cursor-pointer"
                 >
                   {dict.banners.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={isPending || !formTitle.trim()}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-xl transition cursor-pointer shadow-xs"
+                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-lg transition cursor-pointer shadow-xs"
                 >
                   {dict.banners.save}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   );

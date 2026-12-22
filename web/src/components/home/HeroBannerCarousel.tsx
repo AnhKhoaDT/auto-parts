@@ -9,10 +9,9 @@ import {
   Info,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
-import { catalogApi, MarketingBanner, Vehicle } from "@/lib/api";
+import { MarketingBanner, Vehicle } from "@/lib/api";
 
 interface HeroBannerCarouselProps {
   dict: ReturnType<typeof getDictionary>;
@@ -31,69 +30,22 @@ interface HeroBannerCarouselProps {
   initialVehicles?: Vehicle[];
 }
 
-// Fallback seed vehicles if catalog API is temporarily unreachable
-const defaultVehicles: Vehicle[] = [
-  { id: "v1", make: "Toyota", model: "Vios", year_from: 2018, year_to: 2024, engine: "1.5L 2NR-FE (Xăng)", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v2", make: "Toyota", model: "Corolla Cross", year_from: 2020, year_to: 2024, engine: "1.8L 2ZR-FE / Hybrid", fuel_type: "HYBRID", created_at: "" },
-  { id: "v3", make: "Toyota", model: "Camry", year_from: 2019, year_to: 2024, engine: "2.0L / 2.5L Dynamic Force", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v4", make: "Toyota", model: "Fortuner", year_from: 2017, year_to: 2024, engine: "2.4L Diesel 2GD-FTV", fuel_type: "DIESEL", created_at: "" },
-  { id: "v5", make: "Honda", model: "City", year_from: 2020, year_to: 2024, engine: "1.5L L15B DOHC i-VTEC", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v6", make: "Honda", model: "CR-V", year_from: 2018, year_to: 2024, engine: "1.5L VTEC Turbo L15BG", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v7", make: "Honda", model: "Civic", year_from: 2019, year_to: 2024, engine: "1.5L Turbo Earth Dreams", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v8", make: "Mazda", model: "Mazda 3", year_from: 2019, year_to: 2024, engine: "1.5L SkyActiv-G", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v9", make: "Mazda", model: "CX-5", year_from: 2018, year_to: 2024, engine: "2.0L / 2.5L SkyActiv-G", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v10", make: "Hyundai", model: "Accent", year_from: 2018, year_to: 2024, engine: "1.4L Kappa MPI", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v11", make: "Hyundai", model: "Santa Fe", year_from: 2019, year_to: 2024, engine: "2.2L SmartStream Diesel", fuel_type: "DIESEL", created_at: "" },
-  { id: "v12", make: "Kia", model: "Seltos", year_from: 2020, year_to: 2024, engine: "1.4L Turbo Kappa", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v13", make: "Kia", model: "K3", year_from: 2021, year_to: 2024, engine: "1.6L Gamma MPI", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v14", make: "Ford", model: "Ranger", year_from: 2018, year_to: 2024, engine: "2.0L Single/Bi-Turbo Diesel", fuel_type: "DIESEL", created_at: "" },
-  { id: "v15", make: "Mitsubishi", model: "Xpander", year_from: 2018, year_to: 2024, engine: "1.5L MIVEC 4A91", fuel_type: "GASOLINE", created_at: "" },
-  { id: "v16", make: "Mercedes-Benz", model: "C-Class", year_from: 2019, year_to: 2024, engine: "C200 / C300 2.0L Turbo", fuel_type: "GASOLINE", created_at: "" },
-];
-
-// Default 3 promotional banners for high-impact rotating hero carousel
+// Single empty banner: text falls back to the localized hero dictionary.
 const DEFAULT_BANNERS: MarketingBanner[] = [
   {
-    id: "banner-1",
-    badge: "100% Phụ tùng chuẩn mã OEM & Bảo hành điện tử",
-    title: "Tra Cứu Phụ Tùng Theo Số VIN & Mã Kỹ Thuật",
-    subtitle: "Tìm kiếm chính xác linh kiện xe hơi theo Hãng, Dòng xe, Mã phụ tùng gốc hoặc quét camera số khung.",
+    id: "banner-default",
+    badge: "",
+    title: "",
+    subtitle: "",
     link_url: "/phu-tung",
     image_url: "",
-    gradient_style: "from-slate-900 via-slate-800 to-sky-950",
+    gradient_style: "",
     is_active: true,
     display_order: 1,
     created_at: "",
     updated_at: "",
   },
-  {
-    id: "banner-2",
-    badge: "Ưu đãi Gara & Xưởng sửa chữa toàn quốc",
-    title: "Bảng Giá Sỉ Phụ Tùng OEM & Chiết Khấu Công Nợ",
-    subtitle: "Giao hỏa tốc nội thành 2H, cam kết nguồn hàng Denso, Bosch, Brembo, Aisin chính ngạch đầy đủ VAT.",
-    link_url: "/phu-tung",
-    image_url: "",
-    gradient_style: "from-slate-900 via-slate-800 to-sky-950",
-    is_active: true,
-    display_order: 2,
-    created_at: "",
-    updated_at: "",
-  },
-  {
-    id: "banner-3",
-    badge: "Giải pháp số hóa tra cứu EPC theo số khung",
-    title: "Bảo Hành Điện Tử Kích Hoạt Bằng Tem Mã QR",
-    subtitle: "Tra cứu lịch sử bảo dưỡng, chu kỳ thay thế phụ tùng định kỳ và kiểm tra xuất xứ phụ tùng tức thì.",
-    link_url: "/ho-so?tab=maintenance",
-    image_url: "",
-    gradient_style: "from-slate-900 via-slate-800 to-sky-950",
-    is_active: true,
-    display_order: 3,
-    created_at: "",
-    updated_at: "",
-  },
 ];
-
 // HeroBannerCarousel renders an admin-controlled promotional slider paired with a cascading vehicle filter.
 export default function HeroBannerCarousel({
   dict,
@@ -112,28 +64,17 @@ export default function HeroBannerCarousel({
   initialVehicles,
 }: HeroBannerCarouselProps) {
   const initialBannerList =
-    initialBanners && initialBanners.length >= 2
-      ? initialBanners
-      : initialBanners && initialBanners.length === 1
-      ? [initialBanners[0], DEFAULT_BANNERS[1], DEFAULT_BANNERS[2]]
-      : DEFAULT_BANNERS;
-
+    initialBanners && initialBanners.length > 0 ? initialBanners : DEFAULT_BANNERS;
   const [banners, setBanners] = useState<MarketingBanner[]>(initialBannerList);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [apiVehicles, setApiVehicles] = useState<Vehicle[]>(
-    initialVehicles && initialVehicles.length > 0 ? initialVehicles : defaultVehicles
+    initialVehicles ?? []
   );
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    if (initialBanners && initialBanners.length > 0) {
-      if (initialBanners.length >= 2) {
-        setBanners(initialBanners);
-      } else {
-        setBanners([initialBanners[0], DEFAULT_BANNERS[1], DEFAULT_BANNERS[2]]);
-      }
-    }
+    if (initialBanners && initialBanners.length > 0) setBanners(initialBanners);
     if (initialVehicles && initialVehicles.length > 0) {
       setApiVehicles(initialVehicles);
     }
@@ -162,14 +103,16 @@ export default function HeroBannerCarousel({
     setCurrentSlide((prev) => (prev + 1) % banners.length);
   };
 
-  const allVehicles = apiVehicles.length > 0 ? apiVehicles : defaultVehicles;
+  const allVehicles = apiVehicles;
 
-  const availableYears = [
-    "2026", "2025", "2024", "2023", "2022", "2021",
-    "2020", "2019", "2018", "2017", "2016", "2015",
-    "2014", "2013", "2012", "2011", "2010",
-  ];
-
+  // Years come from the fetched vehicle ranges, newest first.
+  const availableYears = (() => {
+    const set = new Set<string>();
+    allVehicles.forEach((v) => {
+      for (let y = v.year_from; y <= v.year_to; y++) set.add(String(y));
+    });
+    return Array.from(set).sort((x, y) => Number(y) - Number(x));
+  })();
   const availableMakes = Array.from(new Set(allVehicles.map((v) => v.make)));
 
   const availableModels = selectedMake
@@ -226,7 +169,7 @@ export default function HeroBannerCarousel({
       <div
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
-        className="relative rounded-2xl bg-slate-900 text-white shadow-sm overflow-hidden group min-h-[210px] sm:min-h-[240px] flex items-center border border-slate-800"
+        className="relative rounded-xl bg-slate-900 text-white shadow-sm overflow-hidden group min-h-[210px] sm:min-h-[240px] flex items-center border border-slate-800"
       >
         {/* Sliding Track for Smooth Horizontal Transition */}
         <div
@@ -238,7 +181,7 @@ export default function HeroBannerCarousel({
             const title = b.title || dict.hero.title;
             const subtitle = b.subtitle || dict.hero.subtitle;
             const link = b.link_url || "/phu-tung";
-            const slideBg = idx === 1 ? "bg-sky-900" : idx === 2 ? "bg-slate-800" : "bg-slate-900";
+            const slideBg = "bg-slate-900";
 
             return (
               <div
@@ -293,17 +236,21 @@ export default function HeroBannerCarousel({
             </button>
 
             {/* Slide Dots Indicator */}
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 z-20">
+            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 flex items-center z-20">
               {banners.map((_, idx) => (
                 <button
                   key={idx}
                   type="button"
                   onClick={() => setCurrentSlide(idx)}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
-                    currentSlide === idx ? "w-8 bg-sky-400" : "w-2 bg-slate-600 hover:bg-slate-400"
-                  }`}
+                  className="group flex h-11 min-w-[44px] items-center justify-center cursor-pointer"
                   aria-label={`Go to slide ${idx + 1}`}
-                />
+                >
+                  <span
+                    className={`block h-2 rounded-full transition-all ${
+                      currentSlide === idx ? "w-8 bg-sky-400" : "w-2 bg-slate-600 group-hover:bg-slate-400"
+                    }`}
+                  />
+                </button>
               ))}
             </div>
           </>
@@ -313,7 +260,7 @@ export default function HeroBannerCarousel({
       {/* 02. Cascading 4-Step Vehicle Fitment Filter Widget */}
       <form
         onSubmit={onApplyVehicle}
-        className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs"
+        className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
           <div className="flex items-center gap-2">
@@ -343,6 +290,7 @@ export default function HeroBannerCarousel({
               </label>
             </div>
             <select
+              aria-label={dict.vehicleFilter.selectYear}
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}
               className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white transition"
@@ -366,6 +314,7 @@ export default function HeroBannerCarousel({
               </label>
             </div>
             <select
+              aria-label={dict.vehicleFilter.selectMake}
               value={selectedMake}
               onChange={(e) => handleMakeChange(e.target.value)}
               className="w-full min-h-[42px] rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-800 font-semibold focus:outline-none focus:border-sky-600 focus:bg-white transition"
@@ -384,26 +333,27 @@ export default function HeroBannerCarousel({
             <div className="flex items-center gap-1.5 mb-1.5">
               <span
                 className={`inline-flex items-center justify-center h-4 w-4 rounded-full text-[10px] font-black text-white shrink-0 ${
-                  selectedMake ? "bg-slate-900" : "bg-slate-300"
+                  selectedMake ? "bg-slate-900" : "bg-slate-500"
                 }`}
               >
                 3
               </span>
               <label
                 className={`text-[11px] font-bold uppercase tracking-wider ${
-                  selectedMake ? "text-slate-700" : "text-slate-400"
+                  selectedMake ? "text-slate-700" : "text-slate-500"
                 }`}
               >
                 {dict.vehicleFilter.selectModel}
               </label>
             </div>
             <select
+              aria-label={dict.vehicleFilter.selectModel}
               disabled={!selectedMake}
               value={selectedModel}
               onChange={(e) => handleModelChange(e.target.value)}
               className={`w-full min-h-[42px] rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none transition ${
                 !selectedMake
-                  ? "bg-slate-100/70 border-slate-200 text-slate-400 cursor-not-allowed"
+                  ? "bg-slate-100/70 border-slate-200 text-slate-500 cursor-not-allowed"
                   : "bg-slate-50 border-slate-200 text-slate-800 focus:border-sky-600 focus:bg-white"
               }`}
             >
@@ -427,26 +377,27 @@ export default function HeroBannerCarousel({
             <div className="flex items-center gap-1.5 mb-1.5">
               <span
                 className={`inline-flex items-center justify-center h-4 w-4 rounded-full text-[10px] font-black text-white shrink-0 ${
-                  selectedModel ? "bg-slate-900" : "bg-slate-300"
+                  selectedModel ? "bg-slate-900" : "bg-slate-500"
                 }`}
               >
                 4
               </span>
               <label
                 className={`text-[11px] font-bold uppercase tracking-wider ${
-                  selectedModel ? "text-slate-700" : "text-slate-400"
+                  selectedModel ? "text-slate-700" : "text-slate-500"
                 }`}
               >
                 {dict.vehicleFilter.selectEngine}
               </label>
             </div>
             <select
+              aria-label={dict.vehicleFilter.selectEngine}
               disabled={!selectedModel}
               value={selectedEngine}
               onChange={(e) => setSelectedEngine(e.target.value)}
               className={`w-full min-h-[42px] rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none transition ${
                 !selectedModel
-                  ? "bg-slate-100/70 border-slate-200 text-slate-400 cursor-not-allowed"
+                  ? "bg-slate-100/70 border-slate-200 text-slate-500 cursor-not-allowed"
                   : "bg-slate-50 border-slate-200 text-slate-800 focus:border-sky-600 focus:bg-white"
               }`}
             >
@@ -475,7 +426,7 @@ export default function HeroBannerCarousel({
               </strong>
             </div>
           ) : (
-            <span className="text-xs text-slate-400">{dict.vehicleFilter.notSelected}</span>
+            <span className="text-xs text-slate-500">{dict.vehicleFilter.notSelected}</span>
           )}
 
           <div className="flex gap-2 shrink-0 justify-end">

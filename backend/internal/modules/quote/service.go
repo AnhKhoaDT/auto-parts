@@ -8,7 +8,9 @@ import (
 	"math/big"
 	"mime/multipart"
 	"path/filepath"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"autoparts-backend/internal/platform/storage"
 
@@ -17,6 +19,9 @@ import (
 
 // ErrInvalidStatus is returned when an unknown quote status is provided.
 var ErrInvalidStatus = errors.New("invalid quote status")
+
+// ErrQuoteNotFound is returned when the target quote UUID does not exist.
+var ErrQuoteNotFound = errors.New("quote not found")
 
 var validStatuses = map[string]bool{
 	"PENDING": true,
@@ -38,8 +43,8 @@ func NewService(repo *Repository, r2 *storage.R2Client, cloudinary *storage.Clou
 
 // CreateQuoteRequest validates input, uploads images, generates code, and persists the quote.
 func (s *Service) CreateQuoteRequest(ctx context.Context, input CreateQuoteInput, fileHeaders []*multipart.FileHeader, userID *uuid.UUID) (*QuoteRequest, error) {
-	if input.GarageName == "" || input.Phone == "" || input.PartList == "" {
-		return nil, ErrEmptyQuoteFields
+	if err := validateQuoteInput(&input); err != nil {
+		return nil, err
 	}
 	code, err := s.generateCode()
 	if err != nil {
@@ -54,7 +59,6 @@ func (s *Service) CreateQuoteRequest(ctx context.Context, input CreateQuoteInput
 		if err != nil {
 			continue
 		}
-		defer f.Close()
 		ext := filepath.Ext(fh.Filename)
 		objectKey := fmt.Sprintf("quotes/%s-%s%s", time.Now().Format("20060102"), uuid.New().String()[:8], ext)
 		ct := fh.Header.Get("Content-Type")
@@ -67,7 +71,8 @@ func (s *Service) CreateQuoteRequest(ctx context.Context, input CreateQuoteInput
 		} else if s.cloudinary != nil && s.cloudinary.IsConfigured() {
 			uploadedURL, err = s.cloudinary.UploadImage(ctx, f, fh.Filename, "quotes")
 		}
-		// skip silently when storage is not configured or upload fails
+		_ = f.Close()
+		// Skip silently when storage is not configured or upload fails.
 		if err == nil && uploadedURL != "" {
 			imageURLs = append(imageURLs, uploadedURL)
 		}
@@ -89,6 +94,10 @@ func (s *Service) ListAdminQuotes(ctx context.Context, status, search string, pa
 func (s *Service) UpdateQuoteStatus(ctx context.Context, id uuid.UUID, in UpdateQuoteStatusInput) error {
 	if !validStatuses[in.Status] {
 		return ErrInvalidStatus
+	}
+	in.AdminReply = strings.TrimSpace(in.AdminReply)
+	if utf8.RuneCountInString(in.AdminReply) > 2000 {
+		return fmt.Errorf("%w: admin reply must be at most 2000 characters", ErrInvalidStatus)
 	}
 	return s.repo.UpdateQuoteStatus(ctx, id, in.Status, in.AdminReply)
 }

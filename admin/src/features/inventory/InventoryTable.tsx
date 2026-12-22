@@ -1,19 +1,8 @@
 "use client";
 
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState } from "react";
-import {
-  Boxes,
-  Minus,
-  Plus,
-  Download,
-  Search,
-  Edit2,
-  Trash2,
-  X,
-  Save,
-  Filter,
-  Layers,
-} from "lucide-react";
+import { Boxes, Minus, Plus, Download, Search, X, Save, Filter, Upload } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import {
   adminInventoryApi,
@@ -25,9 +14,11 @@ import {
   AdminBrand,
 } from "@/lib/api";
 import ProductTiersModal from "./ProductTiersModal";
+import ImportProductsModal from "../fitment/ImportProductsModal";
 import { exportToCsv } from "@/lib/exportCsv";
 import Pagination from "@/components/ui/Pagination";
 import { toast } from "@/components/ui/ToastProvider";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 interface InventoryTableProps {
   dict: ReturnType<typeof getDictionary>;
@@ -49,9 +40,11 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
   const [search, setSearch] = useState("");
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
   const [tierModalProduct, setTierModalProduct] = useState<AdminProduct | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [formOem, setFormOem] = useState("");
   const [formSku, setFormSku] = useState("");
@@ -69,6 +62,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
   const [formVideoUrl, setFormVideoUrl] = useState("");
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [previewMedia, setPreviewMedia] = useState<{ url: string; title: string } | null>(null);
+
 
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + " đ";
@@ -110,6 +104,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
 
   const loadProducts = (targetPage = page) => {
     setLoading(true);
+    setLoadFailed(false);
     adminInventoryApi
       .getProducts({
         categoryId: categoryFilter || undefined,
@@ -123,7 +118,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
         setTotal(res.total || 0);
         setTotalPages(res.totalPages || 1);
       })
-      .catch(() => {})
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   };
 
@@ -283,7 +278,6 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Boxes className="h-6 w-6 text-sky-600" />
             <span>{dict.inventory.title}</span>
           </h1>
           <p className="text-xs text-slate-500">{dict.inventory.subtitle}</p>
@@ -292,8 +286,16 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setIsImportOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-2xs cursor-pointer"
+          >
+            <Upload className="h-4 w-4" />
+            <span>{dict.fitment.importExcel}</span>
+          </button>
+          <button
+            type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             <span>{dict.inventory.addPart}</span>
@@ -301,7 +303,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
           <button
             type="button"
             onClick={handleExportInventory}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-500 text-slate-700 hover:text-emerald-800 text-xs font-bold transition shadow-2xs cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white hover:bg-emerald-50 border border-slate-300 hover:border-emerald-500 text-slate-700 hover:text-emerald-800 text-xs font-bold transition shadow-2xs cursor-pointer"
           >
             <Download className="h-4 w-4 text-emerald-600" />
             <span>{dict.orders.exportInventory}</span>
@@ -310,9 +312,9 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 max-w-md">
-          <div className="flex items-center gap-2 flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+      <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 min-w-[320px] max-w-md">
+          <div className="flex items-center gap-2 flex-1 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
             <Search className="h-4 w-4 text-slate-400 shrink-0" />
             <input
               type="text"
@@ -324,7 +326,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
           </div>
           <button
             type="submit"
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
           >
             {dict.audit.searchBtn}
           </button>
@@ -338,7 +340,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
               setPage(1);
               setCategoryFilter(e.target.value);
             }}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 outline-hidden"
+            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 outline-hidden"
           >
             <option value="">{dict.inventory.allCategories}</option>
             {categories.map((c) => (
@@ -367,7 +369,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
               setPage(1);
               setStockFilter(e.target.value);
             }}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 outline-hidden"
+            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 outline-hidden"
           >
             <option value="ALL">{dict.inventory.allStock}</option>
             <option value="LOW">{dict.inventory.stockLow}</option>
@@ -378,7 +380,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
       </div>
 
       {/* Paginated Inventory Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">
@@ -402,6 +404,15 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                     </div>
                   </td>
                 </tr>
+              ) : loadFailed ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-rose-600">
+                    {dict.inventory.loadError}{" "}
+                    <button type="button" onClick={() => loadProducts(page)} className="font-bold underline cursor-pointer">
+                      {dict.analytics.refresh}
+                    </button>
+                  </td>
+                </tr>
               ) : products.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-slate-400">
@@ -412,13 +423,12 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 products
                   .filter((p) => !brandFilter || p.brand_id === brandFilter)
                   .map((p) => {
-                  const isLowStock = p.stock_quantity <= (p.min_stock_threshold ?? 10);
                   return (
                   <tr
                     key={p.id}
                     className={`transition ${
-                      isLowStock
-                        ? "bg-rose-50/70 hover:bg-rose-50 border-l-4 border-l-rose-500"
+                      p.stock_quantity <= 0
+                        ? "bg-rose-50/60 hover:bg-rose-50"
                         : "hover:bg-slate-50"
                     }`}
                   >
@@ -445,17 +455,17 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                             <Boxes className="h-4 w-4" />
                           </div>
                         )}
-                        <div className="min-w-0">
-                          <span className="font-bold text-slate-900 block truncate max-w-[240px]">{p.name}</span>
+                        <div className="min-w-0 text-left">
+                          <span className="font-bold text-slate-900 block break-words max-w-[240px]">{p.name}</span>
                           <span className="text-[10px] text-slate-400">{p.brand_name}</span>
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-slate-600">{p.category_name || "—"}</td>
-                    <td className="py-3 px-4 font-mono font-bold text-slate-700">
+                    <td className="py-3 px-4 text-slate-600 whitespace-nowrap">{p.category_name || "—"}</td>
+                    <td className="py-3 px-4 font-mono font-bold text-slate-700 whitespace-nowrap">
                       {p.warehouse_location}
                     </td>
-                    <td className="py-3 px-4 font-bold text-slate-900">
+                    <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
                       {formatVnd(p.retail_price)}
                     </td>
                     <td className="py-3 px-4 text-center">
@@ -463,6 +473,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                         <button
                           type="button"
                           onClick={() => handleAdjustStock(p, -1)}
+                          aria-label={dict.inventory.stockDecrease}
                           className="p-1 hover:bg-slate-200 rounded text-slate-600 transition cursor-pointer"
                         >
                           <Minus className="h-3 w-3" />
@@ -481,6 +492,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                         <button
                           type="button"
                           onClick={() => handleAdjustStock(p, 1)}
+                          aria-label={dict.inventory.stockIncrease}
                           className="p-1 hover:bg-slate-200 rounded text-slate-600 transition cursor-pointer"
                         >
                           <Plus className="h-3 w-3" />
@@ -504,30 +516,13 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                       )}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setTierModalProduct(p)}
-                          title={dict.inventory.manageTiersBtn}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-sky-50 hover:text-sky-700 transition cursor-pointer"
-                        >
-                          <Layers className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(p)}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-sky-50 hover:text-sky-700 transition cursor-pointer"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProduct(p.id)}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      <RowActionMenu
+                        actions={[
+                          { key: "tiers", label: dict.inventory.manageTiersBtn, onClick: () => setTierModalProduct(p) },
+                          { key: "edit", label: dict.inventory.editBtn, onClick: () => openEditModal(p) },
+                          { key: "delete", label: dict.inventory.deleteBtn, danger: true, onClick: () => handleDeleteProduct(p.id) },
+                        ]}
+                      />
                     </td>
                   </tr>
                   );
@@ -551,10 +546,11 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
 
       {/* Add / Edit Product & Shelf Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <ModalOverlay onClose={() => setIsModalOpen(false)}>
           <form
             onSubmit={handleSaveProduct}
-            className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-lg max-w-xl w-full p-6 sm:p-7 shadow-lg border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-black text-slate-900">
@@ -577,7 +573,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   required
                   value={formOem}
                   onChange={(e) => setFormOem(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
               <div>
@@ -587,7 +583,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   required
                   value={formSku}
                   onChange={(e) => setFormSku(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -597,7 +593,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   required
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
                 />
               </div>
               <div>
@@ -605,7 +601,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 <select
                   value={formCategoryId}
                   onChange={(e) => setFormCategoryId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white"
                 >
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -619,7 +615,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 <select
                   value={formBrandId}
                   onChange={(e) => setFormBrandId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white"
                 >
                   {brands.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -635,7 +631,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   required
                   value={formLocation}
                   onChange={(e) => setFormLocation(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
               <div>
@@ -645,7 +641,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   min={0}
                   value={formWarrantyMonths}
                   onChange={(e) => setFormWarrantyMonths(Number(e.target.value) || 0)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
               <div>
@@ -656,7 +652,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   required
                   value={formRetailPrice}
                   onChange={(e) => setFormRetailPrice(Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
               <div>
@@ -667,7 +663,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   required
                   value={formWholesalePrice}
                   onChange={(e) => setFormWholesalePrice(Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
               <div>
@@ -677,7 +673,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   min={0}
                   value={formOriginalPrice}
                   onChange={(e) => setFormOriginalPrice(Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
               <div>
@@ -688,7 +684,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   required
                   value={formStock}
                   onChange={(e) => setFormStock(Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
               <div>
@@ -699,7 +695,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   required
                   value={formMinThreshold}
                   onChange={(e) => setFormMinThreshold(Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -710,9 +706,9 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                     value={formImageUrl}
                     onChange={(e) => setFormImageUrl(e.target.value)}
                     placeholder="https://..."
-                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 font-mono"
                   />
-                  <label className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer shrink-0">
+                  <label className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer shrink-0">
                     <span>{uploadingMedia ? dict.inventory.uploading : dict.inventory.uploadBtn}</span>
                     <input
                       type="file"
@@ -727,12 +723,13 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 </div>
                 {formImageUrl && (
                   <div className="mt-2 relative inline-block">
-                    <img
-                      src={formImageUrl}
-                      alt={formName || "Preview"}
-                      onClick={() => setPreviewMedia({ url: formImageUrl, title: formName || "Preview" })}
-                      className="h-24 w-24 rounded-xl object-cover border border-slate-200 bg-slate-50 cursor-zoom-in hover:ring-2 hover:ring-sky-500/30 transition"
-                    />
+                    <a href={formImageUrl} target="_blank" rel="noopener noreferrer">
+                      <img
+                        src={formImageUrl}
+                        alt={formName || "Preview"}
+                        className="h-24 w-24 rounded-lg object-cover border border-slate-200 bg-slate-50 hover:ring-2 hover:ring-sky-500/30 transition"
+                      />
+                    </a>
                     <button
                       type="button"
                       onClick={() => setFormImageUrl("")}
@@ -751,9 +748,9 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                     value={formVideoUrl}
                     onChange={(e) => setFormVideoUrl(e.target.value)}
                     placeholder="https://..."
-                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 font-mono"
                   />
-                  <label className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer shrink-0">
+                  <label className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer shrink-0">
                     <span>{uploadingMedia ? dict.inventory.uploading : dict.inventory.uploadBtn}</span>
                     <input
                       type="file"
@@ -776,14 +773,14 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                           title={formName || "Video Preview"}
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                           allowFullScreen
-                          className="w-full h-44 rounded-xl border border-slate-200 bg-black"
+                          className="w-full h-44 rounded-lg border border-slate-200 bg-black"
                         />
                       ) : resolved.kind === "external" ? (
                         <a
                           href={resolved.src}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="block px-3 py-2 rounded-xl border border-sky-200 bg-sky-50 text-sky-700 font-bold text-xs truncate"
+                          className="block px-3 py-2 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 font-bold text-xs truncate"
                         >
                           {resolved.src}
                         </a>
@@ -791,7 +788,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                         <video
                           src={resolved.src}
                           controls
-                          className="w-full max-h-36 rounded-xl border border-slate-200 bg-black"
+                          className="w-full max-h-36 rounded-lg border border-slate-200 bg-black"
                         />
                       )}
                       <button
@@ -811,21 +808,21 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
               >
                 {dict.analytics.closeModal}
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>{dict.inventory.saveBtn}</span>
               </button>
             </div>
           </form>
-        </div>
+        </ModalOverlay>
       )}
       <ProductTiersModal
         product={tierModalProduct}
@@ -834,13 +831,10 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
       />
 
       {previewMedia && (
-        <div
-          onClick={() => setPreviewMedia(null)}
-          className="fixed inset-0 z-[60] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 cursor-zoom-out"
-        >
+        <ModalOverlay onClose={() => setPreviewMedia(null)} className="z-[110] bg-slate-950/80 cursor-zoom-out">
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-2xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 cursor-default"
+            className="relative max-w-2xl w-full bg-white rounded-lg overflow-hidden shadow-lg border border-slate-200 cursor-default"
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
               <p className="text-xs font-bold text-slate-900 truncate pr-4">{previewMedia.title}</p>
@@ -860,8 +854,16 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
               />
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
+      <ImportProductsModal
+        dict={dict}
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        onImported={() => {
+          loadProducts(1);
+        }}
+      />
     </div>
   );
 }

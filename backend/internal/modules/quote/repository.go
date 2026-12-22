@@ -162,9 +162,9 @@ func (r *Repository) ListAdminQuotes(ctx context.Context, status, search string,
 func (r *Repository) UpdateQuoteStatus(ctx context.Context, id uuid.UUID, status, adminReply string) error {
 	query := `
 		UPDATE quote_requests
-		SET status = $2,
-		    admin_reply = NULLIF($3, ''),
-		    replied_at = CASE WHEN $2 = 'REPLIED' THEN NOW() ELSE replied_at END,
+		SET status = $2::varchar,
+		    admin_reply = CASE WHEN $2::varchar = 'REPLIED' THEN COALESCE(NULLIF($3::text, ''), admin_reply) ELSE admin_reply END,
+		    replied_at = CASE WHEN $2::varchar = 'REPLIED' AND NULLIF($3::text, '') IS NOT NULL THEN NOW() ELSE replied_at END,
 		    updated_at = NOW()
 		WHERE id = $1
 	`
@@ -173,7 +173,7 @@ func (r *Repository) UpdateQuoteStatus(ctx context.Context, id uuid.UUID, status
 		return fmt.Errorf("update quote status: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("quote not found")
+		return ErrQuoteNotFound
 	}
 	return nil
 }

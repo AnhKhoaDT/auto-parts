@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/formatDate";
 import { useEffect, useState } from "react";
 import {
   ShieldCheck,
@@ -8,8 +9,13 @@ import {
   ExternalLink,
   CheckCircle2,
   AlertCircle,
+  Trash2,
+  ChevronRight,
+  User,
+  Car,
 } from "lucide-react";
-import { adminWarrantyApi, AdminWarrantyClaim, AdminWarrantyRecord } from "@/lib/api";
+import { adminWarrantyApi, AdminWarrantyClaim, AdminWarrantyRecord, AdminClaimHistory } from "@/lib/api";
+import { toast } from "@/components/ui/ToastProvider";
 import type { getDictionary } from "@/lib/i18n";
 
 interface WarrantyClaimsManagerProps {
@@ -30,15 +36,36 @@ const STATUS_FILTERS = [
   "REJECTED",
 ] as const;
 
+const WARRANTY_STATUS_FILTERS = ["", "PENDING_ACTIVATION", "ACTIVE", "EXPIRED", "VOIDED"] as const;
+
+
+const statusColor = (s: string) => {
+  if (s === "ACTIVE") return "bg-emerald-50 text-emerald-700";
+  if (s === "EXPIRED") return "bg-rose-50 text-rose-700";
+  if (s === "VOIDED") return "bg-slate-100 text-slate-500";
+  return "bg-amber-50 text-amber-700";
+};
+
 export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerProps) {
   const rma = dict.rma;
-  const [subTab, setSubTab] = useState<"claims" | "warranties">("claims");
+  const claimStatusLabel = (s: string) => (rma.claimStatus as Record<string, string>)[s] ?? s;
+  const warrantyLabel = (s: string) => (rma.warrantyStatus as Record<string, string>)[s] ?? s;
+  const defectLabel = (g: string) => (rma.defectGroup as Record<string, string>)[g] ?? g;
+  const [subTab, setSubTab] = useState<"claims" | "warranties">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("warranty_manager_tab");
+      if (saved === "warranties" || saved === "claims") return saved;
+    }
+    return "claims";
+  });
   const [claims, setClaims] = useState<AdminWarrantyClaim[]>([]);
   const [warranties, setWarranties] = useState<AdminWarrantyRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [warrantyStatusFilter, setWarrantyStatusFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<AdminWarrantyClaim | null>(null);
+  const [selectedWarranty, setSelectedWarranty] = useState<AdminWarrantyRecord | null>(null);
 
   const [quoteAmount, setQuoteAmount] = useState("");
   const [quoteNote, setQuoteNote] = useState("");
@@ -47,10 +74,16 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
   const [rejectReason, setRejectReason] = useState("");
   const [adminNote, setAdminNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [claimHistory, setClaimHistory] = useState<AdminClaimHistory[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [warrantyFeedback, setWarrantyFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [pendingStatus, setPendingStatus] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const loadClaims = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await adminWarrantyApi.listClaims({
         status: statusFilter || undefined,
@@ -60,12 +93,13 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
       setClaims(list);
       if (selected) {
         const refreshed = list.find((c) => c.id === selected.id) || list[0] || null;
-        setSelected(refreshed);
+        if (refreshed) selectClaim(refreshed);
       } else if (list.length > 0) {
-        setSelected(list[0]);
+        selectClaim(list[0]);
       }
     } catch {
       setClaims([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -73,13 +107,21 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
 
   const loadWarranties = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await adminWarrantyApi.listWarranties({
+        status: warrantyStatusFilter || undefined,
         search: search.trim() || undefined,
       });
-      setWarranties(res.warranties || []);
+      const list = res.warranties || [];
+      setWarranties(list);
+      if (selectedWarranty) {
+        const refreshed = list.find((w) => w.id === selectedWarranty.id) || null;
+        setSelectedWarranty(refreshed);
+      }
     } catch {
       setWarranties([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -92,7 +134,31 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
       loadWarranties();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, subTab]);
+  }, [statusFilter, warrantyStatusFilter, subTab]);
+
+  // Listen for real-time RMA updates from customer actions (via admin SSE).
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ rma_code: string; status: string }>).detail;
+      if (!detail?.rma_code || subTab !== "claims") return;
+      // Update claim status in list.
+      setClaims((prev) =>
+        prev.map((c) => (c.rma_code === detail.rma_code ? { ...c, status: detail.status } : c))
+      );
+      // Refresh selected claim's history if it matches.
+      if (selected?.rma_code === detail.rma_code) {
+        adminWarrantyApi.getClaimHistory(selected.id)
+          .then((res) => setClaimHistory(res.history || []))
+          .catch(() => {});
+      }
+      toast.info(
+        rma.liveUpdate.replace("{code}", detail.rma_code).replace("{status}", claimStatusLabel(detail.status)),
+      );
+    };
+    window.addEventListener("admin_rma_update", handler);
+    return () => window.removeEventListener("admin_rma_update", handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTab, selected]);
 
   const selectClaim = (c: AdminWarrantyClaim) => {
     setSelected(c);
@@ -102,13 +168,24 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
     setOutboundTracking(c.outbound_tracking_code || "");
     setRejectReason(c.reject_reason || "");
     setAdminNote(c.admin_note || "");
-    setFeedback(null);
+    setClaimHistory([]);
+    setHistoryLoading(true);
+    adminWarrantyApi.getClaimHistory(c.id)
+      .then((res) => setClaimHistory(res.history || []))
+      .catch(() => setClaimHistory([]))
+      .finally(() => setHistoryLoading(false));
+  };
+
+  const selectWarranty = (w: AdminWarrantyRecord) => {
+    setSelectedWarranty(w);
+    setPendingStatus(w.status);
+    setWarrantyFeedback(null);
+    setConfirmDelete(false);
   };
 
   const transition = async (nextStatus: string, resolutionType?: string) => {
     if (!selected || busy) return;
     setBusy(true);
-    setFeedback(null);
     try {
       const res = await adminWarrantyApi.updateClaimStatus(selected.id, {
         status: nextStatus,
@@ -122,11 +199,47 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
       });
       setClaims((prev) => prev.map((c) => (c.id === res.claim.id ? res.claim : c)));
       selectClaim(res.claim);
-      setFeedback({ type: "ok", text: rma.updateSuccess });
+      toast.success(rma.updateSuccess);    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : rma.updateError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateWarrantyStatus = async () => {
+    if (!selectedWarranty || busy || !pendingStatus) return;
+    setBusy(true);
+    setWarrantyFeedback(null);
+    try {
+      const res = await adminWarrantyApi.updateWarrantyStatus(selectedWarranty.id, pendingStatus);
+      const updated = { ...selectedWarranty, status: res.warranty.status };
+      setWarranties((prev) => prev.map((w) => (w.id === updated.id ? updated : w)));
+      setSelectedWarranty(updated);
+      setWarrantyFeedback({ type: "ok", text: rma.statusUpdateSuccess });
     } catch (err: unknown) {
-      setFeedback({
+      setWarrantyFeedback({
         type: "err",
-        text: err instanceof Error ? err.message : rma.updateError,
+        text: err instanceof Error ? err.message : rma.statusUpdateError,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteWarranty = async () => {
+    if (!selectedWarranty || busy) return;
+    setBusy(true);
+    setWarrantyFeedback(null);
+    try {
+      await adminWarrantyApi.deleteWarranty(selectedWarranty.id);
+      setWarranties((prev) => prev.filter((w) => w.id !== selectedWarranty.id));
+      setSelectedWarranty(null);
+      setConfirmDelete(false);
+      setWarrantyFeedback({ type: "ok", text: rma.deleteSuccess });
+    } catch (err: unknown) {
+      setWarrantyFeedback({
+        type: "err",
+        text: err instanceof Error ? err.message : rma.deleteError,
       });
     } finally {
       setBusy(false);
@@ -172,12 +285,12 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
         </form>
       </div>
 
-      {/* Sub-tabs: RMA Claims vs Warranty Stickers */}
+      {/* Sub-tabs */}
       <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
         <button
           type="button"
-          onClick={() => setSubTab("claims")}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+          onClick={() => { setSubTab("claims"); localStorage.setItem("warranty_manager_tab", "claims"); }}
+          className={`shrink-0 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
             subTab === "claims"
               ? "bg-slate-900 text-white"
               : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
@@ -187,8 +300,8 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
         </button>
         <button
           type="button"
-          onClick={() => setSubTab("warranties")}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+          onClick={() => { setSubTab("warranties"); localStorage.setItem("warranty_manager_tab", "warranties"); }}
+          className={`shrink-0 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
             subTab === "warranties"
               ? "bg-slate-900 text-white"
               : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
@@ -199,62 +312,269 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
       </div>
 
       {subTab === "warranties" ? (
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-          {loading ? (
-            <div className="p-10 text-center">
-              <Loader2 className="h-6 w-6 animate-spin text-sky-700 mx-auto" />
+        <div className="space-y-4">
+          {/* Status filters */}
+          <div className="flex flex-wrap gap-1.5">
+            {WARRANTY_STATUS_FILTERS.map((st) => (
+              <button
+                key={st || "ALL"}
+                type="button"
+                onClick={() => setWarrantyStatusFilter(st)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                  warrantyStatusFilter === st
+                    ? "bg-sky-700 text-white border-sky-700"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                {st ? rma.warrantyStatus[st] : rma.filterAll}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left: warranty list */}
+            <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
+              {loading ? (
+                <div className="p-10 text-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-sky-700 mx-auto" />
+                </div>
+              ) : warranties.length === 0 ? (
+                loadFailed ? (
+                    <div className="p-10 text-center text-xs text-rose-700 space-y-3">
+                      <p>{rma.loadError}</p>
+                      <button
+                        type="button"
+                        onClick={() => loadWarranties()}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50"
+                      >
+                        {rma.retry}
+                      </button>
+                    </div>
+                  ) : <div className="p-10 text-center text-xs text-slate-500">{rma.warrantiesEmpty}</div>
+              ) : (
+                <div className="divide-y divide-slate-100 max-h-[640px] overflow-y-auto">
+                  {warranties.map((w) => {
+                    const isSelected = selectedWarranty?.id === w.id;
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => selectWarranty(w)}
+                        className={`w-full text-left p-4 transition cursor-pointer flex items-start justify-between gap-2 ${
+                          isSelected ? "bg-sky-50/80" : "hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-mono text-xs font-bold text-sky-700 break-words">
+                            {w.warranty_code}
+                          </div>
+                          <div className="text-sm font-semibold text-slate-900 mt-0.5 break-words">
+                            {w.part_name}
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
+                            <User className="h-3 w-3 shrink-0" />
+                            <span className="break-words">{w.customer_name || w.customer_email || "—"}</span>
+                          </div>
+                          {w.license_plate && (
+                            <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+                              <Car className="h-3 w-3 shrink-0" />
+                              <span>{w.license_plate}</span>
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-col items-end gap-1.5 shrink-0">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusColor(w.status)}`}>
+                            {warrantyLabel(w.status)}
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          ) : warranties.length === 0 ? (
-            <div className="p-10 text-center text-xs text-slate-500">{rma.warrantiesEmpty}</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                  <tr>
-                    <th className="py-3 px-4 font-semibold">{rma.colCode}</th>
-                    <th className="py-3 px-4 font-semibold">{rma.colPart}</th>
-                    <th className="py-3 px-4 font-semibold">{rma.colOrder}</th>
-                    <th className="py-3 px-4 font-semibold">{rma.colQty}</th>
-                    <th className="py-3 px-4 font-semibold">{rma.colPeriod}</th>
-                    <th className="py-3 px-4 font-semibold">{rma.colExpiry}</th>
-                    <th className="py-3 px-4 font-semibold text-right">{rma.colStatus}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {warranties.map((w) => (
-                    <tr key={w.id} className="hover:bg-slate-50">
-                      <td className="py-3 px-4 font-mono font-bold text-sky-700">
-                        {w.warranty_code}
-                        {w.oem_number && (
-                          <div className="text-[11px] font-normal text-slate-500">{w.oem_number}</div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-slate-900">{w.part_name}</td>
-                      <td className="py-3 px-4 font-mono text-slate-700">#{w.order_code}</td>
-                      <td className="py-3 px-4 font-mono tabular-nums">{w.quantity || 1}</td>
-                      <td className="py-3 px-4 tabular-nums">{w.warranty_months}m</td>
-                      <td className="py-3 px-4 tabular-nums text-slate-600">
-                        {w.expires_at ? new Date(w.expires_at).toLocaleDateString("vi-VN") : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                            w.status === "ACTIVE"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : w.status === "EXPIRED"
-                              ? "bg-rose-50 text-rose-700"
-                              : "bg-amber-50 text-amber-700"
+
+            {/* Right: detail panel */}
+            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+              {!selectedWarranty ? (
+                <p className="text-xs text-slate-500 text-center py-12">{rma.selectPrompt}</p>
+              ) : (
+                <>
+                  {/* Header */}
+                  <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
+                    <div>
+                      <span className="font-mono text-xs font-bold text-sky-700">
+                        {selectedWarranty.warranty_code}
+                      </span>
+                      <h3 className="text-base font-bold text-slate-900 mt-0.5">
+                        {selectedWarranty.part_name}
+                      </h3>
+                      {selectedWarranty.oem_number && (
+                        <p className="text-xs text-slate-400 font-mono">{selectedWarranty.oem_number}</p>
+                      )}
+                    </div>
+                    <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${
+                      selectedWarranty.status === "ACTIVE"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : selectedWarranty.status === "EXPIRED"
+                        ? "bg-rose-50 text-rose-700 border-rose-200"
+                        : selectedWarranty.status === "VOIDED"
+                        ? "bg-slate-100 text-slate-500 border-slate-200"
+                        : "bg-amber-50 text-amber-700 border-amber-200"
+                    }`}>
+                      {warrantyLabel(selectedWarranty.status)}
+                    </span>
+                  </div>
+
+                  {warrantyFeedback && (
+                    <div className={`p-3 rounded-lg text-xs flex items-center gap-2 border ${
+                      warrantyFeedback.type === "ok"
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                        : "bg-rose-50 border-rose-200 text-rose-900"
+                    }`}>
+                      {warrantyFeedback.type === "ok"
+                        ? <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        : <AlertCircle className="h-4 w-4 shrink-0" />}
+                      <span>{warrantyFeedback.text}</span>
+                    </div>
+                  )}
+
+                  {/* Info grid */}
+                  <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
+                    <div>
+                      <dt className="text-slate-500 font-medium">{rma.labelCustomer}</dt>
+                      <dd className="font-semibold text-slate-900 mt-0.5">
+                        {selectedWarranty.customer_name || "—"}
+                      </dd>
+                      {selectedWarranty.customer_email && (
+                        <dd className="text-slate-500 font-mono text-[11px]">{selectedWarranty.customer_email}</dd>
+                      )}
+                      {selectedWarranty.customer_phone && (
+                        <dd className="text-slate-500 text-[11px]">{selectedWarranty.customer_phone}</dd>
+                      )}
+                    </div>
+                    <div>
+                      <dt className="text-slate-500 font-medium">{rma.labelOrder}</dt>
+                      <dd className="font-mono font-semibold text-slate-900 mt-0.5">#{selectedWarranty.order_code}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-500 font-medium">{rma.labelPeriod}</dt>
+                      <dd className="font-semibold text-slate-900 mt-0.5">{selectedWarranty.warranty_months} {rma.monthsUnit}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-500 font-medium">{rma.labelExpiry}</dt>
+                      <dd className="font-semibold text-slate-900 mt-0.5">
+                        {selectedWarranty.expires_at
+                          ? formatDate(selectedWarranty.expires_at)
+                          : "—"}
+                      </dd>
+                    </div>
+                    {selectedWarranty.activated_at && (
+                      <div>
+                        <dt className="text-slate-500 font-medium">{rma.labelActivated}</dt>
+                        <dd className="font-semibold text-slate-900 mt-0.5">
+                          {formatDate(selectedWarranty.activated_at)}
+                        </dd>
+                      </div>
+                    )}
+                    {selectedWarranty.vehicle_model && (
+                      <div>
+                        <dt className="text-slate-500 font-medium">{rma.labelVehicle}</dt>
+                        <dd className="font-semibold text-slate-900 mt-0.5">{selectedWarranty.vehicle_model}</dd>
+                      </div>
+                    )}
+                    {selectedWarranty.license_plate && (
+                      <div>
+                        <dt className="text-slate-500 font-medium">{rma.labelPlate}</dt>
+                        <dd className="font-mono font-semibold text-slate-900 mt-0.5">{selectedWarranty.license_plate}</dd>
+                      </div>
+                    )}
+                    {selectedWarranty.vin && (
+                      <div>
+                        <dt className="text-slate-500 font-medium">{rma.labelVin}</dt>
+                        <dd className="font-mono font-semibold text-slate-900 mt-0.5">{selectedWarranty.vin}</dd>
+                      </div>
+                    )}
+                    {selectedWarranty.odometer_km && (
+                      <div>
+                        <dt className="text-slate-500 font-medium">{rma.labelOdometer}</dt>
+                        <dd className="font-semibold text-slate-900 mt-0.5">{selectedWarranty.odometer_km} km</dd>
+                      </div>
+                    )}
+                    {selectedWarranty.installed_garage && (
+                      <div className="col-span-2">
+                        <dt className="text-slate-500 font-medium">{rma.labelGarage}</dt>
+                        <dd className="font-semibold text-slate-900 mt-0.5">{selectedWarranty.installed_garage}</dd>
+                      </div>
+                    )}
+                  </dl>
+
+                  {/* Status update */}
+                  <div className="pt-4 border-t border-slate-100 space-y-3">
+                    <p className="text-xs font-semibold text-slate-700">{rma.btnUpdateStatus}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {["PENDING_ACTIVATION", "ACTIVE", "EXPIRED", "VOIDED"].map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => setPendingStatus(s)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                            pendingStatus === s
+                              ? "bg-sky-700 text-white border-sky-700"
+                              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
                           }`}
                         >
-                          {w.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          {warrantyLabel(s)}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy || pendingStatus === selectedWarranty.status}
+                      onClick={handleUpdateWarrantyStatus}
+                      className="min-h-[36px] px-4 rounded-lg bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {rma.btnUpdateStatus}
+                    </button>
+                  </div>
+
+                  {/* Delete */}
+                  <div className="pt-4 border-t border-slate-100">
+                    {!confirmDelete ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {rma.btnDelete}
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs text-slate-700">{rma.deleteConfirm}</span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={handleDeleteWarranty}
+                          className="min-h-[32px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          {rma.btnDelete}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(false)}
+                          className="min-h-[32px] px-3 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
+                        >
+                          {dict.modal.cancel}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
-          )}
+          </div>
         </div>
       ) : (
         <>
@@ -271,20 +591,31 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
                 : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
             }`}
           >
-            {st || rma.filterAll}
+            {st ? claimStatusLabel(st) : rma.filterAll}
           </button>
         ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Claims List */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl overflow-hidden">
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
           {loading ? (
             <div className="p-10 text-center">
               <Loader2 className="h-6 w-6 animate-spin text-sky-700 mx-auto" />
             </div>
           ) : claims.length === 0 ? (
-            <div className="p-10 text-center text-xs text-slate-500">{rma.empty}</div>
+            loadFailed ? (
+                    <div className="p-10 text-center text-xs text-rose-700 space-y-3">
+                      <p>{rma.loadError}</p>
+                      <button
+                        type="button"
+                        onClick={() => loadClaims()}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50"
+                      >
+                        {rma.retry}
+                      </button>
+                    </div>
+                  ) : <div className="p-10 text-center text-xs text-slate-500">{rma.empty}</div>
           ) : (
             <div className="divide-y divide-slate-100 max-h-[640px] overflow-y-auto">
               {claims.map((c) => {
@@ -298,18 +629,18 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
                       isSelected ? "bg-sky-50/80" : "hover:bg-slate-50"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold text-sky-700">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <span className="font-mono text-xs font-bold text-sky-700 break-all">
                         {c.rma_code}
                       </span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700">
-                        {c.status}
+                        {claimStatusLabel(c.status)}
                       </span>
                     </div>
-                    <p className="text-sm font-semibold text-slate-900 mt-1 truncate">
+                    <p className="text-sm font-semibold text-slate-900 mt-1 line-clamp-2 whitespace-normal break-words" title={c.part_name || c.warranty_code}>
                       {c.part_name || c.warranty_code}
                     </p>
-                    <p className="text-xs text-slate-500 mt-0.5 font-mono">
+                    <p className="text-xs text-slate-500 mt-0.5 font-mono whitespace-normal break-all">
                       {c.warranty_code} {c.license_plate ? `• ${c.license_plate}` : ""}
                     </p>
                   </button>
@@ -320,7 +651,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
         </div>
 
         {/* Right: Detail & State Machine Actions */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
           {!selected ? (
             <p className="text-xs text-slate-500 text-center py-12">{rma.selectPrompt}</p>
           ) : (
@@ -338,30 +669,13 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
                   </p>
                 </div>
                 <span className="px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">
-                  {selected.status}
+                  {claimStatusLabel(selected.status)}
                 </span>
               </div>
 
-              {feedback && (
-                <div
-                  className={`p-3 rounded-xl text-xs flex items-center gap-2 border ${
-                    feedback.type === "ok"
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                      : "bg-rose-50 border-rose-200 text-rose-900"
-                  }`}
-                >
-                  {feedback.type === "ok" ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                  )}
-                  <span>{feedback.text}</span>
-                </div>
-              )}
-
               <div className="space-y-2 text-xs">
-                <div className="font-semibold text-slate-700">{selected.defect_group}</div>
-                <p className="text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-100 leading-relaxed">
+                <div className="font-semibold text-slate-700">{defectLabel(selected.defect_group)}</div>
+                <p className="text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100 leading-relaxed">
                   {selected.description}
                 </p>
                 {selected.inbound_tracking_code && (
@@ -386,18 +700,37 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
                 <div className="space-y-1.5">
                   <div className="text-xs font-semibold text-slate-700">{rma.proofMedia}</div>
                   <div className="flex flex-wrap gap-2">
-                    {selected.media_urls.map((url, idx) => (
-                      <a
-                        key={url + idx}
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-sky-700"
-                      >
-                        <span>Media #{idx + 1}</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ))}
+                    {selected.media_urls.map((url, idx) => {
+                      const isVideo = /\.(mp4|webm|mov)(\?|$)/i.test(url);
+                      return (
+                        <a
+                          key={url + idx}
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="relative group block w-20 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0"
+                          title={`Media #${idx + 1}`}
+                        >
+                          {isVideo ? (
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-slate-500">
+                              <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M8 5v14l11-7z"/>
+                              </svg>
+                              <span className="text-[10px] font-semibold">Video</span>
+                            </div>
+                          ) : (
+                            <img
+                              src={url}
+                              alt={`Media #${idx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition flex items-center justify-center">
+                            <ExternalLink className="h-4 w-4 text-white opacity-0 group-hover:opacity-100 transition" />
+                          </div>
+                        </a>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -574,6 +907,38 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
                   >
                     {rma.btnComplete}
                   </button>
+                )}
+              </div>
+
+              {/* History timeline */}
+              <div className="pt-4 border-t border-slate-100">
+                <p className="text-xs font-semibold text-slate-700 mb-3">{rma.historyTitle}</p>
+                {historyLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-slate-400">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>{rma.historyLoading}</span>
+                  </div>
+                ) : claimHistory.length === 0 ? (
+                  <p className="text-xs text-slate-400">{rma.historyEmpty}</p>
+                ) : (
+                  <div className="pl-3 border-l-2 border-slate-200 space-y-3">
+                    {claimHistory.map((h) => {
+                      const actorLabel = h.actor === "USER" ? rma.actorUser : h.actor === "ADMIN" ? rma.actorAdmin : rma.actorSystem;
+                      const dotColor = h.actor === "ADMIN" ? "border-sky-500" : h.actor === "USER" ? "border-emerald-500" : "border-slate-300";
+                      return (
+                        <div key={h.id} className="relative">
+                          <div className={`absolute -left-[17px] top-1 w-3 h-3 rounded-full border-2 bg-white ${dotColor}`} />
+                          <div className="text-[11px] text-slate-400">
+                            {new Date(h.created_at).toLocaleString("vi-VN")}
+                            {" · "}
+                            <span className="font-medium text-slate-500">{actorLabel}</span>
+                          </div>
+                          <div className="text-xs font-semibold text-slate-800 mt-0.5">{claimStatusLabel(h.status)}</div>
+                          {h.note && <div className="text-xs text-slate-500 mt-0.5">{h.note}</div>}
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </>

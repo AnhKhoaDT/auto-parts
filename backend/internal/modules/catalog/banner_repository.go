@@ -125,7 +125,7 @@ func (r *pgRepo) DeleteBanner(ctx context.Context, id uuid.UUID) error {
 		return fmt.Errorf("delete banner: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("banner %s not found", id)
+		return ErrNotFound
 	}
 	return nil
 }

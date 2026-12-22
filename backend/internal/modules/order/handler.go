@@ -3,6 +3,7 @@ package order
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -52,8 +53,11 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 		ar.Use(authMiddleware)
 		ar.Get("/overview", h.AdminGetOverview)
 		ar.Get("/orders", h.AdminListOrders)
+		ar.Post("/orders", h.AdminCreateOrder)
 		ar.Get("/orders/{code}", h.AdminGetOrder)
+		ar.Put("/orders/{code}", h.AdminUpdateOrder)
 		ar.Put("/orders/{code}/status", h.AdminUpdateOrderStatus)
+		ar.Delete("/orders/{code}", h.AdminDeleteOrder)
 		ar.Get("/coupons", h.AdminListCoupons)
 		ar.Post("/coupons", h.AdminCreateCoupon)
 		ar.Put("/coupons/{id}", h.AdminUpdateCoupon)
@@ -76,7 +80,7 @@ func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 
 	order, err := h.svc.CreateOrder(r.Context(), input, userID)
 	if err != nil {
-		if errors.Is(err, ErrEmptyCustomerInfo) || errors.Is(err, ErrEmptyItems) {
+		if errors.Is(err, ErrEmptyCustomerInfo) || errors.Is(err, ErrEmptyItems) || errors.Is(err, ErrInvalidOrder) {
 			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
 			return
 		}
@@ -95,6 +99,9 @@ func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, ErrGarageNotEligible) {
 			httpx.Error(w, http.StatusForbidden, "ERR_GARAGE_NOT_ELIGIBLE", err.Error())
 			return
+		}
+		if r.Context().Err() == nil {
+			slog.Error("create order failed", "error", err)
 		}
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not create order")
 		return
@@ -201,7 +208,7 @@ func (h *Handler) AdminGetOverview(w http.ResponseWriter, r *http.Request) {
 
 	days := 7
 	if dStr := r.URL.Query().Get("days"); dStr != "" {
-		if d, err := strconv.Atoi(dStr); err == nil && d > 0 && d <= 90 {
+		if d, err := strconv.Atoi(dStr); err == nil && d > 0 && d <= 365 {
 			days = d
 		}
 	}
@@ -285,6 +292,14 @@ func (h *Handler) AdminUpdateOrderStatus(w http.ResponseWriter, r *http.Request)
 			httpx.Error(w, http.StatusBadRequest, "INVALID_STATUS", err.Error())
 			return
 		}
+		if errors.Is(err, ErrInvalidTransition) {
+			httpx.Error(w, http.StatusConflict, "INVALID_TRANSITION", err.Error())
+			return
+		}
+		if errors.Is(err, ErrOrderNotFound) {
+			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+			return
+		}
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update status")
 		return
 	}
@@ -331,6 +346,86 @@ func (h *Handler) ValidateCoupon(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, res)
 }
 
+// AdminCreateOrder creates a manual order on behalf of a phone/Zalo/garage customer.
+func (h *Handler) AdminCreateOrder(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can create manual orders")
+		return
+	}
+	var input CreateOrderInput
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
+		return
+	}
+	o, err := h.svc.CreateOrder(r.Context(), input, nil)
+	if err != nil {
+		if errors.Is(err, ErrEmptyCustomerInfo) || errors.Is(err, ErrEmptyItems) || errors.Is(err, ErrInvalidOrder) || errors.Is(err, ErrInvalidCoupon) || errors.Is(err, ErrGarageNotEligible) {
+			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+			return
+		}
+		if errors.Is(err, ErrOutOfStock) || errors.Is(err, ErrCreditLimitExceeded) {
+			httpx.Error(w, http.StatusConflict, "ORDER_CONFLICT", err.Error())
+			return
+		}
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"order": o})
+}
+
+// AdminUpdateOrder updates customer and shipping fields on an existing order.
+func (h *Handler) AdminUpdateOrder(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can update orders")
+		return
+	}
+	code := chi.URLParam(r, "code")
+	var in UpdateOrderInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
+		return
+	}
+	o, err := h.svc.UpdateOrderDetails(r.Context(), code, in)
+	if err != nil {
+		if errors.Is(err, ErrEmptyCustomerInfo) {
+			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+			return
+		}
+		if errors.Is(err, ErrOrderNotFound) {
+			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+			return
+		}
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update order")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"order": o})
+}
+
+// AdminDeleteOrder deletes a cancelled order (status must be DA_HUY).
+func (h *Handler) AdminDeleteOrder(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can delete orders")
+		return
+	}
+	code := chi.URLParam(r, "code")
+	if err := h.svc.DeleteCancelledOrder(r.Context(), code); err != nil {
+		if errors.Is(err, ErrOrderNotFound) {
+			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+			return
+		}
+		if errors.Is(err, ErrOrderNotCancelled) {
+			httpx.Error(w, http.StatusConflict, "ERR_ORDER_NOT_CANCELLED", err.Error())
+			return
+		}
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not delete order")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
 // AdminListCoupons returns all coupons for administrator management.
 func (h *Handler) AdminListCoupons(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
@@ -360,7 +455,7 @@ func (h *Handler) AdminCreateCoupon(w http.ResponseWriter, r *http.Request) {
 	}
 	coupon, err := h.svc.CreateCoupon(r.Context(), in)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create coupon")
+		writeCouponError(w, err, "Failed to create coupon")
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"coupon": coupon})
@@ -385,7 +480,7 @@ func (h *Handler) AdminUpdateCoupon(w http.ResponseWriter, r *http.Request) {
 	}
 	coupon, err := h.svc.UpdateCoupon(r.Context(), id, in)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update coupon")
+		writeCouponError(w, err, "Failed to update coupon")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"coupon": coupon})
@@ -404,8 +499,21 @@ func (h *Handler) AdminDeleteCoupon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.DeleteCoupon(r.Context(), id); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete coupon")
+		writeCouponError(w, err, "Failed to delete coupon")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func writeCouponError(w http.ResponseWriter, err error, fallback string) {
+	switch {
+	case errors.Is(err, ErrInvalidCouponInput):
+		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+	case errors.Is(err, ErrDuplicateCoupon):
+		httpx.Error(w, http.StatusConflict, "DUPLICATE_COUPON", err.Error())
+	case errors.Is(err, ErrCouponNotFound):
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+	default:
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", fallback)
+	}
 }

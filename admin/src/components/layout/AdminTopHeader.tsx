@@ -81,7 +81,7 @@ export default function AdminTopHeader({
           type="button"
           onClick={onOpenMobile}
           className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 lg:hidden transition"
-          title="Mở menu"
+          title={dict.topbar.openMenu}
         >
           <Menu className="h-5 w-5" />
         </button>
@@ -100,7 +100,7 @@ export default function AdminTopHeader({
           )}
         </button>
 
-        <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200 text-xs">
+        <div className="hidden lg:flex items-center gap-2 pl-2 border-l border-slate-200 text-xs">
           <span className="flex h-2 w-2 relative">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
@@ -110,7 +110,7 @@ export default function AdminTopHeader({
       </div>
 
       {/* Center: Universal cross-domain search with inline dropdown */}
-      <div className="hidden md:flex items-center flex-1 max-w-lg mx-6 relative">
+      <div className="hidden md:flex items-center flex-1 max-w-lg mx-3 lg:mx-6 relative">
         <AdminUniversalSearch
           dict={dict}
           orders={orders}
@@ -135,7 +135,7 @@ export default function AdminTopHeader({
             type="button"
             onClick={onOpenNotifications}
             className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition relative cursor-pointer"
-            title={dict.nav.notifications || "Thông báo"}
+            title={dict.nav.notifications}
           >
             <Bell className="h-4 w-4" />
             {(unreadNotificationsCount > 0 || pendingOrdersCount > 0) && (
@@ -151,9 +151,11 @@ export default function AdminTopHeader({
           href={storefrontUrl}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-sky-500 bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 font-bold transition text-xs shadow-2xs"
+          aria-label={dict.topbar.viewStorefront}
+          title={dict.topbar.viewStorefront}
+          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 hover:border-sky-500 bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 font-bold transition text-xs whitespace-nowrap"
         >
-          <span>Xem Storefront</span>
+          <span className="hidden sm:inline">{dict.topbar.viewStorefront}</span>
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
       </div>

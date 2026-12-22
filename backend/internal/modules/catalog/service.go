@@ -33,6 +33,7 @@ type Service interface {
 	GetProducts(ctx context.Context, filter ProductFilter) ([]Product, error)
 	GetAdminProducts(ctx context.Context, filter AdminProductFilter) (*PaginatedProducts, error)
 	CreateProduct(ctx context.Context, in CreateProductInput) (*Product, error)
+	BulkImportProducts(ctx context.Context, rows []ImportProductRow) (*ImportProductsResult, error)
 	UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProductInput) (*Product, error)
 	AdjustProductStock(ctx context.Context, id uuid.UUID, in AdjustStockInput) (*Product, error)
 	DeleteProduct(ctx context.Context, id uuid.UUID) error
@@ -144,6 +145,7 @@ func (s *service) CreateCategory(ctx context.Context, in CreateCategoryInput) (*
 		in.Slug = strings.ToLower(strings.ReplaceAll(in.Name, " ", "-"))
 	}
 	res, err := s.repo.CreateCategory(ctx, in)
+	err = mapTaxonomyDBError(err)
 	if err == nil && s.cache != nil {
 		_ = s.cache.Del(ctx, "catalog:categories:active", "catalog:categories:all")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
@@ -161,6 +163,7 @@ func (s *service) UpdateCategory(ctx context.Context, id uuid.UUID, in UpdateCat
 		in.Name = &trimmed
 	}
 	res, err := s.repo.UpdateCategory(ctx, id, in)
+	err = mapTaxonomyDBError(err)
 	if err == nil && s.cache != nil {
 		_ = s.cache.Del(ctx, "catalog:categories:active", "catalog:categories:all")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
@@ -203,6 +206,7 @@ func (s *service) CreateBrand(ctx context.Context, in CreateBrandInput) (*Brand,
 		in.Slug = strings.ToLower(strings.ReplaceAll(in.Name, " ", "-"))
 	}
 	res, err := s.repo.CreateBrand(ctx, in)
+	err = mapTaxonomyDBError(err)
 	if err == nil && s.cache != nil {
 		_ = s.cache.Del(ctx, "catalog:brands:all", "catalog:home:overview")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
@@ -220,6 +224,7 @@ func (s *service) UpdateBrand(ctx context.Context, id uuid.UUID, in UpdateBrandI
 		in.Name = &trimmed
 	}
 	res, err := s.repo.UpdateBrand(ctx, id, in)
+	err = mapTaxonomyDBError(err)
 	if err == nil && s.cache != nil {
 		_ = s.cache.Del(ctx, "catalog:brands:all", "catalog:home:overview")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
@@ -262,13 +267,12 @@ func (s *service) CreateVehicle(ctx context.Context, in CreateVehicleInput) (*Ve
 	if in.Make == "" || in.Model == "" || in.Engine == "" {
 		return nil, errors.New("make, model, and engine are required")
 	}
-	if in.YearFrom <= 1970 {
-		in.YearFrom = 2000
-	}
-	if in.YearTo < in.YearFrom {
-		in.YearTo = in.YearFrom
+	maxYear := time.Now().Year() + 1
+	if in.YearFrom < 1980 || in.YearFrom > maxYear || in.YearTo < in.YearFrom || in.YearTo > maxYear {
+		return nil, fmt.Errorf("%w: years must satisfy 1980 <= year_from <= year_to <= %d", ErrInvalidVehicleData, maxYear)
 	}
 	res, err := s.repo.CreateVehicle(ctx, in)
+	err = mapTaxonomyDBError(err)
 	if err == nil && s.cache != nil {
 		_ = s.cache.FlushPattern(ctx, "catalog:vehicles:*")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
@@ -308,13 +312,11 @@ func (s *service) GetAdminProducts(ctx context.Context, filter AdminProductFilte
 
 // CreateProduct validates and creates a new spare part SKU in PostgreSQL.
 func (s *service) CreateProduct(ctx context.Context, in CreateProductInput) (*Product, error) {
-	in.Name = strings.TrimSpace(in.Name)
-	in.OEMNumber = strings.TrimSpace(in.OEMNumber)
-	in.SKU = strings.TrimSpace(in.SKU)
-	if in.Name == "" || in.OEMNumber == "" || in.SKU == "" {
-		return nil, errors.New("name, oem_number, and sku are required")
+	if err := validateCreateProduct(&in); err != nil {
+		return nil, err
 	}
 	res, err := s.repo.CreateProduct(ctx, in)
+	err = mapProductDBError(err)
 	if err == nil && s.cache != nil {
 		_ = s.cache.FlushPattern(ctx, "etag:*")
 	}
@@ -323,8 +325,12 @@ func (s *service) CreateProduct(ctx context.Context, in CreateProductInput) (*Pr
 
 // UpdateProduct modifies product attributes, cleans up replaced R2 media, and invalidates cache.
 func (s *service) UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProductInput) (*Product, error) {
+	if err := validateUpdateProduct(&in); err != nil {
+		return nil, err
+	}
 	prev, _ := s.repo.GetProductByID(ctx, id)
 	res, err := s.repo.UpdateProduct(ctx, id, in)
+	err = mapProductDBError(err)
 	if err == nil {
 		if prev != nil && s.media != nil {
 			if prev.ImageURL != nil && *prev.ImageURL != "" && (res.ImageURL == nil || *res.ImageURL != *prev.ImageURL) {
@@ -345,6 +351,9 @@ func (s *service) UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProd
 
 // AdjustProductStock updates stock quantity and shelf bin location.
 func (s *service) AdjustProductStock(ctx context.Context, id uuid.UUID, in AdjustStockInput) (*Product, error) {
+	if err := validateAdjustStock(in); err != nil {
+		return nil, err
+	}
 	res, err := s.repo.AdjustProductStock(ctx, id, in)
 	if err == nil && s.cache != nil {
 		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
@@ -732,6 +741,18 @@ func (s *service) GetHomeOverview(ctx context.Context) (*HomeOverview, error) {
 	return overview, nil
 }
 
-
-
-
+// BulkImportProducts upserts imported product rows and invalidates storefront caches.
+func (s *service) BulkImportProducts(ctx context.Context, rows []ImportProductRow) (*ImportProductsResult, error) {
+	if len(rows) == 0 {
+		return nil, errors.New("import rows cannot be empty")
+	}
+	if len(rows) > 500 {
+		return nil, errors.New("maximum 500 rows per import")
+	}
+	res, err := s.repo.BulkImportProducts(ctx, rows)
+	if err == nil && s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+		_ = s.cache.FlushPattern(ctx, "catalog:*")
+	}
+	return res, err
+}

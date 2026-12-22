@@ -118,6 +118,14 @@ func (h *Handler) AdminCreateUser(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusConflict, "EMAIL_EXISTS", "Email already exists")
 			return
 		}
+		if errors.Is(err, ErrInvalidInput) {
+			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+			return
+		}
+		if errors.Is(err, ErrWeakPassword) {
+			httpx.Error(w, http.StatusBadRequest, "WEAK_PASSWORD", err.Error())
+			return
+		}
 		httpx.Error(w, http.StatusBadRequest, "CREATE_FAILED", err.Error())
 		return
 	}
@@ -150,6 +158,18 @@ func (h *Handler) AdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := h.svc.AdminUpdateUser(r.Context(), actor.ID, targetID, in)
 	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "User not found")
+			return
+		}
+		if errors.Is(err, ErrInvalidInput) {
+			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+			return
+		}
+		if errors.Is(err, ErrWeakPassword) {
+			httpx.Error(w, http.StatusBadRequest, "WEAK_PASSWORD", err.Error())
+			return
+		}
 		httpx.Error(w, http.StatusBadRequest, "UPDATE_FAILED", err.Error())
 		return
 	}
@@ -181,6 +201,14 @@ func (h *Handler) AdminResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.AdminResetPassword(r.Context(), targetID, in.NewPassword); err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "User not found")
+			return
+		}
+		if errors.Is(err, ErrWeakPassword) {
+			httpx.Error(w, http.StatusBadRequest, "WEAK_PASSWORD", err.Error())
+			return
+		}
 		httpx.Error(w, http.StatusBadRequest, "RESET_FAILED", err.Error())
 		return
 	}
@@ -202,6 +230,10 @@ func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.TrimSpace(in.Email) == "" || in.Password == "" {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", "Email and password are required")
+		return
+	}
 	tokens, err := h.svc.Login(r.Context(), in)
 	if err != nil {
 		if h.audit != nil {
@@ -320,6 +352,10 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusBadRequest, "WEAK_PASSWORD", err.Error())
 			return
 		}
+		if errors.Is(err, ErrInvalidInput) {
+			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+			return
+		}
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL", "Could not complete registration")
 		return
 	}
@@ -345,6 +381,10 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.TrimSpace(in.Email) == "" || in.Password == "" {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", "Email and password are required")
+		return
+	}
 	tokens, err := h.svc.Login(r.Context(), in)
 	if err != nil {
 		if h.audit != nil {
@@ -380,8 +420,12 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	}
 
 	u, err := h.svc.GetUserByID(r.Context(), actor.ID)
-	if err != nil {
+	if errors.Is(err, ErrUserNotFound) {
 		httpx.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "Account does not exist")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not load account")
 		return
 	}
 
@@ -659,4 +703,3 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, http.StatusOK, map[string]bool{"reset": true})
 }
-

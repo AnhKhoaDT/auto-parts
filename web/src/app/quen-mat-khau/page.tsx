@@ -5,6 +5,7 @@ import Link from "next/link";
 import { KeyRound, ArrowRight, ChevronLeft, CheckCircle2, AlertCircle } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { authApi } from "@/lib/api";
+import { authErrorMessage } from "@/features/auth/authErrors";
 
 // QuenMatKhauPage handles 2-step OTP password recovery at /quen-mat-khau.
 export default function QuenMatKhauPage() {
@@ -29,7 +30,7 @@ export default function QuenMatKhauPage() {
       setDevOtp(res.dev_otp ?? null);
       setStep("VERIFY");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : dict.auth.errors.networkError);
+      setErrorMsg(authErrorMessage(err, dict.auth.errors));
     } finally {
       setSubmitting(false);
     }
@@ -51,8 +52,8 @@ export default function QuenMatKhauPage() {
       });
       setStep("DONE");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : fm.invalidOtp;
-      setErrorMsg(msg);
+      const code = (err as { code?: string } | null)?.code;
+      setErrorMsg(code === "INVALID_OTP" ? fm.invalidOtp : authErrorMessage(err, dict.auth.errors));
     } finally {
       setSubmitting(false);
     }
@@ -83,7 +84,7 @@ export default function QuenMatKhauPage() {
           </div>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl">
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 sm:p-8 shadow-lg">
           {errorMsg && (
             <div className="mb-4 p-3 rounded-xl bg-rose-950/80 border border-rose-800 text-xs text-rose-200 flex items-start gap-2">
               <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
@@ -116,32 +117,36 @@ export default function QuenMatKhauPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+                <label htmlFor="field-1" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
                   {fm.otpLabel}
                 </label>
-                <input
+                <input id="field-1"
                   type="text"
                   required
                   maxLength={6}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
                   placeholder={fm.otpPlaceholder}
-                  className="w-full min-h-[46px] rounded-xl bg-slate-950 border border-slate-700 px-4 text-sm font-mono tracking-widest text-white placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                  className="w-full min-h-[46px] rounded-xl bg-slate-950 border border-slate-700 px-4 text-sm font-mono tracking-widest text-white placeholder-slate-400 focus:outline-none focus:border-sky-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+                <label htmlFor="field-2" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
                   {fm.newPasswordLabel}
                 </label>
-                <input
+                <input id="field-2"
                   type="password"
                   required
                   minLength={8}
+                  maxLength={72}
+                  autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder={fm.newPasswordPlaceholder}
-                  className="w-full min-h-[46px] rounded-xl bg-slate-950 border border-slate-700 px-4 text-xs sm:text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                  className="w-full min-h-[46px] rounded-xl bg-slate-950 border border-slate-700 px-4 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500"
                 />
               </div>
 
@@ -157,16 +162,16 @@ export default function QuenMatKhauPage() {
           ) : (
             <form onSubmit={handleRequestOtp} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+                <label htmlFor="field-3" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
                   {dict.auth.emailLabel}
                 </label>
-                <input
+                <input id="field-3"
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={dict.auth.emailPlaceholder}
-                  className="w-full min-h-[46px] rounded-xl bg-slate-950 border border-slate-700 px-4 text-xs sm:text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                  className="w-full min-h-[46px] rounded-xl bg-slate-950 border border-slate-700 px-4 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500"
                 />
               </div>
 

@@ -1,11 +1,11 @@
 "use client";
 
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   MessageSquareText,
   Plus,
-  Edit2,
   Trash2,
   Eye,
   EyeOff,
@@ -32,6 +32,7 @@ import DateRangeFilter, {
   DEFAULT_DATE_RANGE,
   matchesDateRange,
 } from "@/components/ui/DateRangeFilter";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 interface CommunityPostsManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -39,6 +40,7 @@ interface CommunityPostsManagerProps {
 
 // CommunityPostsManager lets admins publish SEO/marketing articles, tag products, and moderate comments.
 export default function CommunityPostsManager({ dict }: CommunityPostsManagerProps) {
+  const router = useRouter();
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -256,7 +258,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs cursor-pointer self-start sm:self-auto"
         >
           <Plus className="h-4 w-4" />
           <span>{dict.community.createPost}</span>
@@ -265,7 +267,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <form onSubmit={handleSearch} className="flex items-center gap-2 flex-1 max-w-md">
+          <form onSubmit={handleSearch} className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 max-w-md">
             <div className="bg-white px-3 py-2 rounded-lg border border-slate-300 focus-within:border-sky-600 flex items-center gap-2 flex-1 transition">
               <Search className="h-4 w-4 text-slate-400 shrink-0" />
               <input
@@ -273,7 +275,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={dict.community.searchPlaceholder}
-                className="w-full border-0 outline-none focus:outline-none focus:ring-0 bg-transparent text-xs text-slate-800"
+                className="w-full min-w-0 border-0 outline-none focus:outline-none focus:ring-0 bg-transparent text-xs text-slate-800"
               />
             </div>
             <button
@@ -290,10 +292,10 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none"
           >
             <option value="ALL">{dict.filters.allCategories}</option>
-            <option value="KY_THUAT">KY_THUAT</option>
-            <option value="BAO_DUONG">BAO_DUONG</option>
-            <option value="XE_DIEN">XE_DIEN</option>
-            <option value="KHUYEN_MAI">KHUYEN_MAI</option>
+            <option value="KY_THUAT">{dict.community.categories.KY_THUAT}</option>
+            <option value="BAO_DUONG">{dict.community.categories.BAO_DUONG}</option>
+            <option value="XE_DIEN">{dict.community.categories.XE_DIEN}</option>
+            <option value="KHUYEN_MAI">{dict.community.categories.KHUYEN_MAI}</option>
           </select>
 
           <select
@@ -310,7 +312,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
         <DateRangeFilter value={dateRange} onChange={setDateRange} labels={dict.filters} />
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">
@@ -343,7 +345,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                       <span className="text-[10px] font-mono text-slate-400">/{p.slug}</span>
                     </td>
                     <td className="py-3 px-4 font-mono text-[11px] font-bold text-sky-700">
-                      {p.category}
+                      {(dict.community.categories as Record<string, string>)[p.category] ?? p.category}
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3 text-[11px] text-slate-500 font-mono">
@@ -370,37 +372,14 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <Link
-                          href={`/community/${p.id}`}
-                          title={dict.community.viewDetail}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold text-[11px]"
-                        >
-                          <Eye className="h-3.5 w-3.5 text-sky-600" />
-                          <span>{dict.community.viewDetail}</span>
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => openModeration(p)}
-                          className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-[11px] cursor-pointer"
-                        >
-                          {dict.community.commentsBtn} ({p.commentCount})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(p)}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePost(p.id)}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      <RowActionMenu
+                        actions={[
+                          { key: "view", label: dict.community.viewDetail, onClick: () => router.push(`/community/${p.id}`) },
+                          { key: "comments", label: `${dict.community.commentsBtn} (${p.commentCount})`, onClick: () => openModeration(p) },
+                          { key: "edit", label: dict.community.editPost, onClick: () => openEdit(p) },
+                          { key: "delete", label: dict.community.deletePost, danger: true, onClick: () => handleDeletePost(p.id) },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))
@@ -423,10 +402,10 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
 
       {/* Create / Edit Article Modal */}
       {isEditorOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <ModalOverlay onClose={() => setIsEditorOpen(false)}>
           <form
             onSubmit={handleSavePost}
-            className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto text-xs"
+            className="bg-white rounded-lg max-w-2xl w-full p-6 sm:p-7 shadow-lg border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto text-xs"
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-black text-slate-900">
@@ -449,7 +428,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                   required
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
                 />
               </div>
               <div>
@@ -457,12 +436,12 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                 <select
                   value={formCategory}
                   onChange={(e) => setFormCategory(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white font-bold"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white font-bold"
                 >
-                  <option value="KY_THUAT">KY_THUAT</option>
-                  <option value="BAO_DUONG">BAO_DUONG</option>
-                  <option value="XE_DIEN">XE_DIEN</option>
-                  <option value="KHUYEN_MAI">KHUYEN_MAI</option>
+                  <option value="KY_THUAT">{dict.community.categories.KY_THUAT}</option>
+                  <option value="BAO_DUONG">{dict.community.categories.BAO_DUONG}</option>
+                  <option value="XE_DIEN">{dict.community.categories.XE_DIEN}</option>
+                  <option value="KHUYEN_MAI">{dict.community.categories.KHUYEN_MAI}</option>
                 </select>
               </div>
               <div>
@@ -472,7 +451,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                   value={formSlug}
                   onChange={(e) => setFormSlug(e.target.value)}
                   placeholder="tu-dong-sinh-neu-de-trong"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -481,7 +460,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                   type="text"
                   value={formExcerpt}
                   onChange={(e) => setFormExcerpt(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -491,7 +470,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                   required
                   value={formContent}
                   onChange={(e) => setFormContent(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -502,9 +481,9 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                     value={formCoverUrl}
                     onChange={(e) => setFormCoverUrl(e.target.value)}
                     placeholder="https://..."
-                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 font-mono"
                   />
-                  <label className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">
+                  <label className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">
                     <span>{uploading ? dict.inventory.uploading : dict.inventory.uploadBtn}</span>
                     <input
                       type="file"
@@ -526,9 +505,9 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                     value={formVideoUrl}
                     onChange={(e) => setFormVideoUrl(e.target.value)}
                     placeholder="https://..."
-                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 font-mono"
                   />
-                  <label className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">
+                  <label className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">
                     <span>{uploading ? dict.inventory.uploading : dict.inventory.uploadBtn}</span>
                     <input
                       type="file"
@@ -544,7 +523,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
               </div>
               <div className="sm:col-span-2">
                 <label className="font-bold text-slate-700 block mb-1.5">{dict.community.tagProducts}</label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto p-2 rounded-lg border border-slate-200 bg-slate-50">
                   {products.map((prod) => (
                     <label key={prod.id} className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-white cursor-pointer">
                       <input
@@ -566,7 +545,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                   checked={formPublished}
                   onChange={(e) => setFormPublished(e.target.checked)}
                 />
-                <label htmlFor="post-published" className="font-bold text-slate-700 cursor-pointer">
+                <label htmlFor="post-published" className="flex flex-1 min-h-[44px] items-center font-bold text-slate-700 cursor-pointer">
                   {dict.community.publishNow}
                 </label>
               </div>
@@ -576,27 +555,27 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
               <button
                 type="button"
                 onClick={() => setIsEditorOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-700 cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-slate-200 font-bold text-slate-700 cursor-pointer"
               >
                 {dict.analytics.closeModal}
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>{dict.community.savePost}</span>
               </button>
             </div>
           </form>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* Comment Moderation & Technician Reply Modal */}
       {moderatingPost && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 max-h-[88vh] flex flex-col text-xs">
+        <ModalOverlay onClose={() => setModeratingPost(null)}>
+          <div className="bg-white rounded-lg max-w-xl w-full p-6 shadow-lg border border-slate-200 max-h-[88vh] flex flex-col text-xs">
             <div className="flex items-start justify-between gap-4 pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-black text-slate-900">{dict.community.moderationTitle}</h3>
@@ -618,7 +597,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                 comments.map((c) => (
                   <div
                     key={c.id}
-                    className={`p-3 rounded-2xl border ${
+                    className={`p-3 rounded-lg border ${
                       c.isHidden ? "bg-slate-100/80 border-slate-200 opacity-60" : "bg-slate-50 border-slate-200"
                     }`}
                   >
@@ -659,18 +638,18 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
                 placeholder={dict.community.replyPlaceholder}
-                className="flex-1 rounded-xl border border-slate-200 px-3 py-2"
+                className="flex-1 rounded-lg border border-slate-200 px-3 py-2"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{dict.community.replyBtn}</span>
               </button>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   );

@@ -1,6 +1,8 @@
 package httpx
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,10 +23,16 @@ func RequestLogger(next http.Handler) http.Handler {
 		next.ServeHTTP(ww, r)
 
 		duration := time.Since(start)
+		status := ww.Status()
+		// The client went away mid-request (navigation, abort): the handler's
+		// "context canceled" failure was never delivered, so log it as 499.
+		if status >= 500 && errors.Is(r.Context().Err(), context.Canceled) {
+			status = 499
+		}
 		slog.Info("http_request",
 			"method", r.Method,
 			"path", r.URL.RequestURI(),
-			"status", ww.Status(),
+			"status", status,
 			"duration_ms", float64(duration.Microseconds())/1000.0,
 			"request_id", middleware.GetReqID(r.Context()),
 		)
@@ -96,4 +104,3 @@ func isAllowedOrigin(origin string) bool {
 	ip := net.ParseIP(hostname)
 	return ip != nil && (ip.IsPrivate() || ip.IsLoopback())
 }
-

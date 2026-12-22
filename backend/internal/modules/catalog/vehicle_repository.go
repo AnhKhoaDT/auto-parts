@@ -22,7 +22,7 @@ func (r *pgRepo) ListVehicles(ctx context.Context, make string) ([]Vehicle, erro
 	}
 	defer rows.Close()
 
-	var vehicles []Vehicle
+	vehicles := []Vehicle{}
 	for rows.Next() {
 		var v Vehicle
 		if err := rows.Scan(
@@ -84,7 +84,7 @@ func (r *pgRepo) DeleteVehicle(ctx context.Context, id uuid.UUID) error {
 		return fmt.Errorf("delete vehicle: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("vehicle %s not found", id)
+		return ErrNotFound
 	}
 	return nil
 }
@@ -103,7 +103,7 @@ func (r *pgRepo) ListUserVehicles(ctx context.Context, userID uuid.UUID) ([]User
 	}
 	defer rows.Close()
 
-	var list []UserVehicle
+	list := []UserVehicle{}
 	for rows.Next() {
 		var uv UserVehicle
 		if err := rows.Scan(
@@ -147,9 +147,12 @@ func (r *pgRepo) CreateUserVehicle(ctx context.Context, uv *UserVehicle) error {
 // DeleteUserVehicle removes a vehicle from customer garage ensuring ownership.
 func (r *pgRepo) DeleteUserVehicle(ctx context.Context, id, userID uuid.UUID) error {
 	query := `DELETE FROM user_vehicles WHERE id = $1 AND user_id = $2`
-	_, err := r.pool.Exec(ctx, query, id, userID)
+	tag, err := r.pool.Exec(ctx, query, id, userID)
 	if err != nil {
 		return fmt.Errorf("delete user vehicle: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return nil
 }
@@ -165,8 +168,12 @@ func (r *pgRepo) SetDefaultUserVehicle(ctx context.Context, id, userID uuid.UUID
 	if _, err := tx.Exec(ctx, `UPDATE user_vehicles SET is_default = FALSE WHERE user_id = $1`, userID); err != nil {
 		return fmt.Errorf("reset default: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE user_vehicles SET is_default = TRUE, updated_at = NOW() WHERE id = $1 AND user_id = $2`, id, userID); err != nil {
+	tag, err := tx.Exec(ctx, `UPDATE user_vehicles SET is_default = TRUE, updated_at = NOW() WHERE id = $1 AND user_id = $2`, id, userID)
+	if err != nil {
 		return fmt.Errorf("set default: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return tx.Commit(ctx)
 }

@@ -37,4 +37,3 @@ type ProductRepository interface {
 	GetByOEM(ctx context.Context, oemNumber string) ([]Product, error)
 	GetByVehicle(ctx context.Context, vehicleID string) ([]Product, error)
 }
-

@@ -13,6 +13,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Handler processes HTTP requests for catalog search and customer garage.
@@ -117,6 +119,7 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 		// Inventory & Products admin CRUD endpoints
 		garage.Get("/admin/products", h.AdminListProducts)
 		garage.Post("/admin/products", h.AdminCreateProduct)
+		garage.Post("/admin/products/import", h.AdminImportProducts)
 		garage.Put("/admin/products/{id}", h.AdminUpdateProduct)
 		garage.Patch("/admin/products/{id}/stock", h.AdminAdjustProductStock)
 		garage.Delete("/admin/products/{id}", h.AdminDeleteProduct)
@@ -333,7 +336,7 @@ func (h *Handler) DeleteUserVehicle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.RemoveUserVehicle(r.Context(), id, actor.ID); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to remove vehicle")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -356,7 +359,7 @@ func (h *Handler) MarkDefaultVehicle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.MarkDefaultVehicle(r.Context(), id, actor.ID); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to set default vehicle")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "updated"})
@@ -454,7 +457,7 @@ func (h *Handler) DeleteServiceLog(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.RemoveServiceLog(r.Context(), actor.ID, logID); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete log entry")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -503,7 +506,7 @@ func (h *Handler) AdminCreateBanner(w http.ResponseWriter, r *http.Request) {
 
 	created, err := h.service.CreateBanner(r.Context(), in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeCatalogError(w, err, http.StatusBadRequest, "BAD_REQUEST")
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"banner": created})
@@ -533,7 +536,7 @@ func (h *Handler) AdminUpdateBanner(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := h.service.UpdateBanner(r.Context(), bannerID, in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeCatalogError(w, err, http.StatusBadRequest, "BAD_REQUEST")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]interface{}{"banner": updated})
@@ -556,7 +559,7 @@ func (h *Handler) AdminDeleteBanner(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.DeleteBanner(r.Context(), bannerID); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete banner")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -595,7 +598,7 @@ func (h *Handler) AdminCreateCategory(w http.ResponseWriter, r *http.Request) {
 
 	created, err := h.service.CreateCategory(r.Context(), in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeCatalogError(w, err, http.StatusBadRequest, "BAD_REQUEST")
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"category": created})
@@ -625,7 +628,7 @@ func (h *Handler) AdminUpdateCategory(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := h.service.UpdateCategory(r.Context(), categoryID, in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeCatalogError(w, err, http.StatusBadRequest, "BAD_REQUEST")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]interface{}{"category": updated})
@@ -648,7 +651,7 @@ func (h *Handler) AdminDeleteCategory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.DeleteCategory(r.Context(), categoryID); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete category")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -687,7 +690,7 @@ func (h *Handler) AdminCreateBrand(w http.ResponseWriter, r *http.Request) {
 
 	created, err := h.service.CreateBrand(r.Context(), in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeCatalogError(w, err, http.StatusBadRequest, "BAD_REQUEST")
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"brand": created})
@@ -717,7 +720,7 @@ func (h *Handler) AdminUpdateBrand(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := h.service.UpdateBrand(r.Context(), brandID, in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeCatalogError(w, err, http.StatusBadRequest, "BAD_REQUEST")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]interface{}{"brand": updated})
@@ -740,7 +743,7 @@ func (h *Handler) AdminDeleteBrand(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.DeleteBrand(r.Context(), brandID); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete brand")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -780,7 +783,7 @@ func (h *Handler) AdminCreateVehicle(w http.ResponseWriter, r *http.Request) {
 
 	created, err := h.service.CreateVehicle(r.Context(), in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeCatalogError(w, err, http.StatusBadRequest, "BAD_REQUEST")
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"vehicle": created})
@@ -810,7 +813,7 @@ func (h *Handler) AdminUpdateVehicle(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := h.service.UpdateVehicle(r.Context(), vehicleID, in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeCatalogError(w, err, http.StatusBadRequest, "BAD_REQUEST")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]interface{}{"vehicle": updated})
@@ -833,7 +836,7 @@ func (h *Handler) AdminDeleteVehicle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.DeleteVehicle(r.Context(), vehicleID); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete vehicle")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -880,9 +883,13 @@ func (h *Handler) AdminUpdateSiteSettings(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	if err := validateSiteSettings(in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+		return
+	}
 	updated, err := h.service.UpdateSiteSettings(r.Context(), in)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update site settings")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"settings": updated})
@@ -915,8 +922,15 @@ func (h *Handler) AdminListProducts(w http.ResponseWriter, r *http.Request) {
 			catID = &parsed
 		}
 	}
+	var brandID *uuid.UUID
+	if bStr := q.Get("brandId"); bStr != "" {
+		if parsed, err := uuid.Parse(bStr); err == nil {
+			brandID = &parsed
+		}
+	}
 	res, err := h.service.GetAdminProducts(r.Context(), AdminProductFilter{
 		CategoryID:  catID,
+		BrandID:     brandID,
 		StockStatus: q.Get("stockStatus"),
 		Search:      q.Get("search"),
 		Page:        page,
@@ -943,11 +957,34 @@ func (h *Handler) AdminCreateProduct(w http.ResponseWriter, r *http.Request) {
 	}
 	created, err := h.service.CreateProduct(r.Context(), in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeProductError(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"product": created})
 	h.logAudit(r, "PRODUCT_CREATE", "PRODUCT", created.SKU, "Created product "+created.Name, nil)
+}
+
+// AdminImportProducts bulk-upserts spare parts parsed from a CSV/Excel file.
+func (h *Handler) AdminImportProducts(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || actor.Role != "ADMIN" {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can import products")
+		return
+	}
+	var payload struct {
+		Rows []ImportProductRow `json:"rows"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid JSON payload")
+		return
+	}
+	res, err := h.service.BulkImportProducts(r.Context(), payload.Rows)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "IMPORT_FAILED", err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, res)
+	h.logAudit(r, "PRODUCT_IMPORT", "PRODUCT", "BULK", "Imported CSV products", map[string]any{"created": res.Created, "updated": res.Updated, "errors": len(res.Errors)})
 }
 
 // AdminUpdateProduct updates an existing spare part SKU.
@@ -969,7 +1006,7 @@ func (h *Handler) AdminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := h.service.UpdateProduct(r.Context(), id, in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeProductError(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"product": updated})
@@ -995,7 +1032,7 @@ func (h *Handler) AdminAdjustProductStock(w http.ResponseWriter, r *http.Request
 	}
 	updated, err := h.service.AdjustProductStock(r.Context(), id, in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeProductError(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"product": updated})
@@ -1018,6 +1055,10 @@ func (h *Handler) AdminDeleteProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.service.DeleteProduct(r.Context(), id); err != nil {
+		if errors.Is(err, ErrProductNotFound) {
+			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Product not found")
+			return
+		}
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete product")
 		return
 	}
@@ -1064,7 +1105,7 @@ func (h *Handler) AdminCreateProductTier(w http.ResponseWriter, r *http.Request)
 	}
 	tier, err := h.service.CreateProductTier(r.Context(), id, in)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create product tier")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"tier": tier})
@@ -1089,7 +1130,7 @@ func (h *Handler) AdminUpdateProductTier(w http.ResponseWriter, r *http.Request)
 	}
 	tier, err := h.service.UpdateProductTier(r.Context(), tierID, in)
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update product tier")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"tier": tier})
@@ -1108,7 +1149,7 @@ func (h *Handler) AdminDeleteProductTier(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := h.service.DeleteProductTier(r.Context(), tierID); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete product tier")
+		writeCatalogError(w, err, http.StatusInternalServerError, "INTERNAL_ERROR")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -1150,7 +1191,7 @@ func (h *Handler) AdminUpsertCompatibility(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := h.service.UpsertCompatibility(r.Context(), productID, in); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+		writeCatalogError(w, err, http.StatusBadRequest, "BAD_REQUEST")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "linked"})
@@ -1182,3 +1223,38 @@ func (h *Handler) AdminDeleteCompatibility(w http.ResponseWriter, r *http.Reques
 	h.logAudit(r, "FITMENT_UNLINK", "PRODUCT", productID.String(), "Unlinked vehicle "+vehicleID.String()+" from product", nil)
 }
 
+func writeProductError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrInvalidProduct):
+		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+	case errors.Is(err, ErrDuplicateProduct):
+		httpx.Error(w, http.StatusConflict, "DUPLICATE_SKU", err.Error())
+	case errors.Is(err, ErrInvalidReference):
+		httpx.Error(w, http.StatusBadRequest, "INVALID_REFERENCE", err.Error())
+	case errors.Is(err, ErrProductNotFound):
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Product not found")
+	default:
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not save product")
+	}
+}
+
+// writeCatalogError maps repository errors to precise HTTP statuses without leaking SQL text.
+func writeCatalogError(w http.ResponseWriter, err error, status int, code string) {
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrProductNotFound), errors.Is(err, pgx.ErrNoRows):
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Record not found")
+	case errors.Is(err, ErrDuplicateTaxonomy):
+		httpx.Error(w, http.StatusConflict, "DUPLICATE", err.Error())
+	case errors.As(err, &pgErr) && pgErr.Code == "23503":
+		httpx.Error(w, http.StatusConflict, "IN_USE", "Record is still referenced by other data")
+	case errors.As(err, &pgErr) && pgErr.Code == "23505":
+		httpx.Error(w, http.StatusConflict, "DUPLICATE", "Record already exists")
+	case errors.As(err, &pgErr):
+		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", "Invalid field value")
+	case status >= 500:
+		httpx.Error(w, status, code, "Request could not be completed")
+	default:
+		httpx.Error(w, status, code, err.Error())
+	}
+}

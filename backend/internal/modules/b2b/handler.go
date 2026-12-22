@@ -2,6 +2,7 @@ package b2b
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -150,7 +151,7 @@ func (h *Handler) CreateGarage(w http.ResponseWriter, r *http.Request) {
 
 	garage, err := h.svc.CreateGarage(r.Context(), in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "VALIDATION_FAILED", err.Error())
+		writeGarageError(w, err, "VALIDATION_FAILED")
 		return
 	}
 
@@ -183,7 +184,7 @@ func (h *Handler) UpdateGarage(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := h.svc.UpdateGarage(r.Context(), id, in)
 	if err != nil {
-		httpx.Error(w, http.StatusBadRequest, "UPDATE_FAILED", err.Error())
+		writeGarageError(w, err, "UPDATE_FAILED")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"garage": updated})
@@ -218,7 +219,7 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.UpdateGarageStatus(r.Context(), id, in.Status); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "UPDATE_FAILED", err.Error())
+		writeGarageError(w, err, "UPDATE_FAILED")
 		return
 	}
 
@@ -228,7 +229,20 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
 			Action: "B2B_GARAGE_STATUS_UPDATE", EntityType: "GARAGE", EntityID: id.String(),
 			Description: "Updated garage status to " + in.Status,
-			Metadata: map[string]any{"status": in.Status}, IPAddress: r.RemoteAddr, Status: "SUCCESS",
+			Metadata:    map[string]any{"status": in.Status}, IPAddress: r.RemoteAddr, Status: "SUCCESS",
 		})
+	}
+}
+
+func writeGarageError(w http.ResponseWriter, err error, code string) {
+	switch {
+	case errors.Is(err, ErrGarageNotFound):
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+	case errors.Is(err, ErrDuplicateGarage):
+		httpx.Error(w, http.StatusConflict, "DUPLICATE_GARAGE", err.Error())
+	case errors.Is(err, ErrInvalidGarage):
+		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+	default:
+		httpx.Error(w, http.StatusBadRequest, code, err.Error())
 	}
 }

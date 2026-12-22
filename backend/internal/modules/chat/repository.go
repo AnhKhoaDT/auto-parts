@@ -71,11 +71,14 @@ func (r *Repository) ListMessages(ctx context.Context, convID uuid.UUID, before 
 		limit = 30
 	}
 	query := `
-		SELECT id, conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot, reply_to_id, reply_preview, created_at
-		FROM support_messages
-		WHERE conversation_id = $1
-		  AND ($2::timestamptz IS NULL OR created_at < $2)
-		ORDER BY created_at DESC
+		SELECT m.id, m.conversation_id, m.sender_id, m.sender_role, m.message_type, m.content,
+		       m.order_code, m.order_snapshot, m.reply_to_id, m.reply_preview, m.created_at,
+		       COALESCE(o.status, '') AS live_order_status
+		FROM support_messages m
+		LEFT JOIN orders o ON m.message_type = 'ORDER_CARD' AND o.order_code = m.order_code
+		WHERE m.conversation_id = $1
+		  AND ($2::timestamptz IS NULL OR m.created_at < $2)
+		ORDER BY m.created_at DESC
 		LIMIT $3
 	`
 	rows, err := r.pool.Query(ctx, query, convID, before, limit+1)
@@ -88,15 +91,21 @@ func (r *Repository) ListMessages(ctx context.Context, convID uuid.UUID, before 
 	for rows.Next() {
 		var m Message
 		var snapRaw []byte
+		var liveOrderStatus string
 		if err := rows.Scan(
 			&m.ID, &m.ConversationID, &m.SenderID, &m.SenderRole,
 			&m.MessageType, &m.Content, &m.OrderCode, &snapRaw, &m.ReplyToID, &m.ReplyPreview, &m.CreatedAt,
+			&liveOrderStatus,
 		); err != nil {
 			return nil, false, fmt.Errorf("scan support message: %w", err)
 		}
 		if len(snapRaw) > 0 {
 			var snap OrderSnapshot
 			if err := json.Unmarshal(snapRaw, &snap); err == nil {
+				// Reflect current order status instead of the stale snapshot taken at creation time.
+				if liveOrderStatus != "" {
+					snap.Status = liveOrderStatus
+				}
 				m.OrderSnapshot = &snap
 			}
 		}
@@ -164,7 +173,8 @@ func (r *Repository) ListAdminConversations(ctx context.Context, filter, search 
 		LEFT JOIN LATERAL (
 			SELECT code, name, tier, status FROM b2b_garages WHERE user_id = u.id LIMIT 1
 		) g ON TRUE
-		WHERE ($1 = '' OR $1 = 'ALL'
+		WHERE u.role <> 'ADMIN'
+		  AND ($1 = '' OR $1 = 'ALL'
 		       OR ($1 = 'PARTNER' AND g.code IS NOT NULL)
 		       OR ($1 = 'UNREAD' AND c.unread_admin_count > 0))
 		  AND ($2 = '' OR u.full_name ILIKE '%' || $2 || '%'

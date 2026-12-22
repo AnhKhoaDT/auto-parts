@@ -58,9 +58,9 @@ export default function AuthRequiredModal({
       aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
     >
-      <div className="relative w-full max-w-md bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 text-center">
+      <div className="relative w-full max-w-md bg-white border border-slate-200/90 rounded-xl p-6 sm:p-8 shadow-lg space-y-5 text-center">
         {/* Icon Container */}
-        <div className="h-14 w-14 rounded-2xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center mx-auto shadow-xs">
+        <div className="h-14 w-14 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center mx-auto shadow-xs">
           <ShieldCheck className="h-7 w-7" />
         </div>
 

@@ -6,19 +6,29 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strings"
 	"time"
 
 	"autoparts-backend/internal/modules/audit"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var (
 	ErrEmptyCustomerInfo = errors.New("customer name, phone and address are required")
 	ErrEmptyItems        = errors.New("order must contain at least one item")
 	ErrInvalidStatus     = errors.New("invalid order fulfillment status")
+	ErrInvalidTransition = errors.New("order status cannot move backwards or leave a final state")
 	ErrOrderNotFound     = errors.New("order not found")
+	ErrOrderNotCancelled = errors.New("only cancelled orders can be deleted")
 )
+
+var allowedTransitions = map[string]map[string]bool{
+	"CHO_THANH_TOAN": {"DANG_XU_LY": true, "DA_HUY": true},
+	"DANG_XU_LY":     {"DANG_GIAO_2H": true, "DA_HUY": true},
+	"DANG_GIAO_2H":   {"HOAN_THANH": true, "DA_HUY": true},
+}
 
 var validStatuses = map[string]bool{
 	"CHO_THANH_TOAN": true,
@@ -39,17 +49,26 @@ type Cache interface {
 // OrderCreatedHook notifies downstream modules when an authenticated user places an order.
 type OrderCreatedHook func(ctx context.Context, userID uuid.UUID, o *Order)
 
+// OrderCancelledHook notifies downstream modules when an order is cancelled.
+type OrderCancelledHook func(ctx context.Context, orderID uuid.UUID)
+
 // Service coordinates business logic for checkout, status transitions, and garage orders.
 type Service struct {
-	repo           *Repository
-	cache          Cache
-	audit          *audit.Service
-	onOrderCreated OrderCreatedHook
+	repo             *Repository
+	cache            Cache
+	audit            *audit.Service
+	onOrderCreated   OrderCreatedHook
+	onOrderCancelled OrderCancelledHook
 }
 
 // SetOrderCreatedHook registers a callback invoked after an order is persisted.
 func (s *Service) SetOrderCreatedHook(hook OrderCreatedHook) {
 	s.onOrderCreated = hook
+}
+
+// SetOrderCancelledHook registers a callback invoked after an order is cancelled.
+func (s *Service) SetOrderCancelledHook(hook OrderCancelledHook) {
+	s.onOrderCancelled = hook
 }
 
 // NewService instantiates order domain service with repository, cache, and optional audit service.
@@ -63,19 +82,25 @@ func NewService(repo *Repository, cache Cache, auditSvc ...*audit.Service) *Serv
 
 // CreateOrder validates line items and assigns unique human-readable code.
 func (s *Service) CreateOrder(ctx context.Context, input CreateOrderInput, userID *uuid.UUID) (*Order, error) {
-	if input.CustomerName == "" || input.Phone == "" || input.Address == "" {
-		return nil, ErrEmptyCustomerInfo
-	}
-	if len(input.Items) == 0 {
-		return nil, ErrEmptyItems
+	if err := normalizeOrderInput(&input); err != nil {
+		return nil, err
 	}
 
-	orderCode, err := s.generateOrderCode()
-	if err != nil {
-		return nil, fmt.Errorf("generate code: %w", err)
+	// Codes are 4 random digits per year, so a clash with an existing order is
+	// possible; the insert is rolled back and retried with a new code.
+	var order *Order
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		var orderCode string
+		orderCode, err = s.generateOrderCode()
+		if err != nil {
+			return nil, fmt.Errorf("generate code: %w", err)
+		}
+		order, err = s.repo.CreateOrder(ctx, input, userID, orderCode)
+		if !isOrderCodeClash(err) {
+			break
+		}
 	}
-
-	order, err := s.repo.CreateOrder(ctx, input, userID, orderCode)
 	if err == nil {
 		if s.cache != nil {
 			_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
@@ -126,19 +151,56 @@ func (s *Service) UpdateOrderStatus(ctx context.Context, code, newStatus string)
 	if !validStatuses[newStatus] {
 		return ErrInvalidStatus
 	}
-	err := s.repo.UpdateOrderStatus(ctx, code, newStatus)
-	if err == nil && s.cache != nil {
+	orderID, err := s.repo.UpdateOrderStatus(ctx, code, newStatus)
+	if err != nil {
+		return err
+	}
+	if s.cache != nil {
 		_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
 		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
 		_ = s.cache.Del(ctx, "catalog:home:overview")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
 	}
-	return err
+	if newStatus == "DA_HUY" && s.onOrderCancelled != nil {
+		go s.onOrderCancelled(ctx, orderID)
+	}
+	return nil
+}
+
+// UpdateOrderDetails validates and persists editable customer info on an order.
+func (s *Service) UpdateOrderDetails(ctx context.Context, code string, in UpdateOrderInput) (*Order, error) {
+	in.CustomerName = strings.TrimSpace(in.CustomerName)
+	in.Phone = strings.TrimSpace(in.Phone)
+	in.Address = strings.TrimSpace(in.Address)
+	in.VINNote = strings.TrimSpace(in.VINNote)
+	if in.CustomerName == "" || in.Phone == "" || in.Address == "" {
+		return nil, ErrEmptyCustomerInfo
+	}
+	if err := s.repo.UpdateOrderDetails(ctx, code, in); err != nil {
+		return nil, err
+	}
+	if s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return s.GetOrderByCode(ctx, code)
+}
+
+// DeleteCancelledOrder deletes an order only if it is already cancelled (DA_HUY).
+func (s *Service) DeleteCancelledOrder(ctx context.Context, code string) error {
+	if err := s.repo.DeleteCancelledOrder(ctx, code); err != nil {
+		return err
+	}
+	if s.cache != nil {
+		_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
+		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	return nil
 }
 
 // GetAdminOverview aggregates operational dashboard counts with flexible days cache.
 func (s *Service) GetAdminOverview(ctx context.Context, days int) (*AdminOverview, error) {
-	if days <= 0 || days > 90 {
+	if days <= 0 || days > 365 {
 		days = 7
 	}
 	cacheKey := fmt.Sprintf("admin:metrics:overview:days:%d", days)
@@ -167,12 +229,20 @@ func (s *Service) ListCoupons(ctx context.Context, activeOnly bool) ([]Coupon, e
 
 // CreateCoupon adds a new coupon code.
 func (s *Service) CreateCoupon(ctx context.Context, in UpsertCouponInput) (*Coupon, error) {
-	return s.repo.CreateCoupon(ctx, in)
+	if err := normalizeCouponInput(&in); err != nil {
+		return nil, err
+	}
+	c, err := s.repo.CreateCoupon(ctx, in)
+	return c, mapCouponDBError(err)
 }
 
 // UpdateCoupon modifies an existing coupon code.
 func (s *Service) UpdateCoupon(ctx context.Context, id uuid.UUID, in UpsertCouponInput) (*Coupon, error) {
-	return s.repo.UpdateCoupon(ctx, id, in)
+	if err := normalizeCouponInput(&in); err != nil {
+		return nil, err
+	}
+	c, err := s.repo.UpdateCoupon(ctx, id, in)
+	return c, mapCouponDBError(err)
 }
 
 // DeleteCoupon deletes a coupon code.
@@ -190,16 +260,29 @@ func (s *Service) StartExpirySweeper(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				expired, err := s.repo.ExpireUnpaidOrders(ctx)
-				if err == nil && expired > 0 && s.cache != nil {
+				cancelled, err := s.repo.ExpireUnpaidOrders(ctx)
+				if err != nil {
+					continue
+				}
+				if len(cancelled) > 0 && s.cache != nil {
 					_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
 					_ = s.cache.FlushPattern(ctx, "catalog:product:*")
 					_ = s.cache.Del(ctx, "catalog:home:overview")
 					_ = s.cache.FlushPattern(ctx, "etag:*")
 				}
+				if s.onOrderCancelled != nil {
+					for _, id := range cancelled {
+						go s.onOrderCancelled(ctx, id)
+					}
+				}
 			}
 		}
 	}()
+}
+
+func isOrderCodeClash(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "orders_order_code_key"
 }
 
 // generateOrderCode generates standard enterprise code: KV-<YEAR>-<RAND4>.

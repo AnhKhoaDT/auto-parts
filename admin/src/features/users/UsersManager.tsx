@@ -1,20 +1,9 @@
 "use client";
 
+import { formatDate } from "@/lib/formatDate";
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState } from "react";
-import {
-  UserCog,
-  Plus,
-  Search,
-  Edit2,
-  KeyRound,
-  Lock,
-  Unlock,
-  X,
-  Save,
-  Mail,
-  ShieldCheck,
-  Copy,
-} from "lucide-react";
+import { UserCog, Plus, Search, X, Save, ShieldCheck, Copy } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { adminUsersApi, AdminManagedUser, PasswordResetOTP } from "@/lib/api";
 import Pagination from "@/components/ui/Pagination";
@@ -24,6 +13,7 @@ import DateRangeFilter, {
   matchesDateRange,
 } from "@/components/ui/DateRangeFilter";
 import { toast } from "@/components/ui/ToastProvider";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 interface UsersManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -34,6 +24,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
   const [subTab, setSubTab] = useState<"ACCOUNTS" | "OTPS">("ACCOUNTS");
   const [users, setUsers] = useState<AdminManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -68,6 +59,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
 
   const loadUsers = (targetPage = page) => {
     setLoading(true);
+    setLoadError(false);
     adminUsersApi
       .list({
         page: targetPage,
@@ -81,7 +73,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
         setTotal(res.total || 0);
         setTotalPages(res.totalPages || 1);
       })
-      .catch(() => {})
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
   };
 
@@ -207,8 +199,9 @@ export default function UsersManager({ dict }: UsersManagerProps) {
       }
       toast.success(dict.users.savedToast);
       setIsModalOpen(false);
-    } catch {
-      toast.error(dict.users.errorToast);
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      toast.error(code === "EMAIL_EXISTS" ? dict.users.emailExists : dict.users.errorToast);
     } finally {
       setSaving(false);
     }
@@ -267,7 +260,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
         <button
           type="button"
           onClick={() => setSubTab("ACCOUNTS")}
-          className={`px-3.5 py-2 text-xs font-bold border-b-2 -mb-px transition cursor-pointer ${
+          className={`px-3.5 py-2 shrink-0 whitespace-nowrap text-xs font-bold border-b-2 -mb-px transition cursor-pointer ${
             subTab === "ACCOUNTS"
               ? "border-sky-600 text-sky-700"
               : "border-transparent text-slate-500 hover:text-slate-800"
@@ -278,7 +271,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
         <button
           type="button"
           onClick={() => setSubTab("OTPS")}
-          className={`px-3.5 py-2 text-xs font-bold border-b-2 -mb-px transition cursor-pointer flex items-center gap-1.5 ${
+          className={`px-3.5 py-2 shrink-0 whitespace-nowrap text-xs font-bold border-b-2 -mb-px transition cursor-pointer flex items-center gap-1.5 ${
             subTab === "OTPS"
               ? "border-sky-600 text-sky-700"
               : "border-transparent text-slate-500 hover:text-slate-800"
@@ -291,7 +284,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
 
       {subTab === "OTPS" ? (
         <>
-          <div className="bg-white p-3.5 rounded-xl border border-slate-200 space-y-3">
+          <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-3">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <form
                 onSubmit={(e) => {
@@ -343,7 +336,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
             />
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -437,26 +430,12 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                           )}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={otpBusyEmail === item.email}
-                              onClick={() => handleResendOTP(item.email)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-[11px] font-bold transition cursor-pointer"
-                            >
-                              <Mail className="h-3.5 w-3.5" />
-                              <span>{dict.users.otpResendBtn}</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={otpBusyEmail === item.email}
-                              onClick={() => handleIssueSupportOTP(item.email)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-[11px] font-bold transition cursor-pointer"
-                            >
-                              <KeyRound className="h-3.5 w-3.5" />
-                              <span>{dict.users.otpSupportBtn}</span>
-                            </button>
-                          </div>
+                          <RowActionMenu
+                            actions={[
+                              { key: "resend", label: dict.users.otpResendBtn, disabled: otpBusyEmail === item.email, onClick: () => handleResendOTP(item.email) },
+                              { key: "support", label: dict.users.otpSupportBtn, disabled: otpBusyEmail === item.email, onClick: () => handleIssueSupportOTP(item.email) },
+                            ]}
+                          />
                         </td>
                       </tr>
                     ))
@@ -477,7 +456,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
         <>
 
       {/* Filters */}
-      <div className="bg-white p-3.5 rounded-xl border border-slate-200 space-y-3">
+      <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 max-w-md">
             <div className="flex items-center gap-2 flex-1 bg-slate-50 border border-slate-300 focus-within:border-sky-600 rounded-lg px-3 py-2 transition">
@@ -534,7 +513,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
       </div>
 
       {/* Users Table */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">
@@ -552,6 +531,15 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-slate-400">
                     {dict.auth.loading}
+                  </td>
+                </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-red-600">
+                    {dict.users.loadError}{" "}
+                    <button type="button" onClick={() => loadUsers(page)} className="font-bold underline cursor-pointer">
+                      {dict.users.retry}
+                    </button>
                   </td>
                 </tr>
               ) : filteredUsers.length === 0 ? (
@@ -606,42 +594,16 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                       </span>
                     </td>
                     <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                      {new Date(u.created_at).toLocaleDateString("vi-VN")}
+                      {formatDate(u.created_at)}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(u)}
-                          title={dict.users.editUser}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResetTarget(u);
-                            setNewPassword("");
-                          }}
-                          title={dict.users.resetPassword}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-sky-50 hover:text-sky-700 cursor-pointer"
-                        >
-                          <KeyRound className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleLock(u)}
-                          title={u.is_active ? dict.users.lockBtn : dict.users.unlockBtn}
-                          className={`p-1.5 rounded-lg border cursor-pointer ${
-                            u.is_active
-                              ? "border-slate-200 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
-                              : "border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100"
-                          }`}
-                        >
-                          {u.is_active ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                        </button>
-                      </div>
+                      <RowActionMenu
+                        actions={[
+                          { key: "edit", label: dict.users.editUser, onClick: () => openEdit(u) },
+                          { key: "reset", label: dict.users.resetPassword, onClick: () => { setResetTarget(u); setNewPassword(""); } },
+                          { key: "lock", label: u.is_active ? dict.users.lockBtn : dict.users.unlockBtn, danger: u.is_active, onClick: () => handleToggleLock(u) },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))
@@ -663,8 +625,8 @@ export default function UsersManager({ dict }: UsersManagerProps) {
 
       {/* Support OTP One-Time Display Modal */}
       {supportOtpModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 border border-slate-200 space-y-4 text-xs">
+        <ModalOverlay onClose={() => setSupportOtpModal(null)}>
+          <div className="bg-white rounded-lg max-w-md w-full p-6 border border-slate-200 space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-black text-slate-900">{dict.users.otpSupportModalTitle}</h3>
               <button
@@ -676,7 +638,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
               </button>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">{dict.users.otpSupportModalDesc}</p>
-            <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-center space-y-1.5">
+            <div className="p-4 rounded-lg bg-sky-50 border border-sky-200 text-center space-y-1.5">
               <div className="text-[11px] font-semibold text-slate-600">{supportOtpModal.email}</div>
               <div className="text-3xl font-mono font-black tracking-[0.35em] text-sky-700">
                 {supportOtpModal.otp}
@@ -696,14 +658,21 @@ export default function UsersManager({ dict }: UsersManagerProps) {
               <Copy className="h-3.5 w-3.5" />
               <span>{dict.users.otpCopyBtn}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setSupportOtpModal(null)}
+              className="w-full py-2.5 rounded-lg border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
+            >
+              {dict.modal.close}
+            </button>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* Create / Edit User Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 border border-slate-200 space-y-4 text-xs">
+        <ModalOverlay onClose={() => setIsModalOpen(false)}>
+          <div className="bg-white rounded-lg max-w-md w-full p-6 border border-slate-200 space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-black text-slate-900">
                 {editingUser ? dict.users.editUser : dict.users.createUser}
@@ -723,6 +692,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                 <input
                   type="email"
                   required
+                  maxLength={254}
                   disabled={Boolean(editingUser)}
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
@@ -737,6 +707,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                     type="password"
                     required
                     minLength={6}
+                    maxLength={72}
                     value={formPassword}
                     onChange={(e) => setFormPassword(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-sky-600"
@@ -749,6 +720,8 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                 <input
                   type="text"
                   required
+                  minLength={2}
+                  maxLength={100}
                   value={formFullName}
                   onChange={(e) => setFormFullName(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-sky-600"
@@ -759,7 +732,8 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">{dict.users.colPhone}</label>
                   <input
-                    type="text"
+                    type="tel"
+                    maxLength={15}
                     value={formPhone}
                     onChange={(e) => setFormPhone(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-sky-600"
@@ -779,23 +753,32 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Save className="h-4 w-4" />
-                <span>{dict.users.saveBtn}</span>
-              </button>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="w-full py-2.5 rounded-lg border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
+                >
+                  {dict.modal.cancel}
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="h-4 w-4" />
+                  <span>{dict.users.saveBtn}</span>
+                </button>
+              </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
 
       {/* Reset Password Modal */}
       {resetTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-sm w-full p-6 border border-slate-200 space-y-4 text-xs">
+        <ModalOverlay onClose={() => setResetTarget(null)}>
+          <div className="bg-white rounded-lg max-w-sm w-full p-6 border border-slate-200 space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-black text-slate-900">{dict.users.resetPassword}</h3>
               <button
@@ -817,15 +800,24 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                 placeholder={dict.users.newPasswordPlaceholder}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-sky-600"
               />
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
-              >
-                {dict.users.saveBtn}
-              </button>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(null)}
+                  className="w-full py-2.5 rounded-lg border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 cursor-pointer"
+                >
+                  {dict.modal.cancel}
+                </button>
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                >
+                  {dict.users.saveBtn}
+                </button>
+              </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   );

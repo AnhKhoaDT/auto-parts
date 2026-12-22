@@ -105,13 +105,13 @@ func (r *Repository) GetMetrics(ctx context.Context, status, province, search st
 	}
 
 	var (
-		totalAll, active        int
-		totalCredit, totalDebt  int64
-		provinces               = make([]string, 0)
-		garages                 []Garage
-		filteredTotal           int
-		metricsErr, garagesErr  error
-		wg                      sync.WaitGroup
+		totalAll, active       int
+		totalCredit, totalDebt int64
+		provinces              = make([]string, 0)
+		garages                []Garage
+		filteredTotal          int
+		metricsErr, garagesErr error
+		wg                     sync.WaitGroup
 	)
 	wg.Add(3)
 
@@ -248,7 +248,7 @@ func (r *Repository) CreateGarage(ctx context.Context, in CreateGarageInput) (*G
 			ctx,
 			`INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at)
 			 VALUES ($1, $2, $3, $4, $5, 'GARAGE', TRUE, NOW(), NOW())
-			 ON CONFLICT (email) DO UPDATE SET role = 'GARAGE', updated_at = NOW()
+			 ON CONFLICT (email) DO UPDATE SET role = CASE WHEN users.role = 'ADMIN' THEN 'ADMIN' ELSE 'GARAGE' END, updated_at = NOW()
 			 RETURNING id`,
 			newUID, cleanEmail, string(hash), mgr, strings.TrimSpace(in.Phone),
 		).Scan(&newUID); err != nil {
@@ -257,6 +257,11 @@ func (r *Repository) CreateGarage(ctx context.Context, in CreateGarageInput) (*G
 		linkedUserID = &newUID
 	}
 
+	if in.Code == "" {
+		if err := tx.QueryRow(ctx, `SELECT 'KV-GAR-' || lpad((COALESCE(MAX(NULLIF(regexp_replace(code, '\D', '', 'g'), '')::int), 0) + 1)::text, 2, '0') FROM b2b_garages`).Scan(&in.Code); err != nil {
+			return nil, fmt.Errorf("generate garage code: %w", err)
+		}
+	}
 	query := `
 		INSERT INTO b2b_garages (
 			user_id, code, name, manager_name, phone, address, province, tier, discount_percent, credit_limit, current_debt
@@ -321,7 +326,7 @@ func (r *Repository) UpdateGarageStatus(ctx context.Context, id uuid.UUID, statu
 		return fmt.Errorf("update garage status: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("garage not found")
+		return ErrGarageNotFound
 	}
 	return nil
 }

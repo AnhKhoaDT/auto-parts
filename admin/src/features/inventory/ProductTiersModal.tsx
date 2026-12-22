@@ -5,6 +5,7 @@ import { X, Plus, Trash2, Save, Layers } from "lucide-react";
 import { adminInventoryApi, AdminProduct, ProductTier } from "@/lib/api";
 import type { getDictionary } from "@/lib/i18n";
 import { toast } from "@/components/ui/ToastProvider";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 interface ProductTiersModalProps {
   product: AdminProduct | null;
@@ -121,8 +122,8 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
   const formatVnd = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + " đ";
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 border border-slate-200 shadow-2xl space-y-5">
+    <ModalOverlay onClose={onClose}>
+      <div className="bg-white rounded-lg max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 border border-slate-200 shadow-lg space-y-5">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
             <Layers className="h-5 w-5 text-sky-600" />
@@ -150,13 +151,13 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
             tiers.map((t) => (
               <div
                 key={t.id}
-                className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs"
+                className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs"
               >
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-black text-slate-900">{t.name}</span>
                     {t.badge && (
-                      <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">
+                      <span className="whitespace-nowrap px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold">
                         {t.badge}
                       </span>
                     )}
@@ -208,7 +209,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
               />
             </div>
             <div>
@@ -217,7 +218,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 type="text"
                 value={form.badge}
                 onChange={(e) => setForm({ ...form, badge: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
               />
             </div>
             <div>
@@ -225,7 +226,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
               <select
                 value={form.tier_key}
                 onChange={(e) => setForm({ ...form, tier_key: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white"
               >
                 <option value="GENUINE">GENUINE</option>
                 <option value="OEM_GENUINE">OEM_GENUINE</option>
@@ -238,7 +239,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 type="text"
                 value={form.brand_name}
                 onChange={(e) => setForm({ ...form, brand_name: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
               />
             </div>
             <div>
@@ -247,7 +248,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 type="text"
                 value={form.country}
                 onChange={(e) => setForm({ ...form, country: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
               />
             </div>
             <div>
@@ -256,7 +257,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 type="text"
                 value={form.durability}
                 onChange={(e) => setForm({ ...form, durability: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
               />
             </div>
             <div>
@@ -266,7 +267,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 min={0}
                 value={form.retail_price}
                 onChange={(e) => setForm({ ...form, retail_price: Number(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
               />
             </div>
             <div>
@@ -276,7 +277,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 min={0}
                 value={form.wholesale_price}
                 onChange={(e) => setForm({ ...form, wholesale_price: Number(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
               />
             </div>
             <div>
@@ -286,7 +287,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 min={0}
                 value={form.original_price}
                 onChange={(e) => setForm({ ...form, original_price: Number(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
               />
             </div>
             <div>
@@ -296,7 +297,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 min={0}
                 value={form.stock_quantity}
                 onChange={(e) => setForm({ ...form, stock_quantity: Number(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
               />
             </div>
             <div>
@@ -306,7 +307,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 min={0}
                 value={form.warranty_months}
                 onChange={(e) => setForm({ ...form, warranty_months: Number(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
               />
             </div>
             <div className="flex items-end pb-2">
@@ -327,7 +328,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
               type="text"
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2"
             />
           </div>
           <div className="flex justify-end gap-2">
@@ -338,7 +339,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                   setEditingId(null);
                   setForm(EMPTY_FORM);
                 }}
-                className="px-3 py-2 rounded-xl border border-slate-200 font-bold text-slate-600"
+                className="px-3 py-2 rounded-lg border border-slate-200 font-bold text-slate-600"
               >
                 {dict.banners.cancel}
               </button>
@@ -346,7 +347,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold"
             >
               <Save className="h-3.5 w-3.5" />
               <span>{dict.banners.save}</span>
@@ -354,6 +355,6 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
           </div>
         </form>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -15,10 +16,7 @@ import {
   ShoppingCart,
   Phone,
   AlertTriangle,
-  Zap,
   PackageCheck,
-  Star,
-  Building2,
   Info,
   Minus,
   Plus,
@@ -36,61 +34,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import PartTierComparison from "@/features/catalog/PartTierComparison";
-import AddToCartModal from "@/components/product/AddToCartModal";
 
-const STATIC_PRODUCTS: Record<string, ProductDetail> = {
-  "bo-ma-phanh-truoc-denso-japan-04465-0d150": {
-    id: "d0000000-0000-0000-0000-000000000001",
-    oem_number: "04465-0D150",
-    sku: "BRK-DEN-04465",
-    name: "Bộ Má Phanh Trước Denso Japan Chuẩn OEM",
-    slug: "bo-ma-phanh-truoc-denso-japan-04465-0d150",
-    brand_id: "b0000000-0000-0000-0000-000000000002",
-    brand_name: "Denso Japan",
-    brand_country: "Japan",
-    category_id: "c0000000-0000-0000-0000-000000000002",
-    category_name: "Hệ thống phanh & má đĩa",
-    grade: "OEM_GENUINE",
-    retail_price: 450000,
-    wholesale_price: 370000,
-    stock_quantity: 45,
-    warranty_months: 12,
-    description: "Má phanh trước Denso Japan bằng hợp chất gốm ceramic cao cấp, êm ái không gây xước đĩa, giảm bụi phanh tối đa. Được sản xuất trực tiếp tại nhà máy Denso Nhật Bản theo tiêu chuẩn OEM dành riêng cho dòng Toyota Vios và các dòng xe Toyota phổ biến tại Việt Nam.",
-    is_active: true,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-    compatibilities: [
-      { vehicle_id: "a0000000-0000-0000-0000-000000000001", make: "Toyota", model: "Vios", year_from: 2018, year_to: 2023, engine: "1.5L 2NR-FE (Xăng)", fuel_type: "GASOLINE", position: "FRONT", notes: "Vị trí lắp: 2 má phanh bánh trước" },
-    ],
-  },
-  "bugi-iridium-chan-dai-denso-sc20hr11": {
-    id: "d0000000-0000-0000-0000-000000000002",
-    oem_number: "90919-01253",
-    sku: "ENG-DEN-SC20HR11",
-    name: "Bugi Iridium Chân Dài Denso SC20HR11",
-    slug: "bugi-iridium-chan-dai-denso-sc20hr11",
-    brand_id: "b0000000-0000-0000-0000-000000000002",
-    brand_name: "Denso Japan",
-    brand_country: "Japan",
-    category_id: "c0000000-0000-0000-0000-000000000001",
-    category_name: "Phụ tùng động cơ & máy",
-    grade: "OEM_GENUINE",
-    retail_price: 220000,
-    wholesale_price: 175000,
-    stock_quantity: 120,
-    warranty_months: 24,
-    description: "Bugi Iridium cao cấp độ bền 100.000km, đánh lửa cực nhạy, tiết kiệm nhiên liệu và ổn định vòng tua. Điện cực Iridium siêu mảnh 0.4mm giúp mồi lửa chính xác hơn so với bugi thép thông thường.",
-    is_active: true,
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-    compatibilities: [
-      { vehicle_id: "a0000000-0000-0000-0000-000000000001", make: "Toyota", model: "Vios", year_from: 2018, year_to: 2023, engine: "1.5L 2NR-FE (Xăng)", fuel_type: "GASOLINE", position: "ENGINE", notes: "Bộ 4 bugi cho động cơ 2NR-FE" },
-      { vehicle_id: "a0000000-0000-0000-0000-000000000002", make: "Toyota", model: "Corolla Cross", year_from: 2020, year_to: 2024, engine: "1.8L 2ZR-FE / Hybrid", fuel_type: "HYBRID", position: "ENGINE", notes: "Bộ 4 bugi cho động cơ xăng 2ZR-FE" },
-    ],
-  },
-};
-
-// ProductDetailPage renders full automotive spare part specifications and fitment checker.
 export default function ProductDetailPage() {
   const dict = getDictionary("vi");
   const pd = dict.productDetail;
@@ -103,7 +47,7 @@ export default function ProductDetailPage() {
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [related, setRelated] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [cartQuantity, setCartQuantity] = useState(0);
   const [selectedQty, setSelectedQty] = useState(1);
   const [selectedTier, setSelectedTier] = useState<ProductTier | null>(null);
@@ -115,6 +59,7 @@ export default function ProductDetailPage() {
   const [fitmentStatus, setFitmentStatus] = useState<"compatible" | "incompatible" | "unknown">("unknown");
   const [activeMediaTab, setActiveMediaTab] = useState<"image" | "video">("image");
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  useModalDismiss(lightboxOpen, () => setLightboxOpen(false));
 
   useEffect(() => {
     fetchUser();
@@ -127,6 +72,7 @@ export default function ProductDetailPage() {
     if (!product) return;
     const existing = items.find((i) => i.id === product.id);
     setCartQuantity(existing?.quantity ?? 0);
+    if (existing) setSelectedQty(existing.quantity);
   }, [product, items]);
 
   useEffect(() => {
@@ -139,6 +85,7 @@ export default function ProductDetailPage() {
         setProduct(res.product);
         // Check fitment against active car
         if (activeCarFilter && res.product.compatibilities?.length > 0) {
+          // eslint-disable-next-line react-hooks/immutability
           checkFitment(res.product.compatibilities, activeCarFilter);
         } else if (!activeCarFilter) {
           setFitmentStatus("unknown");
@@ -150,14 +97,8 @@ export default function ProductDetailPage() {
         if (res?.products) setRelated(res.products);
       })
       .catch(() => {
-        // Fallback to static seed data for development without backend
-        const fallback = STATIC_PRODUCTS[slug];
-        if (fallback) {
-          setProduct(fallback);
-          if (activeCarFilter && fallback.compatibilities?.length > 0) {
-            checkFitment(fallback.compatibilities, activeCarFilter);
-          }
-        }
+        setProduct(null);
+        setLoadFailed(true);
       })
       .finally(() => setLoading(false));
   }, [slug, activeCarFilter]);
@@ -183,7 +124,7 @@ export default function ProductDetailPage() {
   const activeDisplayName = selectedTier && product ? `${product.name} [${selectedTier.name}]` : product?.name ?? "";
 
   const activeTierId =
-    selectedTier && !selectedTier.id.startsWith("fallback-") ? selectedTier.id : undefined;
+    selectedTier?.id;
 
   // handleAddToCartDirect adds the product to cart with an explicit quantity.
   const handleAddToCartDirect = (qty: number, silentToast = false) => {
@@ -320,24 +261,24 @@ export default function ProductDetailPage() {
   };
 
   const gradeLabel = (grade: string) => {
-    if (grade === "OEM_GENUINE") return pd.gradeOEM;
+    if (grade === "OEM_GENUINE" || grade === "OEM") return pd.gradeOEM;
     if (grade === "AFTERMARKET_PREMIUM") return pd.gradeAftermarket;
     return pd.gradeGenuine;
   };
 
   const gradeColors = (grade: string) => {
-    if (grade === "OEM_GENUINE") return "bg-sky-50 text-sky-800 border border-sky-300";
+    if (grade === "OEM_GENUINE" || grade === "OEM") return "bg-sky-50 text-sky-800 border border-sky-300";
     if (grade === "AFTERMARKET_PREMIUM") return "bg-slate-100 text-slate-800 border border-slate-300";
     return "bg-emerald-50 text-emerald-800 border border-emerald-300";
   };
 
   const positionLabel = (pos?: string) => {
     const map: Record<string, string> = {
-      FRONT: "Bánh trước",
-      REAR: "Bánh sau",
-      ENGINE: "Khoang máy",
-      FRONT_LEFT: "Trước trái",
-      FRONT_RIGHT: "Trước phải",
+      FRONT: pd.posFront,
+      REAR: pd.posRear,
+      ENGINE: pd.posEngine,
+      FRONT_LEFT: pd.posFrontLeft,
+      FRONT_RIGHT: pd.posFrontRight,
     };
     return pos ? (map[pos] || pos) : "—";
   };
@@ -351,7 +292,7 @@ export default function ProductDetailPage() {
           isLoading={isLoading}
           logout={logout}
           activeCarFilter={activeCarFilter}
-          onOpenProfile={() => { window.location.href = "/ho-so"; }}
+          onOpenProfile={() => { router.push("/ho-so"); }}
           cartCount={cartCount}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
@@ -377,7 +318,7 @@ export default function ProductDetailPage() {
           isLoading={isLoading}
           logout={logout}
           activeCarFilter={activeCarFilter}
-          onOpenProfile={() => { window.location.href = "/ho-so"; }}
+          onOpenProfile={() => { router.push("/ho-so"); }}
           cartCount={cartCount}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
@@ -387,10 +328,10 @@ export default function ProductDetailPage() {
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center space-y-4 max-w-sm px-6">
             <AlertTriangle className="h-12 w-12 text-amber-500 mx-auto" />
-            <h1 className="text-lg font-black text-slate-900">Không tìm thấy phụ tùng</h1>
-            <p className="text-sm text-slate-500">Mã phụ tùng không tồn tại hoặc đã ngừng kinh doanh.</p>
-            <Link href="/" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-500 transition">
-              Quay về trang chủ
+            <h1 className="text-lg font-black text-slate-900">{pd.notFoundTitle}</h1>
+            <p className="text-sm text-slate-500">{loadFailed ? pd.loadErrorDesc : pd.notFoundDesc}</p>
+            <Link href="/phu-tung" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition">
+              {pd.backToCatalog}
             </Link>
           </div>
         </div>
@@ -399,7 +340,7 @@ export default function ProductDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col pb-20 md:pb-0">
+    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -425,7 +366,7 @@ export default function ProductDetailPage() {
                   : "https://schema.org/OutOfStock",
               seller: {
                 "@type": "Organization",
-                name: "Phụ Tùng Ô Tô KV",
+                name: `${dict.brand.name}${dict.brand.extension}`.trim(),
               },
             },
           }),
@@ -437,7 +378,7 @@ export default function ProductDetailPage() {
         isLoading={isLoading}
         logout={logout}
         activeCarFilter={activeCarFilter}
-        onOpenProfile={() => { window.location.href = "/ho-so"; }}
+        onOpenProfile={() => { router.push("/ho-so"); }}
         cartCount={cartCount}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
@@ -447,7 +388,7 @@ export default function ProductDetailPage() {
 
       <main className="flex-1 mx-auto w-full max-w-[1560px] px-4 sm:px-8 xl:px-12 py-6">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-slate-500 mb-6 flex-wrap">
+        <nav aria-label="Breadcrumb" className="crumbs mb-6">
           <Link href="/" className="hover:text-sky-600 transition">{pd.breadcrumbHome}</Link>
           <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
           <Link href="/phu-tung" className="hover:text-sky-600 transition">{pd.breadcrumbCatalog}</Link>
@@ -459,7 +400,7 @@ export default function ProductDetailPage() {
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 mb-10">
           {/* LEFT: Product image placeholder + grade badge */}
           <div className="lg:col-span-2 space-y-4">
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col items-center justify-center min-h-[320px] relative">
+            <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs flex flex-col items-center justify-center min-h-[320px] relative">
               {/* Grade badge */}
               <span className={`absolute top-4 left-4 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider ${gradeColors(product.grade)}`}>
                 {gradeLabel(product.grade)}
@@ -469,7 +410,7 @@ export default function ProductDetailPage() {
               {activeMediaTab === "video" && product.video_url ? (() => {
                 const resolved = resolveVideoSource(product.video_url);
                 return (
-                  <div className="w-full aspect-square max-h-72 rounded-2xl overflow-hidden bg-black mb-4 border border-slate-200 flex items-center justify-center">
+                  <div className="w-full aspect-square max-h-72 rounded-xl overflow-hidden bg-black mb-4 border border-slate-200 flex items-center justify-center">
                     {resolved.kind === "embed" ? (
                       <iframe
                         src={resolved.src}
@@ -502,7 +443,7 @@ export default function ProductDetailPage() {
                 <button
                   type="button"
                   onClick={() => setLightboxOpen(true)}
-                  className="w-full aspect-square max-h-72 rounded-2xl overflow-hidden bg-slate-50 mb-4 border border-slate-100 flex items-center justify-center cursor-zoom-in hover:border-sky-300 transition"
+                  className="w-full aspect-square max-h-72 rounded-xl overflow-hidden bg-slate-50 mb-4 border border-slate-100 flex items-center justify-center cursor-zoom-in hover:border-sky-300 transition"
                 >
                   <img
                     src={product.image_url}
@@ -511,7 +452,7 @@ export default function ProductDetailPage() {
                   />
                 </button>
               ) : (
-                <div className="w-40 h-40 rounded-2xl bg-slate-100 flex items-center justify-center mb-4">
+                <div className="w-40 h-40 rounded-xl bg-slate-100 flex items-center justify-center mb-4">
                   <Package className="h-16 w-16 text-slate-300" />
                 </div>
               )}
@@ -553,18 +494,18 @@ export default function ProductDetailPage() {
             </div>
 
             {/* Trust Signals */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
               <div className="flex items-center gap-3 text-xs text-slate-700">
                 <ShieldCheck className="h-5 w-5 text-sky-600 shrink-0" />
-                <span><strong>100%</strong> phụ tùng có mã QR chống hàng giả xác minh nguồn gốc</span>
+                <span>{pd.trustQr}</span>
               </div>
               <div className="flex items-center gap-3 text-xs text-slate-700">
                 <Truck className="h-5 w-5 text-emerald-600 shrink-0" />
-                <span>Giao hỏa tốc <strong>2H</strong> đến cầu nâng Gara nội thành (đặt trước 15:30)</span>
+                <span>{pd.trustShipping}</span>
               </div>
               <div className="flex items-center gap-3 text-xs text-slate-700">
                 <QrCode className="h-5 w-5 text-sky-600 shrink-0" />
-                <span>Kích hoạt <strong>bảo hành điện tử {product.warranty_months} tháng</strong> qua quét QR khi nhận hàng</span>
+                <span>{pd.trustWarranty.replace("{months}", String(product.warranty_months))}</span>
               </div>
             </div>
           </div>
@@ -572,13 +513,13 @@ export default function ProductDetailPage() {
           {/* RIGHT: Product detail + purchase */}
           <div className="lg:col-span-3 space-y-5">
             {/* Title & Specs */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs">
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 leading-tight mb-1">
                 {product.name}
               </h1>
               <p className="text-xs text-slate-500 mb-4">
                 {product.brand_name}
-                {product.brand_country && ` · Sản xuất tại ${product.brand_country}`}
+                {product.brand_country && ` · ${pd.madeIn.replace("{country}", product.brand_country)}`}
               </p>
 
               {/* Key specs grid */}
@@ -600,7 +541,7 @@ export default function ProductDetailPage() {
                     <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-0.5">
                       {spec.label}
                     </span>
-                    <span className={`text-xs font-bold text-slate-900 break-all ${spec.mono ? "font-mono" : ""}`}>
+                    <span className={`text-xs font-bold text-slate-900 ${spec.mono ? "font-mono break-all" : "break-words"}`}>
                       {spec.value}
                     </span>
                   </div>
@@ -623,7 +564,7 @@ export default function ProductDetailPage() {
                         {formatVnd(activeRetailPrice)}
                       </span>
                       {activeOriginalPrice > activeRetailPrice && (
-                        <span className="text-sm text-slate-400 line-through">
+                        <span className="text-sm text-slate-500 line-through">
                           {formatVnd(activeOriginalPrice)}
                         </span>
                       )}
@@ -632,7 +573,7 @@ export default function ProductDetailPage() {
                   <div>
                     <span className="block text-xs font-bold text-slate-500 mb-0.5">
                       {pd.wholesalePrice}
-                      <span className="text-amber-600 ml-1">({pd.wholesalePriceNote})</span>
+                      <span className="text-amber-700 ml-1">({pd.wholesalePriceNote})</span>
                     </span>
                     <span className="text-lg font-black text-amber-700">
                       {formatVnd(activeWholesalePrice)}
@@ -679,7 +620,7 @@ export default function ProductDetailPage() {
                   id="kv-detail-add-cart-btn"
                   type="button"
                   disabled={activeStock <= 0}
-                  onClick={() => setIsAddModalOpen(true)}
+                  onClick={() => handleConfirmModal(selectedQty)}
                   title={cartQuantity > 0 ? pd.clickToChangeQty : pd.addToCart}
                   className={`flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-xl text-sm font-black transition shadow-sm ${
                     cartQuantity > 0
@@ -715,13 +656,13 @@ export default function ProductDetailPage() {
                 >
                   <Phone className="h-4 w-4" />
                   <span className="hidden sm:inline">{pd.contactConsult}</span>
-                  <span className="sm:hidden">Hotline tư vấn</span>
+                  <span className="sm:hidden">{pd.hotlineShort}</span>
                 </a>
               </div>
             </div>
 
             {/* FITMENT CHECKER WIDGET */}
-            <div className={`rounded-2xl border p-5 shadow-xs ${
+            <div className={`rounded-xl border p-5 shadow-xs ${
               fitmentStatus === "compatible"
                 ? "bg-emerald-50/80 border-emerald-300"
                 : fitmentStatus === "incompatible"
@@ -792,7 +733,7 @@ export default function ProductDetailPage() {
 
         {/* COMPATIBILITY TABLE */}
         {product.compatibilities && product.compatibilities.length > 0 && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs mb-8">
+          <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs mb-8">
             <h2 className="text-base font-black text-slate-900 mb-4 flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-sky-600" />
               {pd.compatTableTitle}
@@ -839,21 +780,21 @@ export default function ProductDetailPage() {
         {/* DESCRIPTION + WARRANTY + SHIPPING */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
           {/* Description */}
-          <div className="md:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs">
+          <div className="md:col-span-2 bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs">
             <h2 className="text-base font-black text-slate-900 mb-3 flex items-center gap-2">
               <Info className="h-5 w-5 text-sky-600" />
               {pd.descTitle}
             </h2>
             <p className="text-sm text-slate-700 leading-relaxed">
-              {product.description || "Phụ tùng chính hãng được nhập khẩu trực tiếp từ nhà sản xuất gốc. Đảm bảo chuẩn mã OEM, lắp vừa khớp 100% và bảo hành đầy đủ theo chính sách của hãng."}
+              {product.description || pd.descFallback}
             </p>
 
             <dl className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-slate-100 pt-4">
               {[
-                { label: "Phân cấp", value: gradeLabel(product.grade) },
-                { label: "Mã OEM", value: product.oem_number },
-                { label: "Bảo hành", value: `${product.warranty_months} tháng` },
-                { label: "Xuất xứ", value: product.brand_country || "Nhật Bản" },
+                { label: pd.specGrade, value: gradeLabel(product.grade) },
+                { label: pd.specOem, value: product.oem_number },
+                { label: pd.specWarranty, value: dict.catalogPage.warranty.replace("{months}", String(product.warranty_months)) },
+                { label: pd.specOrigin, value: product.brand_country || "—" },
               ].map(({ label, value }) => (
                 <div key={label} className="border-l-2 border-slate-200 pl-3">
                   <dt className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{label}</dt>
@@ -865,13 +806,13 @@ export default function ProductDetailPage() {
 
           {/* Warranty + Shipping */}
           <div className="space-y-4">
-            <div className="bg-sky-50/70 rounded-2xl border border-sky-200 p-4 shadow-xs">
+            <div className="bg-sky-50/70 rounded-xl border border-sky-200 p-4 shadow-xs">
               <h3 className="text-xs font-black text-sky-900 flex items-center gap-2 mb-2">
                 <QrCode className="h-4 w-4" /> {pd.warrantyQrTitle}
               </h3>
               <p className="text-[11px] text-sky-800 leading-relaxed">{pd.warrantyQrDesc}</p>
             </div>
-            <div className="bg-emerald-50/70 rounded-2xl border border-emerald-200 p-4 shadow-xs">
+            <div className="bg-emerald-50/70 rounded-xl border border-emerald-200 p-4 shadow-xs">
               <h3 className="text-xs font-black text-emerald-900 flex items-center gap-2 mb-2">
                 <Truck className="h-4 w-4" /> {pd.shippingTitle}
               </h3>
@@ -892,7 +833,7 @@ export default function ProductDetailPage() {
                   className="bg-white rounded-lg border border-slate-200 p-4 hover:border-slate-400 transition group flex flex-col justify-between"
                 >
                   <div>
-                    <span className="text-[10px] font-mono text-slate-400 block mb-1">{p.oem_number}</span>
+                    <span className="text-[10px] font-mono text-slate-500 block mb-1">{p.oem_number}</span>
                     <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-snug mb-2 group-hover:text-sky-700 transition">
                       {p.name}
                     </h4>
@@ -912,19 +853,8 @@ export default function ProductDetailPage() {
         dict={dict}
         user={user}
         cartCount={cartCount}
-        onOpenProfile={() => { window.location.href = "/ho-so"; }}
+        onOpenProfile={() => { router.push("/ho-so"); }}
       />
-      <AddToCartModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onConfirm={handleConfirmModal}
-        productName={product.name}
-        initialQuantity={cartQuantity > 0 ? cartQuantity : selectedQty}
-        maxQuantity={product.stock_quantity}
-        dict={dict}
-        isUpdate={cartQuantity > 0}
-      />
-
       {lightboxOpen && product.image_url && (
         <div
           onClick={() => setLightboxOpen(false)}
@@ -932,14 +862,14 @@ export default function ProductDetailPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-3xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 cursor-default"
+            className="relative max-w-3xl w-full bg-white rounded-xl overflow-hidden shadow-lg border border-slate-200 cursor-default"
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
               <p className="text-xs font-bold text-slate-900 truncate pr-4">{product.name}</p>
               <button
                 type="button"
                 onClick={() => setLightboxOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

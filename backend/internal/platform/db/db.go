@@ -3,6 +3,8 @@ package db
 import (
 	"context"
 	"fmt"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,10 +17,15 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
 
-	cfg.MaxConns = 25
-	cfg.MinConns = 2
+	// Supabase session-mode poolers allow only 15 clients per project, shared with seed and admin tools,
+	// so the API keeps its share small. DB_MAX_CONNS overrides it.
+	cfg.MaxConns = 8
+	if v, err := strconv.Atoi(os.Getenv("DB_MAX_CONNS")); err == nil && v > 0 {
+		cfg.MaxConns = int32(v)
+	}
+	cfg.MinConns = 1
 	cfg.MaxConnLifetime = 1 * time.Hour
-	cfg.MaxConnIdleTime = 15 * time.Minute
+	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.ConnConfig.ConnectTimeout = 10 * time.Second
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)

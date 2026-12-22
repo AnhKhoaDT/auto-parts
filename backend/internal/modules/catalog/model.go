@@ -133,6 +133,7 @@ type Product struct {
 // AdminProductFilter defines pagination and filters for inventory management.
 type AdminProductFilter struct {
 	CategoryID  *uuid.UUID
+	BrandID     *uuid.UUID
 	StockStatus string
 	Search      string
 	Page        int
@@ -167,6 +168,36 @@ type CreateProductInput struct {
 	ImageURL          *string   `json:"image_url,omitempty"`
 	VideoURL          *string   `json:"video_url,omitempty"`
 	Description       *string   `json:"description,omitempty"`
+}
+
+// ImportProductRow defines a single row sent by the admin bulk CSV/Excel importer.
+type ImportProductRow struct {
+	Row               int    `json:"row"`
+	SKU               string `json:"sku"`
+	OEMNumber         string `json:"oem_number"`
+	Name              string `json:"name"`
+	Brand             string `json:"brand"`
+	Category          string `json:"category"`
+	Grade             string `json:"grade"`
+	RetailPrice       int64  `json:"retail_price"`
+	WholesalePrice    int64  `json:"wholesale_price"`
+	StockQuantity     int    `json:"stock_quantity"`
+	WarehouseLocation string `json:"warehouse_location"`
+	WarrantyMonths    int    `json:"warranty_months"`
+}
+
+// ImportProductError reports a row-level validation or lookup error during bulk import.
+type ImportProductError struct {
+	Row     int    `json:"row"`
+	SKU     string `json:"sku"`
+	Message string `json:"message"`
+}
+
+// ImportProductsResult summarizes a bulk product import execution.
+type ImportProductsResult struct {
+	Created int                  `json:"created"`
+	Updated int                  `json:"updated"`
+	Errors  []ImportProductError `json:"errors"`
 }
 
 // UpdateProductInput defines fields for editing an existing spare part SKU.
@@ -277,23 +308,23 @@ type VehicleCompatibility struct {
 
 // ProductTier represents an admin-managed quality/price tier for a spare part.
 type ProductTier struct {
-	ID             uuid.UUID `json:"id"`
-	ProductID      uuid.UUID `json:"product_id"`
-	TierKey        string    `json:"tier_key"`
-	Name           string    `json:"name"`
-	Badge          string    `json:"badge"`
-	BrandName      string    `json:"brand_name"`
-	Country        string    `json:"country"`
-	RetailPrice    int64     `json:"retail_price"`
-	WholesalePrice int64     `json:"wholesale_price"`
+	ID               uuid.UUID `json:"id"`
+	ProductID        uuid.UUID `json:"product_id"`
+	TierKey          string    `json:"tier_key"`
+	Name             string    `json:"name"`
+	Badge            string    `json:"badge"`
+	BrandName        string    `json:"brand_name"`
+	Country          string    `json:"country"`
+	RetailPrice      int64     `json:"retail_price"`
+	WholesalePrice   int64     `json:"wholesale_price"`
 	OriginalPrice    int64     `json:"original_price"`
 	StockQuantity    int       `json:"stock_quantity"`
 	ReservedQuantity int       `json:"reserved_quantity"`
 	WarrantyMonths   int       `json:"warranty_months"`
-	Durability     string    `json:"durability"`
-	Description    string    `json:"description"`
-	IsRecommended  bool      `json:"is_recommended"`
-	SortOrder      int       `json:"sort_order"`
+	Durability       string    `json:"durability"`
+	Description      string    `json:"description"`
+	IsRecommended    bool      `json:"is_recommended"`
+	SortOrder        int       `json:"sort_order"`
 }
 
 // UpsertProductTierInput defines payload for creating or updating a product tier.
@@ -441,6 +472,8 @@ type SiteSettings struct {
 	BankName             string           `json:"bank_name"`
 	BankAccountNumber    string           `json:"bank_account_number"`
 	BankAccountName      string           `json:"bank_account_name"`
+	WarrantyPolicies     []string         `json:"warranty_policies"`
+	FeatureFlags         map[string]bool  `json:"feature_flags"`
 	UpdatedAt            time.Time        `json:"updated_at"`
 }
 
@@ -467,6 +500,8 @@ type UpdateSiteSettingsInput struct {
 	BankName             *string           `json:"bank_name,omitempty"`
 	BankAccountNumber    *string           `json:"bank_account_number,omitempty"`
 	BankAccountName      *string           `json:"bank_account_name,omitempty"`
+	WarrantyPolicies     *[]string         `json:"warranty_policies,omitempty"`
+	FeatureFlags         *map[string]bool  `json:"feature_flags,omitempty"`
 }
 
 // HomeOverview aggregates core storefront metadata into a single cached payload.
@@ -478,6 +513,3 @@ type HomeOverview struct {
 	Brands           []Brand           `json:"brands"`
 	Vehicles         []Vehicle         `json:"vehicles"`
 }
-
-
-

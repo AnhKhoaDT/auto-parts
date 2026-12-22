@@ -50,7 +50,17 @@ func defaultFallbackSettings() *SiteSettings {
 		BankName:            "VietinBank (Ngân hàng Công Thương Việt Nam)",
 		BankAccountNumber:   "102876693333",
 		BankAccountName:     "CONG TY TNHH PHU TUNG O TO KV",
-		UpdatedAt:           time.Now(),
+		WarrantyPolicies: []string{
+			"1 đổi 1 ngay lập tức trong 7 ngày nếu phụ tùng có lỗi kỹ thuật từ nhà sản xuất",
+			"Bảo hành điện tử minh bạch theo số serial và tem QR, không cần giữ lại vỏ hộp hay giấy tờ",
+			"Hỗ trợ kiểm tra kỹ thuật miễn phí tại hơn 150 Gara đối tác trên toàn quốc",
+			"Bảo hành đúng thông số tải và điều kiện vận hành chuẩn của hãng xe",
+		},
+		FeatureFlags: map[string]bool{
+			"b2b_garage":     true,
+			"b2b_fast_quote": true,
+		},
+		UpdatedAt: time.Now(),
 	}
 }
 
@@ -64,13 +74,15 @@ func (r *pgRepo) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 			payment_methods, customer_support_links, about_links, value_props,
 			express_shipping_fee, standard_shipping_fee, free_ship_threshold,
 			COALESCE(bank_code, 'ICB'), COALESCE(bank_name, ''), COALESCE(bank_account_number, ''), COALESCE(bank_account_name, ''),
+			COALESCE(warranty_policies, '[]'::jsonb),
+			COALESCE(feature_flags, '{"b2b_garage": true, "b2b_fast_quote": true}'::jsonb),
 			updated_at
 		FROM system_settings
 		WHERE id = 'default'
 		LIMIT 1`
 
 	var s SiteSettings
-	var paymentMethodsBytes, supportLinksBytes, aboutLinksBytes, valuePropsBytes []byte
+	var paymentMethodsBytes, supportLinksBytes, aboutLinksBytes, valuePropsBytes, warrantyPoliciesBytes, featureFlagsBytes []byte
 
 	err := r.pool.QueryRow(ctx, query).Scan(
 		&s.ID, &s.Hotline, &s.Zalo, &s.WorkingHours, &s.Announcement,
@@ -80,6 +92,8 @@ func (r *pgRepo) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 		&paymentMethodsBytes, &supportLinksBytes, &aboutLinksBytes, &valuePropsBytes,
 		&s.ExpressShippingFee, &s.StandardShippingFee, &s.FreeShipThreshold,
 		&s.BankCode, &s.BankName, &s.BankAccountNumber, &s.BankAccountName,
+		&warrantyPoliciesBytes,
+		&featureFlagsBytes,
 		&s.UpdatedAt,
 	)
 	if err != nil {
@@ -94,6 +108,21 @@ func (r *pgRepo) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 	}
 	if s.PaymentMethods == nil {
 		s.PaymentMethods = []string{"VietQR", "COD", "Visa / Master"}
+	}
+	if len(warrantyPoliciesBytes) > 0 {
+		_ = json.Unmarshal(warrantyPoliciesBytes, &s.WarrantyPolicies)
+	}
+	if s.WarrantyPolicies == nil {
+		s.WarrantyPolicies = make([]string, 0)
+	}
+	if len(featureFlagsBytes) > 0 {
+		_ = json.Unmarshal(featureFlagsBytes, &s.FeatureFlags)
+	}
+	if s.FeatureFlags == nil {
+		s.FeatureFlags = map[string]bool{
+			"b2b_garage":     true,
+			"b2b_fast_quote": true,
+		}
 	}
 
 	if len(supportLinksBytes) > 0 {
@@ -190,11 +219,19 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 	if in.BankAccountName != nil {
 		current.BankAccountName = *in.BankAccountName
 	}
+	if in.WarrantyPolicies != nil {
+		current.WarrantyPolicies = *in.WarrantyPolicies
+	}
+	if in.FeatureFlags != nil {
+		current.FeatureFlags = *in.FeatureFlags
+	}
 
 	paymentMethodsJSON, _ := json.Marshal(current.PaymentMethods)
 	supportLinksJSON, _ := json.Marshal(current.CustomerSupportLinks)
 	aboutLinksJSON, _ := json.Marshal(current.AboutLinks)
 	valuePropsJSON, _ := json.Marshal(current.ValueProps)
+	warrantyPoliciesJSON, _ := json.Marshal(current.WarrantyPolicies)
+	featureFlagsJSON, _ := json.Marshal(current.FeatureFlags)
 
 	query := `
 		INSERT INTO system_settings (
@@ -202,9 +239,9 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 			headquarters_address, warehouse_address, copyright_text, payment_desc,
 			payment_methods, customer_support_links, about_links, value_props,
 			express_shipping_fee, standard_shipping_fee, free_ship_threshold,
-			bank_code, bank_name, bank_account_number, bank_account_name, updated_at
+			bank_code, bank_name, bank_account_number, bank_account_name, warranty_policies, feature_flags, updated_at
 		) VALUES (
-			'default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NOW()
+			'default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, NOW()
 		)
 		ON CONFLICT (id) DO UPDATE SET
 			hotline = EXCLUDED.hotline,
@@ -228,6 +265,8 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 			bank_name = EXCLUDED.bank_name,
 			bank_account_number = EXCLUDED.bank_account_number,
 			bank_account_name = EXCLUDED.bank_account_name,
+			warranty_policies = EXCLUDED.warranty_policies,
+			feature_flags = EXCLUDED.feature_flags,
 			updated_at = NOW()
 		RETURNING updated_at`
 
@@ -240,6 +279,7 @@ func (r *pgRepo) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsIn
 		paymentMethodsJSON, supportLinksJSON, aboutLinksJSON, valuePropsJSON,
 		current.ExpressShippingFee, current.StandardShippingFee, current.FreeShipThreshold,
 		current.BankCode, current.BankName, current.BankAccountNumber, current.BankAccountName,
+		warrantyPoliciesJSON, featureFlagsJSON,
 	).Scan(&current.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("update site settings: %w", err)
@@ -283,6 +323,8 @@ func (r *pgRepo) ensureSettingsTable(ctx context.Context) {
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_name VARCHAR(150) NOT NULL DEFAULT 'VietinBank (Ngân hàng Công Thương Việt Nam)';
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_account_number VARCHAR(64) NOT NULL DEFAULT '102876693333';
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_account_name VARCHAR(150) NOT NULL DEFAULT 'CONG TY TNHH PHU TUNG O TO KV';
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS warranty_policies JSONB NOT NULL DEFAULT '["1 đổi 1 ngay lập tức trong 7 ngày nếu phụ tùng có lỗi kỹ thuật từ nhà sản xuất","Bảo hành điện tử minh bạch theo số serial và tem QR, không cần giữ lại vỏ hộp hay giấy tờ","Hỗ trợ kiểm tra kỹ thuật miễn phí tại hơn 150 Gara đối tác trên toàn quốc","Bảo hành đúng thông số tải và điều kiện vận hành chuẩn của hãng xe"]'::jsonb;
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS feature_flags JSONB NOT NULL DEFAULT '{"b2b_garage": true, "b2b_fast_quote": true}'::jsonb;
 
 	INSERT INTO system_settings (
 		id, hotline, zalo, working_hours, announcement, company_name, support_email,

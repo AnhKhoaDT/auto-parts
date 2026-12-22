@@ -10,8 +10,6 @@ import {
   ArrowRight,
   Loader2,
   ChevronLeft,
-  User as UserIcon,
-  Building2,
   Wrench,
   CheckCircle2,
   ShieldCheck,
@@ -19,6 +17,8 @@ import {
 import { getDictionary } from "@/lib/i18n";
 import { authApi } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
+import { authErrorMessage, validateRegister } from "@/features/auth/authErrors";
+import { safeRedirect } from "@/features/auth/safeRedirect";
 
 // DangKyPage registers retail car owners and automotive repair garages at /dang-ky.
 export default function DangKyPage() {
@@ -31,7 +31,6 @@ export default function DangKyPage() {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<"CUSTOMER" | "GARAGE">("CUSTOMER");
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [redirectParam, setRedirectParam] = useState("");
@@ -49,8 +48,9 @@ export default function DangKyPage() {
     e.preventDefault();
     setErrorMsg("");
 
-    if (password.length < 8) {
-      setErrorMsg(dict.auth.errors.weakPassword);
+    const invalid = validateRegister({ fullName, email, phone, password }, dict.auth.errors);
+    if (invalid) {
+      setErrorMsg(invalid);
       return;
     }
 
@@ -60,25 +60,18 @@ export default function DangKyPage() {
       const res = await authApi.register({
         email,
         password,
-        full_name: fullName,
-        phone: phone || undefined,
-        role,
+        full_name: fullName.trim(),
+        phone: phone.replace(/\s/g, "") || undefined,
+        role: "CUSTOMER",
       });
       setUser(res.user);
       const redirectUrl =
         typeof window !== "undefined"
-          ? new URLSearchParams(window.location.search).get("redirect") || "/"
+          ? safeRedirect(new URLSearchParams(window.location.search).get("redirect"))
           : "/";
       router.push(redirectUrl);
     } catch (err: unknown) {
-      const apiErr = err as { code?: string; message?: string };
-      if (apiErr.code === "EMAIL_EXISTS") {
-        setErrorMsg(dict.auth.errors.emailExists);
-      } else if (apiErr.code === "WEAK_PASSWORD") {
-        setErrorMsg(dict.auth.errors.weakPassword);
-      } else {
-        setErrorMsg(dict.auth.errors.networkError);
-      }
+      setErrorMsg(authErrorMessage(err, dict.auth.errors));
     } finally {
       setLoading(false);
     }
@@ -156,7 +149,7 @@ export default function DangKyPage() {
           </div>
         </div>
 
-        <div className="pt-8 border-t border-slate-800 text-xs text-slate-500 flex justify-between items-center">
+        <div className="pt-8 border-t border-slate-800 text-xs text-slate-400 flex justify-between items-center">
           <span>{dict.brand.tagline}</span>
           <span className="font-mono">KV Auto v1.0</span>
         </div>
@@ -211,105 +204,69 @@ export default function DangKyPage() {
             </div>
           )}
 
-          <form className="space-y-4" onSubmit={handleSubmit}>
-            {/* Account Type Selector Bento Cards */}
+          <form className="space-y-4" onSubmit={handleSubmit} noValidate>
             <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
-                {dict.auth.accountTypeLabel}
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setRole("CUSTOMER")}
-                  className={`flex flex-col text-left p-3.5 rounded-xl border transition ${
-                    role === "CUSTOMER"
-                      ? "border-sky-500 bg-sky-950/60 text-white ring-1 ring-sky-500"
-                      : "border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 mb-1">
-                    <UserIcon className={`h-4 w-4 ${role === "CUSTOMER" ? "text-sky-400" : "text-slate-500"}`} />
-                    <span className="text-xs font-bold">{dict.auth.roleCustomer}</span>
-                  </div>
-                  <p className="text-[10px] text-slate-400 leading-tight">
-                    {dict.auth.roleCustomerDesc}
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setRole("GARAGE")}
-                  className={`flex flex-col text-left p-3.5 rounded-xl border transition ${
-                    role === "GARAGE"
-                      ? "border-amber-500 bg-amber-950/40 text-white ring-1 ring-amber-500"
-                      : "border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 mb-1">
-                    <Building2 className={`h-4 w-4 ${role === "GARAGE" ? "text-amber-400" : "text-slate-500"}`} />
-                    <span className="text-xs font-bold">{dict.auth.roleGarage}</span>
-                  </div>
-                  <p className="text-[10px] text-slate-400 leading-tight">
-                    {dict.auth.roleGarageDesc}
-                  </p>
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+              <label htmlFor="field-1" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
                 {dict.auth.fullNameLabel}
               </label>
-              <input
+              <input id="field-1"
                 type="text"
                 required
+                maxLength={100}
+                autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder={dict.auth.fullNamePlaceholder}
-                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+              <label htmlFor="field-2" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
                 {dict.auth.emailLabel}
               </label>
-              <input
+              <input id="field-2"
                 type="email"
                 required
+                maxLength={254}
+                autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => setEmail(e.target.value.trim())}
                 placeholder={dict.auth.emailPlaceholder}
-                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+              <label htmlFor="field-3" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
                 {dict.auth.phoneLabel}
               </label>
-              <input
+              <input id="field-3"
                 type="tel"
+                maxLength={15}
+                autoComplete="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder={dict.auth.phonePlaceholder}
-                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+              <label htmlFor="field-4" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
                 {dict.auth.passwordLabel}
               </label>
               {/* Password with Eye Visibility Toggle Button */}
               <div className="relative flex items-center">
-                <input
+                <input id="field-4"
                   type={showPassword ? "text" : "password"}
                   required
+                  maxLength={72}
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={dict.auth.passwordPlaceholder}
-                  className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 pl-4 pr-12 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+                  className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 pl-4 pr-12 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
                 />
                 <button
                   type="button"

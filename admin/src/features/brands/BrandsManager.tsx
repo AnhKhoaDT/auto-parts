@@ -1,9 +1,11 @@
 "use client";
 
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState, useTransition } from "react";
-import { Plus, Edit2, Trash2, Building2, X, ShieldCheck, Search } from "lucide-react";
+import { Plus, Building2, X, ShieldCheck, Search } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { adminBrandApi, AdminBrand } from "@/lib/api";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 interface BrandsManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -128,7 +130,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
         </div>
         <button
           onClick={handleOpenCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition shadow-xs shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shadow-xs shrink-0 cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           {dict.brandManager.addBrand}
@@ -137,7 +139,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
 
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 bg-white border border-slate-300 focus-within:border-sky-600 rounded-lg px-3 py-1.5 flex-1 max-w-sm transition">
+        <div className="flex items-center gap-2 bg-white border border-slate-300 focus-within:border-sky-600 rounded-lg px-3 py-1.5 w-full sm:w-auto sm:flex-1 max-w-sm transition">
           <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
           <input
             type="text"
@@ -159,7 +161,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
       </div>
 
       {/* Brands Content: Mobile Cards + Desktop Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         {/* Mobile View (< 640px) */}
         <div className="block sm:hidden divide-y divide-slate-100">
           {isLoading ? (
@@ -184,21 +186,13 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
                       {b.is_oem ? dict.brandManager.isOemYes : dict.brandManager.isOemNo}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleOpenEditModal(b)}
-                      className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                      title={dict.brandManager.edit}
-                    >
-                      <Edit2 className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(b.id)}
-                      className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                      title={dict.brandManager.delete}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                  <div className="flex items-center justify-end">
+                    <RowActionMenu
+                      actions={[
+                        { key: "edit", label: dict.brandManager.edit, onClick: () => handleOpenEditModal(b) },
+                        { key: "delete", label: dict.brandManager.delete, danger: true, onClick: () => handleDelete(b.id) },
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -262,25 +256,17 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
                         <span>{b.is_oem ? dict.brandManager.isOemYes : dict.brandManager.isOemNo}</span>
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-[11px] text-slate-400 truncate max-w-[200px]">
+                    <td className="py-3.5 px-4 font-mono text-[11px] text-slate-400 break-words max-w-[200px]">
                       {b.logo_url || "—"}
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => handleOpenEditModal(b)}
-                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                          title={dict.brandManager.edit}
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(b.id)}
-                          className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                          title={dict.brandManager.delete}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                      <div className="flex items-center justify-end">
+                        <RowActionMenu
+                          actions={[
+                            { key: "edit", label: dict.brandManager.edit, onClick: () => handleOpenEditModal(b) },
+                            { key: "delete", label: dict.brandManager.delete, danger: true, onClick: () => handleDelete(b.id) },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -293,8 +279,8 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
 
       {/* Create / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
+        <ModalOverlay onClose={() => setIsModalOpen(false)}>
+          <div className="bg-white rounded-lg max-w-lg w-full p-6 sm:p-8 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-black uppercase text-slate-900 tracking-wider flex items-center gap-2">
                 <Building2 className="h-4 w-4 text-sky-600" />
@@ -318,7 +304,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
                   placeholder="Toyota / Denso Japan / Bosch..."
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
                 />
               </div>
 
@@ -330,7 +316,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
                     placeholder="toyota / denso"
                     value={formSlug}
                     onChange={(e) => setFormSlug(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono text-slate-600"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono text-slate-600"
                   />
                 </div>
                 <div>
@@ -340,7 +326,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
                     placeholder="Japan / Germany / Korea..."
                     value={formCountry}
                     onChange={(e) => setFormCountry(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
                   />
                 </div>
               </div>
@@ -352,7 +338,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
                   placeholder="/brands/toyota.svg"
                   value={formLogoUrl}
                   onChange={(e) => setFormLogoUrl(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono text-slate-600"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 bg-slate-50/50 font-mono text-slate-600"
                 />
               </div>
 
@@ -374,21 +360,21 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold rounded-xl transition cursor-pointer"
+                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold rounded-lg transition cursor-pointer"
                 >
                   {dict.brandManager.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={isPending || !formName.trim()}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-xl transition cursor-pointer shadow-xs"
+                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-lg transition cursor-pointer shadow-xs"
                 >
                   {dict.brandManager.save}
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </div>
   );

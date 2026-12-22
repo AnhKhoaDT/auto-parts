@@ -1,7 +1,8 @@
 "use client";
 
+import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState } from "react";
-import { Search, Plus, ArrowUpRight, Car, X, Trash2 } from "lucide-react";
+import { Search, Plus, Car, X, Upload } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import {
   adminFitmentApi,
@@ -11,6 +12,9 @@ import {
 } from "@/lib/api";
 import Pagination from "@/components/ui/Pagination";
 import { toast } from "@/components/ui/ToastProvider";
+import ImportProductsModal from "./ImportProductsModal";
+import AddPartModal from "./AddPartModal";
+import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 export interface InventoryPart {
   id: string;
@@ -27,13 +31,12 @@ export interface InventoryPart {
 interface FitmentMatrixTableProps {
   dict: ReturnType<typeof getDictionary>;
   parts?: InventoryPart[];
-  onOpenAddModal: () => void;
+  onOpenAddModal?: () => void;
 }
 
 // FitmentMatrixTable renders PostgreSQL-backed spare parts mapped to compatible vehicles.
 export default function FitmentMatrixTable({
   dict,
-  onOpenAddModal,
 }: FitmentMatrixTableProps) {
   const [items, setItems] = useState<FitmentPartItem[]>([]);
   const [vehicles, setVehicles] = useState<AdminVehicle[]>([]);
@@ -48,9 +51,11 @@ export default function FitmentMatrixTable({
   const [position, setPosition] = useState("");
   const [notes, setNotes] = useState("");
   const [linking, setLinking] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const loadMatrix = (targetPage = page) => {
     setLoading(true);
+    setLoadFailed(false);
     adminFitmentApi
       .getMatrix({
         search: partSearch.trim() || undefined,
@@ -66,7 +71,7 @@ export default function FitmentMatrixTable({
           if (refreshed) setActivePart(refreshed);
         }
       })
-      .catch(() => {})
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   };
 
@@ -123,6 +128,9 @@ export default function FitmentMatrixTable({
     }
   };
 
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isAddOpen, setIsAddOpen] = useState(false);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-3">
@@ -136,8 +144,15 @@ export default function FitmentMatrixTable({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={onOpenAddModal}
-            className="flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-500 shadow-xs transition cursor-pointer"
+            onClick={() => setIsImportOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-xs transition cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5" /> {dict.fitment.importExcel}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsAddOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-500 shadow-xs transition cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" /> {dict.fitment.addPart}
           </button>
@@ -146,7 +161,7 @@ export default function FitmentMatrixTable({
 
       {/* Search Input */}
       <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 max-w-md">
-        <div className="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-2 flex-1">
+        <div className="bg-white p-2.5 rounded-lg border border-slate-200 shadow-xs flex items-center gap-2 flex-1">
           <Search className="h-4 w-4 text-slate-400 shrink-0" />
           <input
             type="text"
@@ -158,16 +173,16 @@ export default function FitmentMatrixTable({
         </div>
         <button
           type="submit"
-          className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+          className="px-3.5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
         >
           {dict.audit.searchBtn}
         </button>
       </form>
 
       {/* Fitment Matrix Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[860px] text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">
               <tr>
                 <th className="py-2.5 px-4">{dict.fitment.table.oem}</th>
@@ -189,6 +204,15 @@ export default function FitmentMatrixTable({
                     </div>
                   </td>
                 </tr>
+              ) : loadFailed ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-rose-600">
+                    {dict.fitment.loadError}{" "}
+                    <button type="button" onClick={() => loadMatrix(page)} className="font-bold underline cursor-pointer">
+                      {dict.analytics.refresh}
+                    </button>
+                  </td>
+                </tr>
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-slate-400">
@@ -203,7 +227,7 @@ export default function FitmentMatrixTable({
                     className="hover:bg-sky-50/40 transition cursor-pointer"
                   >
                     <td className="py-3 px-4 font-mono font-bold text-sky-700">{p.oem_number}</td>
-                    <td className="py-3 px-4 font-medium text-slate-900">{p.name}</td>
+                    <td className="py-3 px-4 font-medium text-slate-900 min-w-[160px]">{p.name}</td>
                     <td className="py-3 px-4">{p.brand_name}</td>
                     <td className="py-3 px-4">
                       {p.compatibilities && p.compatibilities.length > 0 ? (
@@ -217,7 +241,10 @@ export default function FitmentMatrixTable({
                             </span>
                           ))}
                           {p.compatibilities.length > 2 && (
-                            <span className="inline-block bg-sky-50 text-sky-700 px-2 py-0.5 rounded text-[10px] font-bold">
+                            <span
+                              title={p.compatibilities.slice(2).map((c) => `${c.make} ${c.model} (${c.year_from}-${c.year_to})`).join(", ")}
+                              className="inline-block bg-sky-50 text-sky-700 px-2 py-0.5 rounded text-[10px] font-bold"
+                            >
                               +{p.compatibilities.length - 2}
                             </span>
                           )}
@@ -233,16 +260,7 @@ export default function FitmentMatrixTable({
                       {p.stock_quantity} {dict.fitment.table.unit}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActivePart(p);
-                        }}
-                        className="text-sky-600 hover:text-sky-800 font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        {dict.fitment.manageLinks} <ArrowUpRight className="h-3 w-3" />
-                      </button>
+                      <RowActionMenu actions={[{ key: "manage", label: dict.fitment.manageLinks, onClick: () => setActivePart(p) }]} />
                     </td>
                   </tr>
                 ))
@@ -263,10 +281,13 @@ export default function FitmentMatrixTable({
         />
       </div>
 
-      {/* Manage Compatible Vehicles Modal */}
+      {/* Manage Compatible Vehicles Drawer */}
       {activePart && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col">
+        <ModalOverlay onClose={() => setActivePart(null)} side="right">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-xl h-full p-5 sm:p-6 shadow-lg border-l border-slate-200 flex flex-col"
+          >
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
@@ -290,7 +311,7 @@ export default function FitmentMatrixTable({
               {/* Link New Vehicle Form */}
               <form
                 onSubmit={handleLinkVehicle}
-                className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs"
+                className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3 text-xs"
               >
                 <label className="font-bold text-slate-700 block">
                   {dict.fitment.selectVehicle}
@@ -298,7 +319,7 @@ export default function FitmentMatrixTable({
                 <select
                   value={selectedVehicleId}
                   onChange={(e) => setSelectedVehicleId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-medium"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-medium"
                 >
                   {vehicles.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -312,21 +333,21 @@ export default function FitmentMatrixTable({
                     value={position}
                     onChange={(e) => setPosition(e.target.value)}
                     placeholder={dict.fitment.positionPlaceholder}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2"
                   />
                   <input
                     type="text"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder={dict.fitment.notesPlaceholder}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2"
                   />
                 </div>
                 <div className="flex justify-end">
                   <button
                     type="submit"
                     disabled={linking || !selectedVehicleId}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>{dict.fitment.linkBtn}</span>
@@ -335,7 +356,7 @@ export default function FitmentMatrixTable({
               </form>
 
               {/* Linked Vehicles List */}
-              <div className="rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="rounded-lg border border-slate-200 overflow-x-auto">
                 {activePart.compatibilities.length === 0 ? (
                   <p className="p-6 text-center text-xs text-slate-400">
                     {dict.fitment.noVehiclesLinked}
@@ -360,13 +381,7 @@ export default function FitmentMatrixTable({
                             {c.notes || "—"}
                           </td>
                           <td className="py-2.5 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleUnlinkVehicle(c.vehicle_id)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            <RowActionMenu actions={[{ key: "unlink", label: dict.fitment.unlinkVehicle, danger: true, onClick: () => handleUnlinkVehicle(c.vehicle_id) }]} />
                           </td>
                         </tr>
                       ))}
@@ -376,8 +391,22 @@ export default function FitmentMatrixTable({
               </div>
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
+      <AddPartModal
+        dict={dict}
+        isOpen={isAddOpen}
+        onClose={() => setIsAddOpen(false)}
+        onCreated={() => loadMatrix(1)}
+      />
+      <ImportProductsModal
+        dict={dict}
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        onImported={() => {
+          loadMatrix(1);
+        }}
+      />
     </div>
   );
 }

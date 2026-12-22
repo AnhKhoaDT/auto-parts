@@ -256,7 +256,11 @@ func (r *Repository) CreateClaim(ctx context.Context, w *Warranty, userID uuid.U
 		}
 		return nil, fmt.Errorf("insert warranty claim: %w", err)
 	}
-	return r.GetClaimByID(ctx, id)
+	claim, err := r.GetClaimByID(ctx, id)
+	if err == nil {
+		_ = r.AppendClaimHistory(ctx, id, ClaimPendingApproval, "", "USER")
+	}
+	return claim, err
 }
 
 // GetClaimByID fetches a single RMA claim joined with warranty metadata.
@@ -405,7 +409,11 @@ func (r *Repository) UpdateClaimStatus(ctx context.Context, id uuid.UUID, nextSt
 	if err != nil {
 		return nil, fmt.Errorf("update claim status: %w", err)
 	}
-	return r.GetClaimByID(ctx, updatedID)
+	claim, err := r.GetClaimByID(ctx, updatedID)
+	if err == nil {
+		_ = r.AppendClaimHistory(ctx, updatedID, nextStatus, "", "ADMIN")
+	}
+	return claim, err
 }
 
 // ListAllWarranties returns all warranty stickers for admin inspection with optional status and search filters.
@@ -442,4 +450,165 @@ func (r *Repository) ListAllWarranties(ctx context.Context, statusFilter, search
 		list = append(list, w)
 	}
 	return list, nil
+}
+
+// ListAllWarrantiesAdmin returns warranties enriched with customer identity for admin.
+func (r *Repository) ListAllWarrantiesAdmin(ctx context.Context, statusFilter, search string) ([]AdminWarrantyView, error) {
+	query := `
+		SELECT
+			w.id, w.warranty_code, w.order_id, w.order_item_id, w.order_code, w.user_id, w.product_id,
+			w.part_name, w.oem_number, w.brand_name, COALESCE(w.quantity, 1),
+			w.warranty_months,
+			CASE WHEN w.status = 'ACTIVE' AND w.expires_at IS NOT NULL AND w.expires_at < NOW() THEN 'EXPIRED' ELSE w.status END,
+			w.vehicle_model, w.license_plate, w.vin, w.odometer_km, w.installed_garage,
+			w.activated_at, w.expires_at, w.created_at, w.updated_at,
+			COALESCE(u.full_name, '') AS customer_name,
+			COALESCE(u.email, '')     AS customer_email,
+			COALESCE(u.phone, '')     AS customer_phone
+		FROM warranties w
+		LEFT JOIN users u ON u.id = w.user_id
+		WHERE ($1 = '' OR (
+			CASE WHEN w.status = 'ACTIVE' AND w.expires_at IS NOT NULL AND w.expires_at < NOW() THEN 'EXPIRED' ELSE w.status END
+		) = $1)
+		  AND ($2 = ''
+			OR w.warranty_code ILIKE '%' || $2 || '%'
+			OR w.order_code    ILIKE '%' || $2 || '%'
+			OR w.part_name     ILIKE '%' || $2 || '%'
+			OR w.oem_number    ILIKE '%' || $2 || '%'
+			OR w.license_plate ILIKE '%' || $2 || '%'
+			OR u.full_name     ILIKE '%' || $2 || '%'
+			OR u.email         ILIKE '%' || $2 || '%'
+		  )
+		ORDER BY w.created_at DESC
+		LIMIT 200
+	`
+	rows, err := r.pool.Query(ctx, query, strings.TrimSpace(statusFilter), strings.TrimSpace(search))
+	if err != nil {
+		return nil, fmt.Errorf("list admin warranties: %w", err)
+	}
+	defer rows.Close()
+	list := make([]AdminWarrantyView, 0)
+	for rows.Next() {
+		var v AdminWarrantyView
+		err := rows.Scan(
+			&v.ID, &v.WarrantyCode, &v.OrderID, &v.OrderItemID, &v.OrderCode, &v.UserID, &v.ProductID,
+			&v.PartName, &v.OEMNumber, &v.BrandName, &v.Quantity,
+			&v.WarrantyMonths, &v.Status,
+			&v.VehicleModel, &v.LicensePlate, &v.VIN, &v.OdometerKM, &v.InstalledGarage,
+			&v.ActivatedAt, &v.ExpiresAt, &v.CreatedAt, &v.UpdatedAt,
+			&v.CustomerName, &v.CustomerEmail, &v.CustomerPhone,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("scan admin warranty view: %w", err)
+		}
+		list = append(list, v)
+	}
+	return list, nil
+}
+
+// AdminUpdateWarrantyStatus overrides a warranty sticker's status directly.
+func (r *Repository) AdminUpdateWarrantyStatus(ctx context.Context, id uuid.UUID, status string) (*Warranty, error) {
+	query := `UPDATE warranties SET status = $2, updated_at = NOW() WHERE id = $1 RETURNING ` + warrantySelectCols
+	row := r.pool.QueryRow(ctx, query, id, status)
+	w, err := scanWarranty(row.Scan)
+	if err != nil {
+		return nil, fmt.Errorf("admin update warranty status: %w", err)
+	}
+	return &w, nil
+}
+
+// DeleteWarranty permanently removes a warranty sticker record.
+func (r *Repository) DeleteWarranty(ctx context.Context, id uuid.UUID) error {
+	_, err := r.pool.Exec(ctx, `DELETE FROM warranties WHERE id = $1`, id)
+	return err
+}
+
+// CancelWarrantiesForOrder voids all active/pending warranties linked to a cancelled order.
+func (r *Repository) CancelWarrantiesForOrder(ctx context.Context, orderID uuid.UUID) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE warranties SET status = 'VOIDED', updated_at = NOW()
+		 WHERE order_id = $1 AND status NOT IN ('VOIDED', 'EXPIRED')`,
+		orderID,
+	)
+	return err
+}
+
+// AppendClaimHistory records a state transition event for an RMA claim.
+func (r *Repository) AppendClaimHistory(ctx context.Context, claimID uuid.UUID, status, note, actor string) error {
+	_, err := r.pool.Exec(ctx,
+		`INSERT INTO warranty_claim_history (claim_id, status, note, actor) VALUES ($1, $2, $3, $4)`,
+		claimID, status, note, actor,
+	)
+	return err
+}
+
+// GetClaimHistory returns all history entries for a claim, oldest first.
+func (r *Repository) GetClaimHistory(ctx context.Context, claimID uuid.UUID) ([]ClaimHistory, error) {
+	rows, err := r.pool.Query(ctx,
+		`SELECT id, claim_id, status, note, actor, created_at
+		 FROM warranty_claim_history WHERE claim_id = $1 ORDER BY created_at ASC`,
+		claimID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("get claim history: %w", err)
+	}
+	defer rows.Close()
+	list := make([]ClaimHistory, 0)
+	for rows.Next() {
+		var h ClaimHistory
+		if err := rows.Scan(&h.ID, &h.ClaimID, &h.Status, &h.Note, &h.Actor, &h.CreatedAt); err != nil {
+			return nil, err
+		}
+		list = append(list, h)
+	}
+	return list, nil
+}
+
+// ResubmitClaim resets a REJECTED claim to PENDING_APPROVAL with updated user data.
+func (r *Repository) ResubmitClaim(ctx context.Context, rmaCode string, userID uuid.UUID, in ResubmitClaimInput) (*WarrantyClaim, error) {
+	media := in.MediaURLs
+	if media == nil {
+		media = []string{}
+	}
+	var id uuid.UUID
+	err := r.pool.QueryRow(ctx,
+		`UPDATE warranty_claims
+		 SET status = $2,
+		     defect_group     = $3,
+		     description      = $4,
+		     media_urls       = $5,
+		     return_method    = $6,
+		     vehicle_model    = $7,
+		     license_plate    = $8,
+		     vin              = $9,
+		     odometer_km      = $10,
+		     installed_garage = $11,
+		     reject_reason    = '',
+		     updated_at       = NOW()
+		 WHERE rma_code = $1 AND status = 'REJECTED' AND user_id = $12
+		 RETURNING id`,
+		rmaCode,
+		ClaimPendingApproval,
+		strings.TrimSpace(in.DefectGroup),
+		strings.TrimSpace(in.Description),
+		media,
+		strings.TrimSpace(in.ReturnMethod),
+		strings.TrimSpace(in.VehicleModel),
+		strings.ToUpper(strings.TrimSpace(in.LicensePlate)),
+		strings.ToUpper(strings.TrimSpace(in.VIN)),
+		strings.TrimSpace(in.OdometerKM),
+		strings.TrimSpace(in.InstalledGarage),
+		userID,
+	).Scan(&id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("claim not found or not in REJECTED state")
+		}
+		return nil, fmt.Errorf("resubmit claim: %w", err)
+	}
+	claim, err := r.GetClaimByID(ctx, id)
+	if err == nil {
+		_ = r.AppendClaimHistory(ctx, id, ClaimPendingApproval, "Người dùng chỉnh sửa và gửi lại", "USER")
+	}
+	return claim, err
 }
