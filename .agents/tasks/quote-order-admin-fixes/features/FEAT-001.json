@@ -1,0 +1,28 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Create the quote request backend module from scratch. No quote module exists today. The FastQuoteModal currently fakes submission with setTimeout and localStorage. This FEAT adds: DB migration for quote_requests table, Go model/repository/service/handler, and 4 HTTP endpoints (POST /quotes with multipart image upload, GET /quotes/my, GET /admin/quotes paginated, PATCH /admin/quotes/:id/status). Image upload reuses the existing internal/platform/storage R2Client and CloudinaryClient already wired in main.go.",
+  "status": "completed",
+  "steps": [
+    "Write backend/db/migrations/00023_create_quote_requests.sql using goose format (-- +goose Up / -- +goose Down). Table: quote_requests with columns id UUID PK default gen_random_uuid(), code VARCHAR(30) UNIQUE NOT NULL, garage_name VARCHAR(255) NOT NULL, phone VARCHAR(20) NOT NULL, vehicle_info TEXT, part_list TEXT NOT NULL, is_urgent BOOL NOT NULL DEFAULT false, image_urls JSONB NOT NULL DEFAULT '[]', status VARCHAR(30) NOT NULL DEFAULT 'PENDING', admin_reply TEXT, replied_at TIMESTAMPTZ, user_id UUID REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(). Add indexes on user_id, status, created_at DESC.",
+    "Create backend/internal/modules/quote/model.go. QuoteRequest struct with json tags in camelCase: id, code, garageName, phone, vehicleInfo, partList, isUrgent, imageUrls []string, status, adminReply *string, repliedAt *time.Time, userID *uuid.UUID, createdAt, updatedAt. CreateQuoteInput struct (garageName, phone, vehicleInfo, partList string; isUrgent bool). UpdateQuoteStatusInput struct (Status, AdminReply string). PaginatedQuotes struct (Quotes []QuoteRequest, Total, Page, Limit, TotalPages int). ErrEmptyQuoteFields sentinel error.",
+    "Create backend/internal/modules/quote/repository.go. NewRepository(pool *pgxpool.Pool). CreateQuoteRequest(ctx, CreateQuoteInput, imageURLs []string, userID *uuid.UUID, code string) (*QuoteRequest, error) — INSERT row return all columns. ListUserQuotes(ctx, userID uuid.UUID) ([]QuoteRequest, error) — SELECT WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50. ListAdminQuotes(ctx, status, search string, page, limit int) (*PaginatedQuotes, error) — paginated with optional status filter and ilike on garage_name or phone. UpdateQuoteStatus(ctx, id uuid.UUID, status, adminReply string) error — UPDATE with replied_at = NOW() when status transitions to REPLIED.",
+    "Create backend/internal/modules/quote/service.go. Service struct holds *Repository, *storage.R2Client, *storage.CloudinaryClient. NewService constructor. CreateQuoteRequest method: validate required fields (ErrEmptyQuoteFields), generate code QUOTE-<YEAR>-<RAND4> using crypto/rand, upload each multipart.File to R2 (UploadObject) or Cloudinary (UploadImage) reusing the same approach as storage/handler.go Upload method; skip upload silently if storage not configured. Call repo. ListUserQuotes, ListAdminQuotes, UpdateQuoteStatus are thin delegates. ValidStatuses map: PENDING, REPLIED, CLOSED.",
+    "Create backend/internal/modules/quote/handler.go. Handler wraps *Service. RegisterRoutes(r chi.Router, auth, optionalAuth): POST /quotes (optionalAuth) CreateQuoteRequest — parse multipart up to 15MB, extract up to 3 files from field 'images', call service, return 201 JSON {quote}; GET /quotes/my (auth) ListMyQuotes — return {quotes:[...]}. RegisterAdminRoutes(r, auth): GET /quotes (admin RBAC) AdminListQuotes — query params status/search/page/limit, return PaginatedQuotes JSON; PATCH /quotes/:id/status (admin RBAC) AdminUpdateQuoteStatus — parse body {status, adminReply}, validate status in validStatuses, call service, return {status:'updated'}. Use httpx.JSON and httpx.Error following the same pattern as order/handler.go.",
+    "Wire quote module in backend/cmd/api/main.go. After warrantyRepo/Svc/Handler initialization add: quoteRepo := quote.NewRepository(pool); quoteSvc := quote.NewService(quoteRepo, r2Client, cloudinaryClient); quoteHandler := quote.NewHandler(quoteSvc). In r.Route('/api/v1') add quoteHandler.RegisterRoutes(api, authMiddleware, optionalAuth). In the admin block add quoteHandler.RegisterAdminRoutes(admin, authMiddleware). Add import 'autoparts-backend/internal/modules/quote'."
+  ],
+  "acceptance_criteria": [
+    "`cd backend && go build ./cmd/api` succeeds with no errors",
+    "`cd backend && go test ./...` — all previously passing tests still pass (catalog, identity, order, authz, httpx, redis)",
+    "POST /quotes endpoint accepts multipart/form-data with garage_name, phone, part_list fields plus optional images files, returns 201 with {quote: {code: 'QUOTE-...', status: 'PENDING', ...}}",
+    "GET /quotes/my returns 401 for unauthenticated requests",
+    "GET /admin/quotes returns 403 for non-admin tokens",
+    "PATCH /admin/quotes/:id/status returns 400 for unknown status values"
+  ],
+  "verification": [
+    "cd /home/kai/Personal/auto-parts/auto-parts/.worktrees/quote-order-admin-fixes/backend && go build ./cmd/api",
+    "cd /home/kai/Personal/auto-parts/auto-parts/.worktrees/quote-order-admin-fixes/backend && go test ./..."
+  ],
+  "blocked_reason": null,
+  "findings": "Build: go build ./cmd/api — OK. Tests: go test ./... — all 5 previously-passing packages still pass (catalog, identity, order, authz, httpx, redis). quote module has no test files, as expected."
+}

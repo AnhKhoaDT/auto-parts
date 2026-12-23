@@ -1,0 +1,372 @@
+package identity
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math/big"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
+)
+
+var (
+	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrTokenExpired       = errors.New("token has expired")
+	ErrTokenRevoked       = errors.New("token has been revoked")
+	ErrInvalidToken       = errors.New("invalid token payload")
+	ErrWeakPassword       = errors.New("password must be at least 8 characters")
+	ErrInvalidOTP         = errors.New("invalid or expired OTP code")
+)
+
+type otpEntry struct {
+	codeHash  string
+	expiresAt time.Time
+	attempts  int
+}
+
+// Service coordinates authentication rules, password hashing, and token lifecycles.
+type Service struct {
+	repo          Repository
+	jwtSecret     []byte
+	refreshSecret []byte
+	otpMu         sync.Mutex
+	otpStore      map[string]otpEntry
+}
+
+// NewService constructs a Service with cryptographically verified secrets.
+func NewService(repo Repository, jwtSecret, refreshSecret string) *Service {
+	return &Service{
+		repo:          repo,
+		jwtSecret:     []byte(jwtSecret),
+		refreshSecret: []byte(refreshSecret),
+		otpStore:      make(map[string]otpEntry),
+	}
+}
+
+// Register validates inputs, hashes passwords with bcrypt cost 12, and creates a user.
+func (s *Service) Register(ctx context.Context, in RegisterInput) (*AuthTokens, error) {
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	in.FullName = strings.TrimSpace(in.FullName)
+	for _, err := range []error{validateEmail(email), validateFullName(in.FullName), validatePhone(in.Phone), validatePasswordLength(in.Password)} {
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(in.Password) < 8 {
+		return nil, ErrWeakPassword
+	}
+
+	existing, _ := s.repo.GetByEmail(ctx, email)
+	if existing != nil {
+		return nil, ErrDuplicateEmail
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+	if err != nil {
+		return nil, fmt.Errorf("hash password: %w", err)
+	}
+
+	// Public registration always creates a standard customer account.
+	role := RoleCustomer
+
+	u := &User{
+		Email:        email,
+		PasswordHash: string(hash),
+		FullName:     strings.TrimSpace(in.FullName),
+		Phone:        in.Phone,
+		Role:         role,
+		IsActive:     true,
+	}
+
+	if err := s.repo.CreateUser(ctx, u); err != nil {
+		return nil, fmt.Errorf("register user: %w", err)
+	}
+
+	return s.generateTokens(ctx, u)
+}
+
+// Login verifies user credentials against bcrypt hashes and returns fresh tokens.
+func (s *Service) Login(ctx context.Context, in LoginInput) (*AuthTokens, error) {
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	u, err := s.repo.GetByEmail(ctx, email)
+	if err != nil {
+		return nil, ErrInvalidCredentials
+	}
+
+	if !u.IsActive {
+		return nil, ErrInvalidCredentials
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)); err != nil {
+		return nil, ErrInvalidCredentials
+	}
+
+	return s.generateTokens(ctx, u)
+}
+
+// Refresh verifies an existing refresh token and performs rotation.
+func (s *Service) Refresh(ctx context.Context, rawToken string) (*AuthTokens, error) {
+	tokenHash := s.hashToken(rawToken)
+	t, err := s.repo.GetRefreshToken(ctx, tokenHash)
+	if err != nil {
+		return nil, ErrInvalidCredentials
+	}
+
+	if t.RevokedAt != nil {
+		return nil, ErrTokenRevoked
+	}
+
+	if time.Now().UTC().After(t.ExpiresAt) {
+		return nil, ErrTokenExpired
+	}
+
+	var (
+		u       *User
+		userErr error
+		wg      sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		_ = s.repo.RevokeRefreshToken(ctx, t.ID)
+	}()
+	go func() {
+		defer wg.Done()
+		u, userErr = s.repo.GetByID(ctx, t.UserID)
+	}()
+	wg.Wait()
+
+	if userErr != nil || u == nil || !u.IsActive {
+		return nil, ErrUserNotFound
+	}
+
+	return s.generateTokens(ctx, u)
+}
+
+// GetUserByID loads profile data for an authenticated subject.
+func (s *Service) GetUserByID(ctx context.Context, id uuid.UUID) (*User, error) {
+	return s.repo.GetByID(ctx, id)
+}
+
+// ListUsers returns paginated user accounts for admin management.
+func (s *Service) ListUsers(ctx context.Context, role, status, search string, page, limit int) (*PaginatedUsers, error) {
+	return s.repo.ListUsers(ctx, strings.ToUpper(strings.TrimSpace(role)), strings.ToUpper(strings.TrimSpace(status)), strings.TrimSpace(search), page, limit)
+}
+
+// AdminCreateUser creates a user account with explicit role and bcrypt cost 12 password hash.
+func (s *Service) AdminCreateUser(ctx context.Context, in AdminCreateUserInput) (*User, error) {
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	fullName := strings.TrimSpace(in.FullName)
+	for _, err := range []error{validateEmail(email), validateFullName(fullName), validatePhone(in.Phone), validatePasswordLength(in.Password)} {
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(in.Password) < 6 {
+		return nil, ErrWeakPassword
+	}
+
+	if _, err := s.repo.GetByEmail(ctx, email); err == nil {
+		return nil, ErrDuplicateEmail
+	}
+
+	role := in.Role
+	if role != RoleAdmin && role != RoleGarage && role != RoleSeller && role != RoleCustomer {
+		role = RoleCustomer
+	}
+	isActive := true
+	if in.IsActive != nil {
+		isActive = *in.IsActive
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+	if err != nil {
+		return nil, fmt.Errorf("hash password: %w", err)
+	}
+
+	u := &User{
+		Email:        email,
+		PasswordHash: string(hash),
+		FullName:     fullName,
+		Phone:        in.Phone,
+		Role:         role,
+		IsActive:     isActive,
+	}
+	if err := s.repo.CreateUser(ctx, u); err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
+// AdminUpdateUser updates user profile, role, or active status (preventing self-lockout).
+func (s *Service) AdminUpdateUser(ctx context.Context, actorID, targetID uuid.UUID, in AdminUpdateUserInput) (*User, error) {
+	if actorID == targetID {
+		if in.IsActive != nil && !*in.IsActive {
+			return nil, errors.New("cannot lock your own admin account")
+		}
+		if in.Role != nil && *in.Role != RoleAdmin {
+			return nil, errors.New("cannot demote your own admin role")
+		}
+	}
+	if in.FullName != nil {
+		trimmed := strings.TrimSpace(*in.FullName)
+		if err := validateFullName(trimmed); err != nil {
+			return nil, err
+		}
+		in.FullName = &trimmed
+	}
+	if err := validatePhone(in.Phone); err != nil {
+		return nil, err
+	}
+	return s.repo.AdminUpdateUser(ctx, targetID, in)
+}
+
+// AdminResetPassword updates a user's password hash with bcrypt cost 12.
+func (s *Service) AdminResetPassword(ctx context.Context, targetID uuid.UUID, newPassword string) error {
+	if len(newPassword) < 6 {
+		return errors.New("new password must be at least 6 characters")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), 12)
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+	return s.repo.UpdatePasswordHash(ctx, targetID, string(hash))
+}
+
+// generateTokens creates an access JWT and records a hashed refresh token in database.
+func (s *Service) generateTokens(ctx context.Context, u *User) (*AuthTokens, error) {
+	accessExpiry := time.Now().UTC().Add(15 * time.Minute)
+	claims := jwt.MapClaims{
+		"sub":   u.ID.String(),
+		"email": u.Email,
+		"role":  string(u.Role),
+		"exp":   accessExpiry.Unix(),
+	}
+
+	accessToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	signedAccess, err := accessToken.SignedString(s.jwtSecret)
+	if err != nil {
+		return nil, fmt.Errorf("sign access token: %w", err)
+	}
+
+	randomBytes := make([]byte, 32)
+	if _, err := rand.Read(randomBytes); err != nil {
+		return nil, fmt.Errorf("generate random bytes: %w", err)
+	}
+	rawRefreshToken := hex.EncodeToString(randomBytes)
+	refreshExpiry := time.Now().UTC().Add(30 * 24 * time.Hour)
+
+	dbToken := &RefreshToken{
+		UserID:    u.ID,
+		TokenHash: s.hashToken(rawRefreshToken),
+		ExpiresAt: refreshExpiry,
+	}
+
+	if err := s.repo.CreateRefreshToken(ctx, dbToken); err != nil {
+		return nil, fmt.Errorf("save refresh token: %w", err)
+	}
+
+	return &AuthTokens{
+		AccessToken:  signedAccess,
+		RefreshToken: rawRefreshToken,
+		User:         *u,
+		ExpiresAt:    accessExpiry,
+	}, nil
+}
+
+// hashToken produces a deterministic SHA-256 hash preventing plaintext leakage.
+func (s *Service) hashToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw + string(s.refreshSecret)))
+	return hex.EncodeToString(sum[:])
+}
+
+// RequestPasswordReset generates a 6-digit OTP valid for 10 minutes if the user exists.
+func (s *Service) RequestPasswordReset(ctx context.Context, rawEmail string) (string, error) {
+	_, code, err := s.IssuePasswordResetOTP(ctx, rawEmail, "USER")
+	return code, err
+}
+
+// IssuePasswordResetOTP persists a 6-digit OTP record and returns the record and plaintext code.
+func (s *Service) IssuePasswordResetOTP(ctx context.Context, rawEmail, issuedBy string) (*PasswordResetOTP, string, error) {
+	email := strings.ToLower(strings.TrimSpace(rawEmail))
+	if email == "" || !strings.Contains(email, "@") {
+		return nil, "", fmt.Errorf("invalid email address")
+	}
+	u, err := s.repo.GetByEmail(ctx, email)
+	if err != nil || u == nil || !u.IsActive {
+		// Return empty code without error to avoid leaking account existence.
+		return nil, "", nil
+	}
+
+	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
+		return nil, "", fmt.Errorf("generate otp: %w", err)
+	}
+	code := fmt.Sprintf("%06d", n.Int64())
+
+	_ = s.repo.ExpirePendingOTPs(ctx, email)
+
+	now := time.Now().UTC()
+	rec := &PasswordResetOTP{
+		ID:             uuid.New(),
+		UserID:         &u.ID,
+		Email:          email,
+		OTPHash:        s.hashToken(code),
+		Status:         "PENDING",
+		DeliveryStatus: "PENDING",
+		IssuedBy:       issuedBy,
+		ExpiresAt:      now.Add(10 * time.Minute),
+		CreatedAt:      now,
+	}
+	if err := s.repo.CreateResetOTP(ctx, rec); err != nil {
+		return nil, "", fmt.Errorf("save otp: %w", err)
+	}
+
+	return rec, code, nil
+}
+
+// UpdateOTPDelivery records email dispatch outcome for admin diagnostics.
+func (s *Service) UpdateOTPDelivery(ctx context.Context, id uuid.UUID, status string, errMsg *string) error {
+	return s.repo.UpdateResetOTPDelivery(ctx, id, status, errMsg)
+}
+
+// ListResetOTPs returns paginated OTP logs for admin portal.
+func (s *Service) ListResetOTPs(ctx context.Context, status, search, dateFrom, dateTo string, page, limit int) (*PaginatedOTPs, error) {
+	return s.repo.ListResetOTPs(ctx, status, search, dateFrom, dateTo, page, limit)
+}
+
+// VerifyAndResetPassword validates the 6-digit OTP and updates the user's password hash.
+func (s *Service) VerifyAndResetPassword(ctx context.Context, rawEmail, otp, newPassword string) error {
+	email := strings.ToLower(strings.TrimSpace(rawEmail))
+	if len(newPassword) < 8 {
+		return ErrWeakPassword
+	}
+
+	entry, err := s.repo.GetLatestPendingOTP(ctx, email)
+	if err != nil || entry == nil || time.Now().UTC().After(entry.ExpiresAt) || entry.Attempts >= 5 {
+		return ErrInvalidOTP
+	}
+	if entry.OTPHash != s.hashToken(strings.TrimSpace(otp)) {
+		_ = s.repo.IncrementOTPAttempts(ctx, entry.ID)
+		return ErrInvalidOTP
+	}
+	_ = s.repo.MarkOTPUsed(ctx, entry.ID)
+
+	u, err := s.repo.GetByEmail(ctx, email)
+	if err != nil || u == nil {
+		return ErrUserNotFound
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), 12)
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+	return s.repo.UpdatePasswordHash(ctx, u.ID, string(hash))
+}

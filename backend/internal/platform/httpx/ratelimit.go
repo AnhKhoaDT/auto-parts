@@ -1,0 +1,185 @@
+package httpx
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type rateEntry struct {
+	count   int
+	resetAt time.Time
+}
+
+var (
+	trustedProxyMu   sync.RWMutex
+	trustedProxyNets []*net.IPNet
+)
+
+// SetTrustedProxies configures proxy IP/CIDR entries allowed to supply X-Forwarded-For.
+func SetTrustedProxies(entries []string) {
+	var nets []*net.IPNet
+	for _, raw := range entries {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if strings.Contains(raw, "/") {
+			if _, ipNet, err := net.ParseCIDR(raw); err == nil {
+				nets = append(nets, ipNet)
+			}
+			continue
+		}
+		if ip := net.ParseIP(raw); ip != nil {
+			maskBits := 32
+			if ip.To4() == nil {
+				maskBits = 128
+			}
+			nets = append(nets, &net.IPNet{IP: ip, Mask: net.CIDRMask(maskBits, maskBits)})
+		}
+	}
+	trustedProxyMu.Lock()
+	trustedProxyNets = nets
+	trustedProxyMu.Unlock()
+}
+
+// RateLimit restricts requests per client IP within a fixed window using Redis with in-memory fallback.
+func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Handler {
+	var mu sync.Mutex
+	buckets := make(map[string]rateEntry)
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ip := ExtractClientIP(r)
+			now := time.Now().UTC()
+
+			allowed, retryAfter := checkRedisRateLimit(r, ip, maxRequests, window, now)
+			if !allowed && retryAfter > 0 {
+				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+				Error(w, http.StatusTooManyRequests, "ERR_RATE_LIMIT", "Too many requests, please try again later")
+				return
+			}
+			if retryAfter == -1 {
+				// Redis unavailable: fall back to process-local bucket.
+				allowed, retryAfter = checkMemoryRateLimit(&mu, buckets, ip, maxRequests, window, now)
+				if !allowed {
+					w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+					Error(w, http.StatusTooManyRequests, "ERR_RATE_LIMIT", "Too many requests, please try again later")
+					return
+				}
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+type redisCounter interface {
+	IncrWithTTL(ctx context.Context, key string, ttl time.Duration) (int64, error)
+}
+
+func checkRedisRateLimit(r *http.Request, ip string, maxRequests int, window time.Duration, now time.Time) (bool, int) {
+	redisClientMu.RLock()
+	client := activeRedis
+	redisClientMu.RUnlock()
+	counter, ok := client.(redisCounter)
+	if !ok || client == nil {
+		return false, -1
+	}
+	windowSec := int64(window.Seconds())
+	if windowSec <= 0 {
+		windowSec = 1
+	}
+	bucket := now.Unix() / windowSec
+	key := fmt.Sprintf("rl:%s:%s:%d", r.URL.Path, ip, bucket)
+	count, err := counter.IncrWithTTL(r.Context(), key, window+time.Second)
+	if err != nil {
+		return false, -1
+	}
+	if int(count) > maxRequests {
+		retryAfter := int(windowSec - (now.Unix() % windowSec))
+		if retryAfter < 1 {
+			retryAfter = 1
+		}
+		return false, retryAfter
+	}
+	return true, 0
+}
+
+func checkMemoryRateLimit(mu *sync.Mutex, buckets map[string]rateEntry, ip string, maxRequests int, window time.Duration, now time.Time) (bool, int) {
+	mu.Lock()
+	defer mu.Unlock()
+	if len(buckets) > 1000 {
+		for k, v := range buckets {
+			if now.After(v.resetAt) {
+				delete(buckets, k)
+			}
+		}
+	}
+	entry, ok := buckets[ip]
+	if !ok || now.After(entry.resetAt) {
+		entry = rateEntry{count: 0, resetAt: now.Add(window)}
+	}
+	entry.count++
+	buckets[ip] = entry
+	if entry.count > maxRequests {
+		retryAfter := int(entry.resetAt.Sub(now).Seconds()) + 1
+		if retryAfter < 1 {
+			retryAfter = 1
+		}
+		return false, retryAfter
+	}
+	return true, 0
+}
+
+func isTrustedProxy(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	trustedProxyMu.RLock()
+	defer trustedProxyMu.RUnlock()
+	for _, n := range trustedProxyNets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// ExtractClientIP returns the real client IP, walking X-Forwarded-For right-to-left only for trusted proxies.
+func ExtractClientIP(r *http.Request) string {
+	remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil || remoteHost == "" {
+		remoteHost = r.RemoteAddr
+	}
+	remoteHost = strings.TrimSpace(remoteHost)
+	remoteIP := net.ParseIP(remoteHost)
+	if isTrustedProxy(remoteIP) {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			for i := len(parts) - 1; i >= 0; i-- {
+				candidate := strings.TrimSpace(parts[i])
+				ip := net.ParseIP(candidate)
+				if ip == nil {
+					continue
+				}
+				if !isTrustedProxy(ip) {
+					return candidate
+				}
+			}
+		}
+		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); net.ParseIP(xri) != nil {
+			return xri
+		}
+	}
+	return remoteHost
+}
+
+func extractClientIP(r *http.Request) string {
+	return ExtractClientIP(r)
+}
