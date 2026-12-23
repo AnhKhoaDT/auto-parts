@@ -24,4 +24,3 @@ type VehicleRepository interface {
 	GetModelsByMake(ctx context.Context, make string) ([]string, error)
 	FindVehicles(ctx context.Context, make, model string, year int) ([]Vehicle, error)
 }
-

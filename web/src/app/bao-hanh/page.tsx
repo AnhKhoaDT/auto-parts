@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/formatDate";
 import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -9,98 +10,21 @@ import {
   ShieldCheck,
   CheckCircle2,
   Clock,
-  Car,
   Search,
-  Camera,
   AlertTriangle,
-  Building2,
-  FileCheck2,
-  Sparkles,
   Phone,
-  RotateCcw,
-  Gauge,
-  Calendar,
-  Check,
+  Loader2,
+  Package,
+  Car,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
+import { catalogApi, warrantyApi, SiteSettings, WarrantyRecord } from "@/lib/api";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
-
-interface WarrantyRecord {
-  code: string;
-  orderCode: string;
-  partName: string;
-  oemNumber: string;
-  sku: string;
-  brand: string;
-  grade: "OEM_GENUINE" | "GENUINE" | "AFTERMARKET_PREMIUM";
-  status: "ACTIVE" | "PENDING" | "EXPIRED";
-  purchaseDate: string;
-  warrantyMonths: number;
-  activationDate?: string;
-  expirationDate?: string;
-  vehicleMakeModel?: string;
-  licensePlate?: string;
-  vin?: string;
-  odometer?: string;
-  installedGarage?: string;
-}
-
-const INITIAL_WARRANTY_DB: WarrantyRecord[] = [
-  {
-    code: "KV-WAR-2026-04465",
-    orderCode: "ORD-2026-9812",
-    partName: "Bộ Má Phanh Trước Denso Japan Chuẩn OEM",
-    oemNumber: "04465-0D150",
-    sku: "BRK-DEN-04465",
-    brand: "Denso Japan (Nhật Bản)",
-    grade: "OEM_GENUINE",
-    status: "ACTIVE",
-    purchaseDate: "14/11/2026",
-    warrantyMonths: 12,
-    activationDate: "14/11/2026",
-    expirationDate: "14/11/2027",
-    vehicleMakeModel: "Toyota Vios 1.5L (2021)",
-    licensePlate: "51K-982.15",
-    vin: "RL4BA12E0J1234567",
-    odometer: "42.500 km",
-    installedGarage: "Gara AutoCare Tân Bình (Đối tác KV)",
-  },
-  {
-    code: "KV-WAR-2026-SC20HR11",
-    orderCode: "ORD-2026-9812",
-    partName: "Bugi Iridium Chân Dài Denso SC20HR11",
-    oemNumber: "90919-01253",
-    sku: "ENG-DEN-SC20HR11",
-    brand: "Denso Japan (Nhật Bản)",
-    grade: "OEM_GENUINE",
-    status: "ACTIVE",
-    purchaseDate: "14/11/2026",
-    warrantyMonths: 24,
-    activationDate: "14/11/2026",
-    expirationDate: "14/11/2028",
-    vehicleMakeModel: "Toyota Vios 1.5L (2021)",
-    licensePlate: "51K-982.15",
-    vin: "RL4BA12E0J1234567",
-    odometer: "42.500 km",
-    installedGarage: "Gara AutoCare Tân Bình (Đối tác KV)",
-  },
-  {
-    code: "KV-WAR-2026-NEW",
-    orderCode: "KV-2026-8899",
-    partName: "Lốc Lạnh Máy Nén Điều Hòa Denso 10S11C Chuẩn Hãng",
-    oemNumber: "88310-0D330",
-    sku: "ELE-DEN-10S11C",
-    brand: "Denso Japan (Nhật Bản)",
-    grade: "OEM_GENUINE",
-    status: "PENDING",
-    purchaseDate: "15/11/2026",
-    warrantyMonths: 18,
-  },
-];
+import RmaSection from "@/features/warranty/RmaSection";
 
 function WarrantyContent() {
   const dict = getDictionary("vi");
@@ -111,98 +35,133 @@ function WarrantyContent() {
   const { user, fetchUser, logout, isLoading: authLoading } = useAuth();
   const { cartCount } = useCart();
 
-  const initialCode = searchParams.get("code") || searchParams.get("order") || "KV-WAR-2026-04465";
+  const initialCode = searchParams.get("code") || searchParams.get("order") || "";
 
   const [searchInput, setSearchInput] = useState(initialCode);
+  const [matchedList, setMatchedList] = useState<WarrantyRecord[]>([]);
+  const [myWarranties, setMyWarranties] = useState<WarrantyRecord[]>([]);
   const [activeRecord, setActiveRecord] = useState<WarrantyRecord | null>(null);
-  const [hasSearched, setHasSearched] = useState(true);
-  const [records, setRecords] = useState<WarrantyRecord[]>(INITIAL_WARRANTY_DB);
+  const [loadingLookup, setLoadingLookup] = useState(false);
+  const [loadingMy, setLoadingMy] = useState(false);
+  const [hasSearched, setHasSearched] = useState(Boolean(initialCode));
 
-  // Form states for activating warranty
-  const [actLicensePlate, setActLicensePlate] = useState("");
-  const [actOdometer, setActOdometer] = useState("");
-  const [actGarage, setActGarage] = useState("");
-  const [isActivating, setIsActivating] = useState(false);
-  const [activateSuccess, setActivateSuccess] = useState(false);
-
-  // Header states
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
-  const [activeCarFilter, setActiveCarFilter] = useState<string>("");
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
+
+  useEffect(() => {
+    catalogApi
+      .getSettings()
+      .then((res) => {
+        if (res?.settings) setSiteSettings(res.settings);
+      })
+      .catch(() => {
+        // Fallback to static dictionary policy lines when settings are unavailable.
+      });
+  }, []);
+
+  const formatDateOrDash = (iso?: string) => (iso ? formatDate(iso) : "—");
+
+  const selectRecord = (rec: WarrantyRecord | null) => {
+    setActiveRecord(rec);
+  };
+
+  const performSearch = async (query: string) => {
+    const clean = query.trim();
+    if (!clean) return;
+    setLoadingLookup(true);
+    setHasSearched(true);
+    try {
+      const res = await warrantyApi.lookup(clean);
+      const list = res.warranties || [];
+      setMatchedList(list);
+      selectRecord(list[0] || null);
+    } catch {
+      setMatchedList([]);
+      selectRecord(null);
+    } finally {
+      setLoadingLookup(false);
+    }
+  };
 
   useEffect(() => {
     fetchUser();
-    const saved = localStorage.getItem("kv_active_car_filter");
-    if (saved) setActiveCarFilter(saved);
+  }, [fetchUser]);
 
-    // Initial search
-    performSearch(initialCode);
-  }, [fetchUser, initialCode]);
+  useEffect(() => {
+    if (initialCode) {
+      performSearch(initialCode);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCode]);
 
-  const performSearch = (codeToSearch: string) => {
-    const term = codeToSearch.trim().toLowerCase();
-    if (!term) return;
-
-    const found = records.find(
-      (r) =>
-        r.code.toLowerCase() === term ||
-        r.orderCode.toLowerCase() === term ||
-        r.oemNumber.toLowerCase() === term ||
-        (r.licensePlate && r.licensePlate.toLowerCase() === term)
-    );
-
-    setActiveRecord(found || null);
-    setHasSearched(true);
-    setActivateSuccess(false);
-  };
+  useEffect(() => {
+    if (!user) {
+      setMyWarranties([]);
+      return;
+    }
+    setLoadingMy(true);
+    warrantyApi
+      .getMy()
+      .then((res) => {
+        const list = res.warranties || [];
+        setMyWarranties(list);
+        if (!initialCode && !activeRecord && list.length > 0) {
+          selectRecord(list[0]);
+        }
+      })
+      .catch(() => setMyWarranties([]))
+      .finally(() => setLoadingMy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     performSearch(searchInput);
   };
 
-  const handleActivateWarranty = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeRecord) return;
-
-    setIsActivating(true);
-    setTimeout(() => {
-      const now = new Date();
-      const activationStr = `${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
-      const expDate = new Date(now);
-      expDate.setMonth(expDate.getMonth() + activeRecord.warrantyMonths);
-      const expirationStr = `${expDate.getDate()}/${expDate.getMonth() + 1}/${expDate.getFullYear()}`;
-
-      const updatedRecord: WarrantyRecord = {
-        ...activeRecord,
-        status: "ACTIVE",
-        activationDate: activationStr,
-        expirationDate: expirationStr,
-        licensePlate: actLicensePlate.trim() || "Chưa nhập biển số",
-        odometer: actOdometer.trim() || "0 km",
-        installedGarage: actGarage.trim() || "Gara đối tác KV",
-        vehicleMakeModel: activeCarFilter || "Xe thành viên KV",
-      };
-
-      const updatedList = records.map((r) =>
-        r.code === activeRecord.code ? updatedRecord : r
+  const renderStatusBadge = (status: WarrantyRecord["status"]) => {
+    if (status === "ACTIVE") {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0">
+          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+          <span>{wp.statusActive}</span>
+        </span>
       );
-      setRecords(updatedList);
-      setActiveRecord(updatedRecord);
-      setIsActivating(false);
-      setActivateSuccess(true);
-    }, 600);
+    }
+    if (status === "PENDING") {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold whitespace-nowrap shrink-0">
+          <Clock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+          <span>{wp.statusPending}</span>
+        </span>
+      );
+    }
+    if (status === "VOIDED") {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold whitespace-nowrap shrink-0">
+          <AlertTriangle className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+          <span>{wp.statusVoided}</span>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-xs font-semibold whitespace-nowrap shrink-0">
+        <AlertTriangle className="h-3.5 w-3.5 text-rose-600 shrink-0" />
+        <span>{wp.statusExpired}</span>
+      </span>
+    );
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col">
       <Header
         dict={dict}
         user={user}
         isLoading={authLoading}
         logout={logout}
-        activeCarFilter={activeCarFilter}
-        onOpenProfile={() => router.push("/ho-so")}
+        activeCarFilter=""
+        onOpenProfile={() => router.push(user ? "/ho-so" : "/dang-nhap")}
         cartCount={cartCount}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
@@ -210,377 +169,340 @@ function WarrantyContent() {
         setSearchCategory={setSearchCategory}
       />
 
-      <main className="flex-1 mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6">
+      <main className="flex-1 mx-auto max-w-7xl w-full px-4 sm:px-6 lg:px-8 py-8 lg:pb-14 space-y-8">
         {/* Breadcrumb */}
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-4">
-          <Link href="/" className="hover:text-sky-600 transition">
+        <nav aria-label="Breadcrumb" className="crumbs">
+          <Link href="/" className="hover:text-sky-700 transition">
             {wp.breadcrumbHome}
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="font-semibold text-slate-900">{wp.breadcrumbWarranty}</span>
-        </div>
+          <span className="font-semibold text-[var(--foreground)]">
+            {wp.breadcrumbWarranty}
+          </span>
+        </nav>
 
-        {/* Page Header */}
-        <div className="mb-6 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
-          <div className="max-w-2xl">
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-              <QrCode className="h-6 w-6 text-sky-600" />
-              <span>{wp.title}</span>
+        {/* Page Header & Search Bar — Flat & Crisp */}
+        <section className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-4 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-1.5 max-w-xl">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-700">
+              <QrCode className="h-4 w-4" />
+              <span>{wp.breadcrumbWarranty}</span>
+            </div>
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[var(--foreground)]">
+              {wp.title}
             </h1>
-            <p className="text-xs text-slate-500 mt-1">{wp.subtitle}</p>
+            <p className="text-sm text-slate-600 leading-relaxed">{wp.subtitle}</p>
           </div>
 
-          {/* Search Box */}
-          <form onSubmit={handleSearchSubmit} className="mt-5 max-w-xl">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder={wp.inputPlaceholder}
-                  className="w-full h-11 pl-10 pr-3 rounded-xl border border-slate-300 text-xs font-mono font-bold focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-5 h-11 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition shadow-sm shrink-0 flex items-center gap-2"
-              >
-                <span>{wp.btnSearch}</span>
-              </button>
+          <form onSubmit={handleSearchSubmit} className="w-full lg:w-[460px] flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                aria-label={wp.inputPlaceholder}
+                placeholder={wp.inputPlaceholder}
+                className="w-full min-h-[44px] pl-10 pr-3.5 rounded-[var(--radius-field)] border border-[var(--border)] bg-[var(--surface)] text-sm font-sans [&:not(:placeholder-shown)]:font-mono text-[var(--foreground)] placeholder:text-slate-500 truncate focus:outline-none focus:ring-2 focus:ring-sky-600/30 focus:border-sky-600"
+              />
             </div>
-
-            {/* Quick sample chips */}
-            <div className="flex flex-wrap items-center gap-2 mt-3 text-[11px] text-slate-500">
-              <span className="font-semibold">{wp.sampleCodes}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchInput("KV-WAR-2026-04465");
-                  performSearch("KV-WAR-2026-04465");
-                }}
-                className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-sky-50 hover:text-sky-600 font-mono transition"
-              >
-                KV-WAR-2026-04465 (Đang bảo hành)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchInput("KV-WAR-2026-NEW");
-                  performSearch("KV-WAR-2026-NEW");
-                }}
-                className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-sky-50 hover:text-sky-600 font-mono transition"
-              >
-                KV-WAR-2026-NEW (Chưa kích hoạt)
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={loadingLookup || !searchInput.trim()}
+              className="min-h-[44px] px-5 rounded-[var(--radius-field)] bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer shrink-0 inline-flex items-center justify-center gap-2"
+            >
+              {loadingLookup ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Search className="h-4 w-4" />
+              )}
+              <span>{wp.btnSearch}</span>
+            </button>
           </form>
-        </div>
+        </section>
 
-        {/* Content Section: Warranty Card & Details */}
-        {hasSearched && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {activeRecord ? (
+        {/* Matched Order Items Switcher (when order code returns multiple parts) */}
+        {matchedList.length > 1 && (
+          <section className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-4 space-y-3">
+            <p className="text-xs font-semibold text-slate-600">
+              {wp.matchedCount.replace("{count}", String(matchedList.length))}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {matchedList.map((item) => {
+                const isSelected = activeRecord?.warranty_code === item.warranty_code;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectRecord(item)}
+                    className={`min-h-[44px] px-3.5 py-2 rounded-[var(--radius-field)] border text-left transition cursor-pointer ${
+                      isSelected
+                        ? "border-sky-700 bg-sky-50 text-sky-900"
+                        : "border-[var(--border)] bg-[var(--surface)] hover:bg-slate-50 text-slate-700"
+                    }`}
+                  >
+                    <span className="block text-xs font-semibold">{item.part_name}</span>
+                    <span className="block text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
+                      {item.warranty_code}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Main 2-Column Content */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Left: Warranty Certificate & Activation (8 cols) */}
+          <div className="lg:col-span-8 space-y-6">
+            {loadingLookup ? (
+              <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-12 text-center space-y-3">
+                <Loader2 className="h-7 w-7 animate-spin text-sky-700 mx-auto" />
+                <p className="text-sm text-slate-600">{wp.loadingLookup}</p>
+              </div>
+            ) : activeRecord ? (
               <>
-                {/* Left Column: Official Electronic Warranty Card (7 cols) */}
-                <div className="lg:col-span-7 space-y-6">
-                  {/* Holographic Card Container */}
-                  <div className="bg-gradient-to-br from-slate-900 via-slate-850 to-slate-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-800 relative overflow-hidden">
-                    {/* Anti-counterfeiting decorative mesh */}
-                    <div className="absolute -right-12 -top-12 w-48 h-48 bg-sky-500/10 rounded-full blur-2xl pointer-events-none" />
-                    <div className="absolute -left-12 -bottom-12 w-48 h-48 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
-
-                    {/* Card Top: KV Brand & Status Badge */}
-                    <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-black text-sky-400 text-sm tracking-wider">
-                            {wp.cardCompany}
-                          </span>
-                        </div>
-                        <span className="text-[10px] text-slate-400 block tracking-widest uppercase mt-0.5">
-                          {wp.cardTitle}
-                        </span>
-                      </div>
-
-                      {activeRecord.status === "ACTIVE" ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                          <span>{wp.statusActive}</span>
-                        </span>
-                      ) : activeRecord.status === "PENDING" ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-amber-500/20 text-amber-400 border border-amber-500/40">
-                          <Clock className="h-3.5 w-3.5 text-amber-400" />
-                          <span>{wp.statusPending}</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-rose-500/20 text-rose-400 border border-rose-500/40">
-                          <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
-                          <span>{wp.statusExpired}</span>
-                        </span>
-                      )}
+                {/* Flat, Crisp E-Warranty Certificate Card (No colored top bars or gradients) */}
+                <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] divide-y divide-[var(--border)]">
+                  {/* Card Header */}
+                  <div className="p-6 flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-slate-500">{wp.serialLabel}</p>
+                      <p className="font-display text-2xl sm:text-3xl font-bold tracking-wide text-[var(--foreground)] tabular-nums">
+                        {activeRecord.warranty_code}
+                      </p>
                     </div>
-
-                    {/* Card Body: Part & Code */}
-                    <div className="my-6 space-y-4">
-                      <div>
-                        <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">
-                          {wp.partName}
-                        </span>
-                        <h2 className="text-base sm:text-lg font-black text-white mt-0.5">
-                          {activeRecord.partName}
-                        </h2>
-                      </div>
-
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 text-xs">
-                        <div>
-                          <span className="text-[10px] text-slate-400 block">{wp.oemNumber}</span>
-                          <span className="font-mono font-bold text-sky-300">
-                            {activeRecord.oemNumber}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-slate-400 block">{wp.brand}</span>
-                          <span className="font-bold text-slate-200">{activeRecord.brand}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-slate-400 block">{wp.warrantyPeriod}</span>
-                          <span className="font-bold text-emerald-400">
-                            {activeRecord.warrantyMonths} Tháng
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Vehicle & Installation info */}
-                      {activeRecord.status === "ACTIVE" && (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2 text-xs">
-                          <div>
-                            <span className="text-[10px] text-slate-400 block">
-                              {wp.licensePlate}
-                            </span>
-                            <span className="font-bold text-white">
-                              {activeRecord.licensePlate || "N/A"}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-slate-400 block">{wp.odometer}</span>
-                            <span className="font-bold text-white">
-                              {activeRecord.odometer || "N/A"}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-slate-400 block">
-                              Hạn bảo hành đến
-                            </span>
-                            <span className="font-bold text-amber-400">
-                              {activeRecord.expirationDate || "N/A"}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Card Footer: Dual QR Code representation & Serial */}
-                    <div className="pt-4 border-t border-slate-800 flex items-center justify-between gap-4">
-                      <div className="space-y-0.5">
-                        <span className="text-[9px] uppercase font-bold text-slate-400 block">
-                          Mã tem bảo hành (Serial)
-                        </span>
-                        <span className="font-mono font-black text-sky-400 text-xs sm:text-sm">
-                          {activeRecord.code}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <div className="p-1.5 rounded-lg bg-white text-slate-900">
-                          <QrCode className="h-7 w-7" />
-                        </div>
-                        <span className="text-[9px] text-slate-400 max-w-[120px] leading-tight hidden sm:block">
-                          {wp.cardSecurityNote}
-                        </span>
-                      </div>
-                    </div>
+                    {renderStatusBadge(activeRecord.status)}
                   </div>
 
-                  {/* Form to Activate Warranty if PENDING */}
-                  {activeRecord.status === "PENDING" && (
-                    <div className="bg-white border-2 border-amber-300 rounded-3xl p-6 shadow-xs space-y-4">
-                      {activateSuccess ? (
-                        <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 text-center space-y-2">
-                          <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto" />
-                          <h4 className="text-sm font-black text-emerald-900">
-                            {wp.activateSuccessTitle}
-                          </h4>
-                          <p className="text-xs text-emerald-700 leading-relaxed">
-                            {wp.activateSuccessDesc}
-                          </p>
+                  {/* Part & Order Metadata */}
+                  <div className="p-6 space-y-5">
+                    <div>
+                      <p className="text-xs font-medium text-slate-500">{wp.partName}</p>
+                      <h2 className="text-lg sm:text-xl font-semibold text-[var(--foreground)] mt-1">
+                        {activeRecord.part_name}
+                      </h2>
+                    </div>
+
+                    <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-4 text-sm">
+                      <div>
+                        <dt className="text-xs text-slate-500">{wp.oemNumber}</dt>
+                        <dd className="font-mono font-semibold text-sky-700 tabular-nums mt-0.5">
+                          {activeRecord.oem_number || "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-slate-500">{wp.brand}</dt>
+                        <dd className="font-semibold text-[var(--foreground)] mt-0.5">
+                          {activeRecord.brand_name || "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-slate-500">{wp.warrantyPeriod}</dt>
+                        <dd className="font-display text-xl font-bold text-[var(--foreground)] tabular-nums mt-0.5">
+                          {activeRecord.warranty_months} {wp.monthsSuffix}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-slate-500">{wp.orderCode}</dt>
+                        <dd className="font-mono font-semibold text-[var(--foreground)] tabular-nums mt-0.5">
+                          #{activeRecord.order_code}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-slate-500">{wp.purchaseDate}</dt>
+                        <dd className="font-semibold text-[var(--foreground)] tabular-nums mt-0.5">
+                          {formatDateOrDash(activeRecord.created_at)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-slate-500">{wp.expirationDateLabel}</dt>
+                        <dd className="font-semibold text-[var(--foreground)] tabular-nums mt-0.5">
+                          {activeRecord.expires_at ? formatDate(activeRecord.expires_at) : wp.statusPending}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  {/* Installed Vehicle Details (when ACTIVE or EXPIRED) */}
+                  {activeRecord.status !== "PENDING" && (
+                    <div className="p-6 bg-slate-50/50 space-y-3">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                        <Car className="h-4 w-4 text-sky-700" />
+                        <span>{wp.vehicleInstalled}</span>
+                      </div>
+                      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+                        <div>
+                          <dt className="text-xs text-slate-500">{wp.licensePlate}</dt>
+                          <dd className="font-mono font-semibold text-[var(--foreground)] tabular-nums mt-0.5">
+                            {activeRecord.license_plate || "—"}
+                          </dd>
                         </div>
-                      ) : (
-                        <form onSubmit={handleActivateWarranty} className="space-y-4">
-                          <div>
-                            <h3 className="text-sm font-black text-slate-900">
-                              {wp.activateSectionTitle}
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                              {wp.activateSubtitle}
-                            </p>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                              <label className="block text-xs font-bold text-slate-700 mb-1">
-                                {wp.inputLicensePlate} <span className="text-rose-500">*</span>
-                              </label>
-                              <input
-                                type="text"
-                                required
-                                value={actLicensePlate}
-                                onChange={(e) => setActLicensePlate(e.target.value)}
-                                placeholder={wp.inputLicensePlatePlaceholder}
-                                className="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-bold text-slate-700 mb-1">
-                                {wp.inputOdometer}
-                              </label>
-                              <input
-                                type="text"
-                                value={actOdometer}
-                                onChange={(e) => setActOdometer(e.target.value)}
-                                placeholder={wp.inputOdometerPlaceholder}
-                                className="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1">
-                              {wp.inputGarage}
-                            </label>
-                            <input
-                              type="text"
-                              value={actGarage}
-                              onChange={(e) => setActGarage(e.target.value)}
-                              placeholder={wp.inputGaragePlaceholder}
-                              className="w-full h-10 px-3 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
-                            />
-                          </div>
-
-                          <button
-                            type="submit"
-                            disabled={isActivating}
-                            className="w-full min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs flex items-center justify-center gap-2 transition shadow-sm disabled:opacity-50"
-                          >
-                            {isActivating ? (
-                              <span>{wp.activating}</span>
-                            ) : (
-                              <>
-                                <Check className="h-4 w-4" />
-                                <span>{wp.btnActivate}</span>
-                              </>
-                            )}
-                          </button>
-                        </form>
-                      )}
+                        <div>
+                          <dt className="text-xs text-slate-500">{wp.vehicleModelLabel}</dt>
+                          <dd className="font-semibold text-[var(--foreground)] mt-0.5">
+                            {activeRecord.vehicle_model || "—"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-slate-500">{wp.odometer}</dt>
+                          <dd className="font-semibold text-[var(--foreground)] tabular-nums mt-0.5">
+                            {activeRecord.odometer_km || "—"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-slate-500">{wp.installedGarage}</dt>
+                          <dd className="font-semibold text-[var(--foreground)] mt-0.5">
+                            {activeRecord.installed_garage || "—"}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
                   )}
                 </div>
-
-                {/* Right Column: Policies & Verification Badges (5 cols) */}
-                <div className="lg:col-span-5 space-y-4">
-                  <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-5">
-                    <h3 className="text-base font-black text-slate-900 tracking-tight pb-3 border-b border-slate-100 flex items-center gap-2">
-                      <ShieldCheck className="h-5 w-5 text-emerald-600" />
-                      <span>{wp.policyTitle}</span>
-                    </h3>
-
-                    <div className="space-y-3.5 text-xs text-slate-600">
-                      <div className="flex items-start gap-3">
-                        <div className="h-6 w-6 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 font-bold text-[10px]">
-                          1
-                        </div>
-                        <p className="leading-snug pt-0.5">{wp.policy1}</p>
-                      </div>
-
-                      <div className="flex items-start gap-3">
-                        <div className="h-6 w-6 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center shrink-0 font-bold text-[10px]">
-                          2
-                        </div>
-                        <p className="leading-snug pt-0.5">{wp.policy2}</p>
-                      </div>
-
-                      <div className="flex items-start gap-3">
-                        <div className="h-6 w-6 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 font-bold text-[10px]">
-                          3
-                        </div>
-                        <p className="leading-snug pt-0.5">{wp.policy3}</p>
-                      </div>
-
-                      <div className="flex items-start gap-3">
-                        <div className="h-6 w-6 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 font-bold text-[10px]">
-                          4
-                        </div>
-                        <p className="leading-snug pt-0.5">{wp.policy4}</p>
-                      </div>
-                    </div>
-
-                    <div className="pt-4 border-t border-slate-100 text-xs">
-                      <a
-                        href="tel:0973333217"
-                        className="w-full min-h-[44px] rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold flex items-center justify-center gap-2 transition"
-                      >
-                        <Phone className="h-4 w-4" />
-                        <span>{wp.supportHotline}</span>
-                      </a>
-                    </div>
-                  </div>
-                </div>
               </>
-            ) : (
-              /* Not Found Card */
-              <div className="lg:col-span-12 bg-white border border-slate-200 rounded-3xl p-10 sm:p-14 text-center max-w-xl mx-auto shadow-xs">
-                <div className="h-16 w-16 bg-rose-50 text-rose-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                  <AlertTriangle className="h-8 w-8" />
-                </div>
-                <h3 className="text-base font-black text-slate-900 mb-1">
+            ) : hasSearched ? (
+              <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-10 text-center space-y-2.5">
+                <AlertTriangle className="h-8 w-8 text-amber-600 mx-auto" />
+                <h2 className="text-base font-semibold text-[var(--foreground)]">
                   {wp.notFoundTitle}
-                </h3>
-                <p className="text-xs text-slate-500 mb-6 leading-relaxed">
+                </h2>
+                <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
                   {wp.notFoundDesc}
                 </p>
-                <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchInput("KV-WAR-2026-04465");
-                      performSearch("KV-WAR-2026-04465");
-                    }}
-                    className="px-5 py-2.5 rounded-xl bg-sky-600 text-white font-bold text-xs"
-                  >
-                    Thử tra mã mẫu KV-WAR-2026-04465
-                  </button>
-                  <a
-                    href="tel:0973333217"
-                    className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs"
-                  >
-                    Gọi tổng đài hỗ trợ
-                  </a>
+              </div>
+            ) : (
+              <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] p-10 text-center space-y-2.5">
+                <Package className="h-8 w-8 text-sky-700 mx-auto" />
+                <h2 className="text-base font-semibold text-[var(--foreground)]">
+                  {wp.searchPromptTitle}
+                </h2>
+                <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+                  {wp.searchPromptDesc}
+                </p>
+              </div>
+            )}
+
+            {/* RMA Submission & Tracking Section */}
+            <RmaSection user={user} activeRecord={activeRecord} wp={wp} />
+
+            {/* Authenticated User's Order Warranties List */}
+            {user && (
+              <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] overflow-hidden">
+                <div className="p-5 border-b border-[var(--border)]">
+                  <h3 className="text-base font-semibold text-[var(--foreground)]">
+                    {wp.myWarrantiesTitle}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">{wp.myWarrantiesSubtitle}</p>
                 </div>
+
+                {loadingMy ? (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    <Loader2 className="h-5 w-5 animate-spin text-sky-700 mx-auto mb-2" />
+                    <span>{dict.auth.loading}</span>
+                  </div>
+                ) : myWarranties.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    {wp.myWarrantiesEmpty}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-slate-50 border-b border-[var(--border)] text-xs text-slate-500">
+                        <tr>
+                          <th className="py-3 px-4 font-semibold">{wp.colPart}</th>
+                          <th className="py-3 px-4 font-semibold">{wp.colOrder}</th>
+                          <th className="py-3 px-4 font-semibold">{wp.colPeriod}</th>
+                          <th className="py-3 px-4 font-semibold text-right">{wp.colStatus}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border)]">
+                        {myWarranties.map((w) => {
+                          const isCurrent = activeRecord?.warranty_code === w.warranty_code;
+                          return (
+                            <tr
+                              key={w.id}
+                              onClick={() => selectRecord(w)}
+                              className={`cursor-pointer transition border-l-4 ${
+                                isCurrent
+                                  ? "bg-sky-50 border-l-sky-600"
+                                  : "bg-white border-l-transparent hover:bg-slate-50"
+                              }`}
+                            >
+                              <td className="py-3.5 px-4">
+                                <span
+                                  className={`font-semibold block ${
+                                    isCurrent ? "text-sky-900" : "text-[var(--foreground)]"
+                                  }`}
+                                >
+                                  {w.part_name}
+                                </span>
+                                <span className="text-xs font-mono tabular-nums text-slate-500">
+                                  {w.warranty_code} {w.oem_number ? `• ${w.oem_number}` : ""}
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
+                                #{w.order_code}
+                              </td>
+                              <td className="py-3.5 px-4 font-display text-base font-bold tabular-nums text-[var(--foreground)] whitespace-nowrap">
+                                {w.warranty_months} {wp.monthsSuffix}
+                              </td>
+                              <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                {renderStatusBadge(w.status)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             )}
           </div>
-        )}
+
+          {/* Right: Policy & Support Panel (4 cols) */}
+          <aside className="lg:col-span-4 bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] divide-y divide-[var(--border)]">
+            <div className="p-5 flex items-center gap-2.5">
+              <ShieldCheck className="h-5 w-5 text-sky-700 shrink-0" />
+              <h3 className="text-sm font-semibold text-[var(--foreground)]">
+                {wp.policyTitle}
+              </h3>
+            </div>
+            <ul className="divide-y divide-[var(--border)] text-xs text-slate-600 leading-relaxed">
+              {(siteSettings?.warranty_policies?.filter((p) => p.trim().length > 0).length
+                ? siteSettings.warranty_policies.filter((p) => p.trim().length > 0)
+                : [wp.policy1, wp.policy2, wp.policy3, wp.policy4]
+              ).map((policy, idx) => (
+                <li key={idx} className="p-4">
+                  {policy}
+                </li>
+              ))}
+            </ul>
+            <div className="p-5 space-y-2">
+              <p className="text-xs text-slate-500">{wp.supportHotlineLabel}</p>
+              <a
+                href={`tel:${(siteSettings?.hotline || wp.supportHotlineDefault).replace(/[^0-9+]/g, "")}`}
+                className="min-h-[44px] w-full px-4 rounded-[var(--radius-field)] border border-[var(--border)] bg-slate-50 hover:bg-slate-100 text-sm font-semibold text-[var(--foreground)] flex items-center justify-center gap-2 whitespace-nowrap transition"
+              >
+                <Phone className="h-4 w-4 text-sky-700 shrink-0" />
+                <span className="tabular-nums">{siteSettings?.hotline || wp.supportHotlineDefault}</span>
+              </a>
+              <p className="text-xs text-slate-500 tabular-nums">
+                {siteSettings?.working_hours || wp.supportHotlineHours}
+              </p>
+            </div>
+          </aside>
+        </section>
       </main>
 
       <Footer dict={dict} />
       <MobileBottomNav
         dict={dict}
-        user={user}
         cartCount={cartCount}
-        onOpenProfile={() => router.push("/ho-so")}
+        user={user}
+        onOpenProfile={() => router.push(user ? "/ho-so" : "/dang-nhap")}
       />
     </div>
   );
@@ -588,13 +510,7 @@ function WarrantyContent() {
 
 export default function WarrantyPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-8">
-          <div className="h-10 w-10 rounded-full border-4 border-sky-600 border-t-transparent animate-spin" />
-        </div>
-      }
-    >
+    <Suspense fallback={<div className="min-h-screen bg-[var(--background)]" />}>
       <WarrantyContent />
     </Suspense>
   );

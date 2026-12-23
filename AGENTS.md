@@ -85,6 +85,12 @@ Giải thích: dòng này làm gì, vì sao viết như vậy.
   - Currency: format with `Intl.NumberFormat("vi-VN")` without decimals (`180.000đ`). Never floating numbers.
   - Mobile thumb-zone first: touch targets at least 44x44px with bottom actions and sticky headers.
 
+### G. Consultation & Confirmation Before Code Modification (Mandatory Interaction Flow)
+- **Answer First**: When the user asks a question, raises an inquiry, or points out an issue, ALWAYS thoroughly answer and explain their question FIRST.
+- **Propose Direction & Ask for Confirmation**: Clearly describe the proposed resolution or fix, and EXPLICITLY ASK the user whether they want you to proceed with fixing it in that direction.
+- **NEVER Edit Code Prematurely**: Do NOT modify code, create files, or apply fixes before the user has explicitly confirmed ("yes", "fix đi", "triển khai đi", etc.).
+- **Post-Change Explanation**: Only after user confirmation and the code is modified, deliver the required Vietnamese post-change explanation (Section E).
+
 ---
 
 ## 10. Backend Architecture (Go)
@@ -117,6 +123,7 @@ Applies to everything under `web/` and `admin/`.
 
 ## E. Quick Self-Check Before Answering
 - [ ] Did I read the project rules and steering guidelines?
+- [ ] If the user asked a question, did I answer first and ask for confirmation before modifying code?
 - [ ] Is every comment at most 2 lines and in English?
 - [ ] Are all UI strings loaded from dictionary files (NO hardcoded strings)?
 - [ ] Is security adhered to (zero SQL injection, secure auth, RBAC)?

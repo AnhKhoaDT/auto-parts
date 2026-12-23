@@ -64,7 +64,7 @@ export default function OrderStatusTracker({
   ];
 
   return (
-    <div className={`p-4 rounded-2xl bg-slate-50 border border-slate-200/90 ${className}`}>
+    <div className={`p-4 rounded-xl bg-slate-50 border border-slate-200/90 ${className}`}>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 relative">
         {steps.map((s, idx) => {
           const Icon = s.icon;
@@ -103,7 +103,7 @@ export default function OrderStatusTracker({
               >
                 {s.label}
               </span>
-              <span className="text-[10px] text-slate-400 mt-0.5 leading-snug line-clamp-1">
+              <span className="text-[11px] text-slate-600 mt-0.5 leading-snug break-words">
                 {s.desc}
               </span>
             </div>

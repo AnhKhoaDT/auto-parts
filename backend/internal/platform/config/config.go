@@ -3,17 +3,83 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
 
 // Config holds runtime configuration parsed strictly from environment variables.
 type Config struct {
-	DatabaseURL   string
-	Port          string
-	JWTSecret     string
-	RefreshSecret string
-	Environment   string
+	DatabaseURL             string
+	RedisURL                string
+	Port                    string
+	JWTSecret               string
+	RefreshSecret           string
+	Environment             string
+	TrustedProxies          []string
+	EnableB2BWholesale      bool
+	EnableSellerMarketplace bool
+	EnableMultiPartyChat    bool
+	EnableAISearch          bool
+	AIProvider              string
+	AIModel                 string
+	GeminiAPIKey            string
+	OpenAIAPIKey            string
+	DailyAIBudgetUSD        float64
+	CloudinaryCloudName     string
+	CloudinaryAPIKey        string
+	CloudinaryAPISecret     string
+	CloudinaryUploadPreset  string
+	R2AccountID             string
+	R2AccessKeyID           string
+	R2SecretAccessKey       string
+	R2BucketName            string
+	R2PublicBaseURL         string
+	SMTPHost                string
+	SMTPPort                string
+	SMTPUser                string
+	SMTPPass                string
+	SMTPFrom                string
+}
+
+func envBool(key string, fallback bool) bool {
+	val := strings.TrimSpace(strings.ToLower(os.Getenv(key)))
+	switch val {
+	case "true", "1", "yes":
+		return true
+	case "false", "0", "no":
+		return false
+	default:
+		return fallback
+	}
+}
+
+func envFloat(key string, fallback float64) float64 {
+	val := strings.TrimSpace(os.Getenv(key))
+	if val == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseFloat(val, 64)
+	if err != nil || parsed < 0 {
+		return fallback
+	}
+	return parsed
+}
+
+func envList(key string) []string {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 // Load loads environment variables with fail-fast validation on missing keys.
@@ -45,12 +111,55 @@ func Load() (*Config, error) {
 		env = "development"
 	}
 
+	redisURL := os.Getenv("REDIS_URL")
+	if redisURL == "" {
+		redisURL = "redis://localhost:6379"
+	}
+
+	smtpPort := os.Getenv("SMTP_PORT")
+	if smtpPort == "" {
+		smtpPort = "587"
+	}
+
+	aiProvider := strings.TrimSpace(strings.ToLower(os.Getenv("AI_PROVIDER")))
+	if aiProvider == "" {
+		aiProvider = "gemini"
+	}
+	aiModel := strings.TrimSpace(os.Getenv("AI_MODEL"))
+	if aiModel == "" {
+		aiModel = "gemini-2.5-flash-lite"
+	}
+
 	return &Config{
-		DatabaseURL:   dbURL,
-		Port:          port,
-		JWTSecret:     jwtSecret,
-		RefreshSecret: refreshSecret,
-		Environment:   env,
+		DatabaseURL:             dbURL,
+		RedisURL:                redisURL,
+		Port:                    port,
+		JWTSecret:               jwtSecret,
+		RefreshSecret:           refreshSecret,
+		Environment:             env,
+		TrustedProxies:          envList("TRUSTED_PROXIES"),
+		EnableB2BWholesale:      envBool("ENABLE_B2B_WHOLESALE", false),
+		EnableSellerMarketplace: envBool("ENABLE_SELLER_MARKETPLACE", true),
+		EnableMultiPartyChat:    envBool("ENABLE_MULTI_PARTY_CHAT", true),
+		EnableAISearch:          envBool("ENABLE_AI_SEARCH", true),
+		AIProvider:              aiProvider,
+		AIModel:                 aiModel,
+		GeminiAPIKey:            strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		OpenAIAPIKey:            strings.TrimSpace(os.Getenv("OPENAI_API_KEY")),
+		DailyAIBudgetUSD:        envFloat("DAILY_AI_BUDGET_USD", 2.0),
+		CloudinaryCloudName:     os.Getenv("CLOUDINARY_CLOUD_NAME"),
+		CloudinaryAPIKey:        os.Getenv("CLOUDINARY_API_KEY"),
+		CloudinaryAPISecret:     os.Getenv("CLOUDINARY_API_SECRET"),
+		CloudinaryUploadPreset:  os.Getenv("CLOUDINARY_UPLOAD_PRESET"),
+		R2AccountID:             os.Getenv("R2_ACCOUNT_ID"),
+		R2AccessKeyID:           os.Getenv("R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey:       os.Getenv("R2_SECRET_ACCESS_KEY"),
+		R2BucketName:            os.Getenv("R2_BUCKET_NAME"),
+		R2PublicBaseURL:         os.Getenv("R2_PUBLIC_BASE_URL"),
+		SMTPHost:                os.Getenv("SMTP_HOST"),
+		SMTPPort:                smtpPort,
+		SMTPUser:                os.Getenv("SMTP_USER"),
+		SMTPPass:                os.Getenv("SMTP_PASS"),
+		SMTPFrom:                os.Getenv("SMTP_FROM"),
 	}, nil
 }
-

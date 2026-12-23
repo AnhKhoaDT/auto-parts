@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ChevronRight,
   ShoppingBag,
@@ -17,12 +18,12 @@ import {
   RotateCcw,
   QrCode,
   ArrowRight,
-  Building2,
-  FileText,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
+import { api } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
-import { useCart, CartItem } from "@/features/cart/useCart";
+import { useCart } from "@/features/cart/useCart";
+import { getSelectedCartIds, setSelectedCartIds } from "@/lib/checkoutSession";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -31,21 +32,24 @@ import MobileBottomNav from "@/components/layout/MobileBottomNav";
 export default function CartPage() {
   const dict = getDictionary("vi");
   const cdict = dict.cart;
+  const router = useRouter();
   const { user, fetchUser, logout, isLoading: authLoading } = useAuth();
   const {
     items,
     isLoaded,
     cartCount,
-    subtotalRetail,
-    subtotalWholesale,
     updateQuantity,
     removeFromCart,
+    removeMultipleFromCart,
     clearCart,
     checkFitment,
   } = useCart();
 
   const [activeCarFilter, setActiveCarFilter] = useState<string>("");
-  const [requestVat, setRequestVat] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectionReady, setSelectionReady] = useState(false);
+  const [expressFee, setExpressFee] = useState(45000);
+  const [freeThreshold, setFreeThreshold] = useState(1000000);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
 
@@ -55,15 +59,69 @@ export default function CartPage() {
     if (savedCar) {
       setActiveCarFilter(savedCar);
     }
+    api
+      .getSettings()
+      .then((res) => {
+        const st = res?.settings;
+        if (typeof st?.express_shipping_fee === "number") setExpressFee(st.express_shipping_fee);
+        if (typeof st?.free_ship_threshold === "number") setFreeThreshold(st.free_ship_threshold);
+      })
+      .catch(() => {});
   }, [fetchUser]);
 
-  const isGarageUser = user?.role === "GARAGE";
-  const subtotal = isGarageUser ? subtotalWholesale : subtotalRetail;
-  const wholesaleSavings = subtotalRetail - subtotalWholesale;
+  // Keep selected item IDs valid and default to all items on initial load.
+  useEffect(() => {
+    if (!isLoaded) return;
+    const validIds = new Set(items.map((i) => i.id));
+    if (!selectionReady) {
+      const saved = getSelectedCartIds();
+      const initial = saved ? saved.filter((id) => validIds.has(id)) : items.map((i) => i.id);
+      setSelectedIds(initial);
+      setSelectionReady(true);
+      return;
+    }
+    setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
+  }, [isLoaded, items, selectionReady]);
 
-  // Free 2H shipping for orders > 1.000.000 VND or partner garages
-  const isFreeShipping = subtotal >= 1000000 || isGarageUser;
-  const shippingFee = isFreeShipping ? 0 : 35000;
+  const toggleSelectAll = () => {
+    const next = selectedIds.length === items.length ? [] : items.map((i) => i.id);
+    setSelectedIds(next);
+    setSelectedCartIds(next);
+  };
+
+  const toggleSelectItem = (id: string) => {
+    const next = selectedIds.includes(id)
+      ? selectedIds.filter((itemId) => itemId !== id)
+      : [...selectedIds, id];
+    setSelectedIds(next);
+    setSelectedCartIds(next);
+  };
+
+  const handleRemoveSelected = () => {
+    if (selectedIds.length === 0) return;
+    removeMultipleFromCart(selectedIds);
+    setSelectedIds([]);
+    setSelectedCartIds([]);
+  };
+
+  const handleProceedToCheckout = () => {
+    if (selectedIds.length === 0) return;
+    setSelectedCartIds(selectedIds);
+    router.push(user ? "/thanh-toan" : "/dang-nhap?redirect=/thanh-toan");
+  };
+
+  const selectedItems = items.filter((i) => selectedIds.includes(i.id));
+  const selectedCount = selectedItems.reduce((sum, i) => sum + i.quantity, 0);
+  const selectedRetail = selectedItems.reduce((sum, i) => sum + i.retail_price * i.quantity, 0);
+  const selectedWholesale = selectedItems.reduce((sum, i) => sum + i.wholesale_price * i.quantity, 0);
+
+  const isGarageUser = user?.role === "GARAGE";
+  const subtotal = isGarageUser ? selectedWholesale : selectedRetail;
+  const wholesaleSavings = selectedRetail - selectedWholesale;
+
+  // Same fee rules as checkout, which reads them from site settings.
+  const isFreeShipping = selectedItems.length > 0 && (subtotal >= freeThreshold || isGarageUser);
+  const shippingFee = selectedItems.length === 0 || isFreeShipping ? 0 : expressFee;
   const totalAmount = subtotal + shippingFee;
 
   const formatVnd = (amount: number) =>
@@ -83,7 +141,7 @@ export default function CartPage() {
         logout={logout}
         activeCarFilter={activeCarFilter}
         onOpenProfile={() => {
-          window.location.href = "/ho-so";
+          router.push("/ho-so");
         }}
         cartCount={cartCount}
         searchQuery={searchQuery}
@@ -94,7 +152,7 @@ export default function CartPage() {
 
       <main className="flex-1 mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6">
         {/* Breadcrumb */}
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-6">
+        <div className="crumbs mb-6">
           <Link href="/" className="hover:text-sky-600 transition">
             {cdict.breadcrumbHome}
           </Link>
@@ -127,7 +185,7 @@ export default function CartPage() {
         </div>
 
         {/* Active Vehicle Fitment Banner */}
-        <div className="mb-6 rounded-2xl border p-4 bg-white shadow-xs transition">
+        <div className="mb-6 rounded-xl border p-4 bg-white shadow-xs transition">
           {activeCarFilter ? (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -135,7 +193,7 @@ export default function CartPage() {
                   <Car className="h-5 w-5" />
                 </div>
                 <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
                     {cdict.activeCarBanner}
                   </span>
                   <span className="text-sm font-black text-slate-900">
@@ -165,7 +223,7 @@ export default function CartPage() {
               </div>
               <Link
                 href="/ho-so"
-                className="text-xs font-bold text-slate-900 hover:text-sky-600 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-xl transition shrink-0"
+                className="text-xs font-bold text-slate-900 hover:text-sky-600 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-xl transition shrink-0 text-center"
               >
                 {cdict.selectCarNow}
               </Link>
@@ -175,8 +233,8 @@ export default function CartPage() {
 
         {/* Empty Cart View */}
         {isLoaded && items.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-3xl p-10 sm:p-16 text-center max-w-xl mx-auto shadow-xs">
-            <div className="h-20 w-20 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-5">
+          <div className="bg-white border border-slate-200 rounded-xl p-10 sm:p-16 text-center max-w-xl mx-auto shadow-xs">
+            <div className="h-20 w-20 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-5">
               <ShoppingBag className="h-10 w-10" />
             </div>
             <h2 className="text-lg font-black text-slate-900 mb-2">
@@ -187,7 +245,7 @@ export default function CartPage() {
             </p>
             <Link
               href="/"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black transition shadow-sm"
+              className="inline-flex items-center gap-2 px-6 py-3 whitespace-nowrap rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black transition shadow-sm"
             >
               <span>{cdict.emptyAction}</span>
               <ArrowRight className="h-4 w-4" />
@@ -200,7 +258,7 @@ export default function CartPage() {
             <div className="lg:col-span-8 space-y-4">
               {/* Incompatibility Global Alert Banner if any */}
               {activeCarFilter && incompatibleItems.length > 0 && (
-                <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-start gap-3 text-rose-900 shadow-xs">
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-start gap-3 text-rose-900 shadow-xs">
                   <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
                   <div>
                     <h4 className="text-xs font-bold">
@@ -215,12 +273,37 @@ export default function CartPage() {
                 </div>
               )}
 
+              {/* Select All Bar */}
+              <div className="bg-white border border-slate-200 rounded-xl px-4 sm:px-5 py-3 flex items-center justify-between gap-3 shadow-xs">
+                <label className="flex items-center gap-3 cursor-pointer select-none text-xs font-bold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={items.length > 0 && selectedIds.length === items.length}
+                    onChange={toggleSelectAll}
+                    className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
+                  />
+                  <span>{cdict.selectAll.replace("{count}", String(items.length))}</span>
+                </label>
+
+                {selectedIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveSelected}
+                    className="text-xs font-bold text-rose-600 hover:text-rose-700 transition flex items-center gap-1"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{cdict.removeSelected}</span>
+                  </button>
+                )}
+              </div>
+
               {/* Items List */}
-              <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100 shadow-xs overflow-hidden">
+              <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 shadow-xs overflow-hidden">
                 {items.map((item) => {
                   const fitStatus = checkFitment(item, activeCarFilter);
                   const isItemIncompatible = fitStatus === "INCOMPATIBLE";
                   const isItemCompatible = fitStatus === "COMPATIBLE";
+                  const isSelected = selectedIds.includes(item.id);
                   const itemPrice = isGarageUser ? item.wholesale_price : item.retail_price;
                   const lineTotal = itemPrice * item.quantity;
 
@@ -228,11 +311,23 @@ export default function CartPage() {
                     <div
                       key={item.id}
                       className={`p-4 sm:p-5 transition flex flex-col sm:flex-row gap-4 justify-between items-start ${
-                        isItemIncompatible ? "bg-rose-50/40" : "hover:bg-slate-50/60"
+                        isItemIncompatible
+                          ? "bg-rose-50/40"
+                          : isSelected
+                          ? "bg-sky-50/20 hover:bg-slate-50/60"
+                          : "hover:bg-slate-50/60"
                       }`}
                     >
-                      {/* Left: Info */}
-                      <div className="flex-1">
+                      {/* Checkbox + Left Info */}
+                      <div className="flex items-start gap-3 flex-1">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectItem(item.id)}
+                          aria-label={item.name}
+                          className="mt-1 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer shrink-0"
+                        />
+                        <div className="flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-1.5">
                           <span
                             className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
@@ -249,7 +344,7 @@ export default function CartPage() {
                               ? cdict.gradeGenuine
                               : cdict.gradeAftermarket}
                           </span>
-                          <span className="text-[10px] font-mono text-slate-400">
+                          <span className="text-[10px] font-mono text-slate-500">
                             OEM: {item.oem_number}
                           </span>
                           <span className="text-[10px] text-slate-500 font-medium">
@@ -292,10 +387,11 @@ export default function CartPage() {
                         </div>
 
                         {/* Warranty & Badges */}
-                        <div className="text-[10px] text-slate-400 flex items-center gap-3">
+                        <div className="text-[10px] text-slate-500 flex items-center gap-3">
                           <span>
                             {cdict.warranty.replace("{months}", item.warranty_months.toString())}
                           </span>
+                        </div>
                         </div>
                       </div>
 
@@ -306,8 +402,8 @@ export default function CartPage() {
                           <div className="text-sm font-black text-slate-900">
                             {formatVnd(lineTotal)}
                           </div>
-                          <div className="text-[10px] text-slate-400">
-                            {formatVnd(itemPrice)} / chiếc
+                          <div className="text-[10px] text-slate-500">
+                            {formatVnd(itemPrice)} {cdict.perUnit}
                           </div>
                           {isGarageUser && (
                             <span className="inline-block mt-0.5 text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
@@ -323,7 +419,8 @@ export default function CartPage() {
                               type="button"
                               onClick={() => updateQuantity(item.id, item.quantity - 1)}
                               className="h-8 w-8 flex items-center justify-center text-slate-600 hover:bg-slate-200 transition"
-                              title="Giảm"
+                              title={cdict.decrease}
+                              aria-label={cdict.decrease}
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </button>
@@ -333,8 +430,10 @@ export default function CartPage() {
                             <button
                               type="button"
                               onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                              className="h-8 w-8 flex items-center justify-center text-slate-600 hover:bg-slate-200 transition"
-                              title="Tăng"
+                              className="h-8 w-8 flex items-center justify-center text-slate-600 hover:bg-slate-200 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                              title={cdict.increase}
+                              aria-label={cdict.increase}
+                              disabled={item.quantity >= (item.stock_quantity || 999)}
                             >
                               <Plus className="h-3.5 w-3.5" />
                             </button>
@@ -343,7 +442,7 @@ export default function CartPage() {
                           <button
                             type="button"
                             onClick={() => removeFromCart(item.id)}
-                            className="h-8 w-8 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition"
+                            className="h-8 w-8 flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition"
                             title={cdict.remove}
                           >
                             <Trash2 className="h-4 w-4" />
@@ -369,11 +468,11 @@ export default function CartPage() {
 
             {/* Right Column: Order Summary (4 cols, Sticky) */}
             <div className="lg:col-span-4 space-y-4">
-              <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs sticky top-28 space-y-5">
+              <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs sticky top-28 space-y-5">
                 <h3 className="text-base font-black text-slate-900 tracking-tight pb-3 border-b border-slate-100 flex items-center justify-between">
                   <span>{cdict.summaryTitle}</span>
                   <span className="text-xs font-bold text-slate-500">
-                    {cartCount} sản phẩm
+                    {selectedCount} {cdict.itemUnitSuffix}
                   </span>
                 </h3>
 
@@ -394,27 +493,12 @@ export default function CartPage() {
                   <div className="flex justify-between text-slate-600">
                     <div>
                       <span>{cdict.shippingFee}</span>
-                      <p className="text-[10px] text-slate-400">{cdict.shippingNote}</p>
+                      <p className="text-[10px] text-slate-500">{cdict.shippingNote}</p>
                     </div>
                     <span className="font-bold text-emerald-600">
                       {isFreeShipping ? cdict.shippingFree : formatVnd(shippingFee)}
                     </span>
                   </div>
-                </div>
-
-                {/* VAT Request Toggle */}
-                <div className="pt-3 border-t border-slate-100">
-                  <label className="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 select-none">
-                    <input
-                      type="checkbox"
-                      checked={requestVat}
-                      onChange={(e) => setRequestVat(e.target.checked)}
-                      className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500 h-4 w-4"
-                    />
-                    <span className="text-[11px] leading-tight">
-                      {cdict.vatCheckbox}
-                    </span>
-                  </label>
                 </div>
 
                 {/* Total */}
@@ -423,7 +507,7 @@ export default function CartPage() {
                     <span className="text-xs font-bold text-slate-900 block">
                       {cdict.total}
                     </span>
-                    <span className="text-[10px] text-slate-400">
+                    <span className="text-[10px] text-slate-500">
                       {cdict.vatIncluded}
                     </span>
                   </div>
@@ -435,13 +519,21 @@ export default function CartPage() {
                 </div>
 
                 {/* Checkout CTA */}
-                <Link
-                  href="/thanh-toan"
-                  className="w-full min-h-[48px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-sm"
+                <button
+                  type="button"
+                  onClick={handleProceedToCheckout}
+                  disabled={selectedItems.length === 0}
+                  className="w-full min-h-[48px] rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-sm"
                 >
-                  <span>{cdict.checkoutBtn}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                  <span>
+                    {selectedItems.length === 0
+                      ? cdict.selectAtLeastOne
+                      : user
+                      ? `${cdict.checkoutBtn} (${selectedCount})`
+                      : cdict.loginToCheckout}
+                  </span>
+                  {selectedItems.length > 0 && <ArrowRight className="h-4 w-4" />}
+                </button>
 
                 {/* Trust Pillars */}
                 <div className="pt-4 border-t border-slate-100 space-y-2 text-[11px] text-slate-500">
@@ -474,7 +566,7 @@ export default function CartPage() {
         user={user}
         cartCount={cartCount}
         onOpenProfile={() => {
-          window.location.href = "/ho-so";
+          router.push("/ho-so");
         }}
       />
     </div>

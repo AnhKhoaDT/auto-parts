@@ -22,7 +22,7 @@ func (r *pgRepo) ListVehicles(ctx context.Context, make string) ([]Vehicle, erro
 	}
 	defer rows.Close()
 
-	var vehicles []Vehicle
+	vehicles := []Vehicle{}
 	for rows.Next() {
 		var v Vehicle
 		if err := rows.Scan(
@@ -33,6 +33,60 @@ func (r *pgRepo) ListVehicles(ctx context.Context, make string) ([]Vehicle, erro
 		vehicles = append(vehicles, v)
 	}
 	return vehicles, nil
+}
+
+// CreateVehicle inserts a new automotive specification record.
+func (r *pgRepo) CreateVehicle(ctx context.Context, in CreateVehicleInput) (*Vehicle, error) {
+	query := `
+		INSERT INTO vehicles (make, model, year_from, year_to, engine, fuel_type, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, NOW())
+		RETURNING id, make, model, year_from, year_to, engine, fuel_type, created_at`
+
+	var v Vehicle
+	err := r.pool.QueryRow(ctx, query,
+		in.Make, in.Model, in.YearFrom, in.YearTo, in.Engine, in.FuelType,
+	).Scan(&v.ID, &v.Make, &v.Model, &v.YearFrom, &v.YearTo, &v.Engine, &v.FuelType, &v.CreatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("insert vehicle: %w", err)
+	}
+	return &v, nil
+}
+
+// UpdateVehicle modifies an existing automotive specification.
+func (r *pgRepo) UpdateVehicle(ctx context.Context, id uuid.UUID, in UpdateVehicleInput) (*Vehicle, error) {
+	query := `
+		UPDATE vehicles
+		SET
+			make = COALESCE($2, make),
+			model = COALESCE($3, model),
+			year_from = COALESCE($4, year_from),
+			year_to = COALESCE($5, year_to),
+			engine = COALESCE($6, engine),
+			fuel_type = COALESCE($7, fuel_type)
+		WHERE id = $1
+		RETURNING id, make, model, year_from, year_to, engine, fuel_type, created_at`
+
+	var v Vehicle
+	err := r.pool.QueryRow(ctx, query,
+		id, in.Make, in.Model, in.YearFrom, in.YearTo, in.Engine, in.FuelType,
+	).Scan(&v.ID, &v.Make, &v.Model, &v.YearFrom, &v.YearTo, &v.Engine, &v.FuelType, &v.CreatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("update vehicle: %w", err)
+	}
+	return &v, nil
+}
+
+// DeleteVehicle removes an automotive specification by ID.
+func (r *pgRepo) DeleteVehicle(ctx context.Context, id uuid.UUID) error {
+	query := `DELETE FROM vehicles WHERE id = $1`
+	tag, err := r.pool.Exec(ctx, query, id)
+	if err != nil {
+		return fmt.Errorf("delete vehicle: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // ListUserVehicles returns all registered vehicles belonging to a user garage.
@@ -49,7 +103,7 @@ func (r *pgRepo) ListUserVehicles(ctx context.Context, userID uuid.UUID) ([]User
 	}
 	defer rows.Close()
 
-	var list []UserVehicle
+	list := []UserVehicle{}
 	for rows.Next() {
 		var uv UserVehicle
 		if err := rows.Scan(
@@ -93,9 +147,12 @@ func (r *pgRepo) CreateUserVehicle(ctx context.Context, uv *UserVehicle) error {
 // DeleteUserVehicle removes a vehicle from customer garage ensuring ownership.
 func (r *pgRepo) DeleteUserVehicle(ctx context.Context, id, userID uuid.UUID) error {
 	query := `DELETE FROM user_vehicles WHERE id = $1 AND user_id = $2`
-	_, err := r.pool.Exec(ctx, query, id, userID)
+	tag, err := r.pool.Exec(ctx, query, id, userID)
 	if err != nil {
 		return fmt.Errorf("delete user vehicle: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return nil
 }
@@ -111,8 +168,12 @@ func (r *pgRepo) SetDefaultUserVehicle(ctx context.Context, id, userID uuid.UUID
 	if _, err := tx.Exec(ctx, `UPDATE user_vehicles SET is_default = FALSE WHERE user_id = $1`, userID); err != nil {
 		return fmt.Errorf("reset default: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE user_vehicles SET is_default = TRUE, updated_at = NOW() WHERE id = $1 AND user_id = $2`, id, userID); err != nil {
+	tag, err := tx.Exec(ctx, `UPDATE user_vehicles SET is_default = TRUE, updated_at = NOW() WHERE id = $1 AND user_id = $2`, id, userID)
+	if err != nil {
 		return fmt.Errorf("set default: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
 	}
 	return tx.Commit(ctx)
 }
