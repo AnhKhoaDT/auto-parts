@@ -79,11 +79,11 @@ export default function FeaturedProductTabs({
         </div>
 
         {/* Product Filter Underline Tabs */}
-        <div className="flex gap-5 border-b border-slate-200 max-w-full overflow-x-auto scroll-fade">
+        <div className="flex gap-5 border-b border-slate-200 max-w-full overflow-x-auto overflow-y-hidden scroll-fade">
           <button
             type="button"
             onClick={() => setActiveTab("COMPATIBLE")}
-            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
+            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 transition ${
               activeTab === "COMPATIBLE"
                 ? "border-sky-600 text-sky-700"
                 : "border-transparent text-slate-500 hover:text-slate-900"
@@ -94,7 +94,7 @@ export default function FeaturedProductTabs({
           <button
             type="button"
             onClick={() => setActiveTab("MAINTENANCE")}
-            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
+            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 transition ${
               activeTab === "MAINTENANCE"
                 ? "border-sky-600 text-sky-700"
                 : "border-transparent text-slate-500 hover:text-slate-900"
@@ -105,7 +105,7 @@ export default function FeaturedProductTabs({
           <button
             type="button"
             onClick={() => setActiveTab("WHOLESALE")}
-            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 -mb-px transition ${
+            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 transition ${
               activeTab === "WHOLESALE"
                 ? "border-sky-600 text-sky-700"
                 : "border-transparent text-slate-500 hover:text-slate-900"

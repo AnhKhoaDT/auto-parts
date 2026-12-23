@@ -314,6 +314,8 @@ function HoSoContent() {
                     className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap ${
                       user?.role === "ADMIN"
                         ? "bg-slate-900 text-white border-slate-700"
+                        : user?.role === "SELLER"
+                        ? "bg-amber-100 text-amber-900 border-amber-300"
                         : user?.role === "GARAGE"
                         ? "bg-amber-100 text-amber-900 border-amber-200"
                         : "bg-sky-100 text-sky-800 border-sky-200"
@@ -321,6 +323,8 @@ function HoSoContent() {
                   >
                     {user?.role === "ADMIN"
                       ? dict.hoSoPage.roleAdmin
+                      : user?.role === "SELLER"
+                      ? dict.storefrontSeller.sellerCenter
                       : user?.role === "GARAGE"
                       ? dict.hoSoPage.roleGarage
                       : dict.hoSoPage.roleCustomer}
@@ -331,6 +335,22 @@ function HoSoContent() {
                 </p>
               </div>
             </div>
+
+            {user?.role === "SELLER" ? (
+              <a
+                href={`${process.env.NEXT_PUBLIC_ADMIN_URL || "http://localhost:3001"}/seller/dang-nhap`}
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-slate-900 px-4 text-xs font-bold text-amber-400 hover:bg-slate-800 transition"
+              >
+                {dict.storefrontSeller.sellerCenter}
+              </a>
+            ) : user?.role === "CUSTOMER" ? (
+              <Link
+                href="/ban-hang/dang-ky"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+              >
+                {dict.storefrontSeller.becomeSeller}
+              </Link>
+            ) : null}
 
             {!user && (
               <div className="flex items-center gap-2 shrink-0">

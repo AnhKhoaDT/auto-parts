@@ -10,7 +10,6 @@ import {
   Clock,
   ExternalLink,
   Loader2,
-  LogIn,
   ShieldAlert,
   Store,
   XCircle,
@@ -27,7 +26,10 @@ import {
 } from "@/lib/sellerApi";
 import { toast } from "@/components/ui/ToastProvider";
 import SellerShell from "@/features/seller/SellerShell";
+import OneStepSellerRegisterForm from "@/features/seller/OneStepSellerRegisterForm";
 import { APPROVAL_BADGE_CLASS } from "@/features/seller/sellerFormat";
+
+const ADMIN_PORTAL_URL = `${process.env.NEXT_PUBLIC_ADMIN_URL || "http://localhost:3001"}/seller/dang-nhap`;
 
 const INITIAL_FORM: ApplySellerPayload = {
   shop_name: "",
@@ -53,8 +55,30 @@ export default function SellerOnboardingPage() {
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [form, setForm] = useState<ApplySellerPayload>(INITIAL_FORM);
+  const [bankOptions, setBankOptions] = useState<
+    Array<{ code: string; shortName: string; name: string }>
+  >([]);
+  const [loadingBanks, setLoadingBanks] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("https://api.vietqr.io/v2/banks")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: { data?: Array<{ code: string; shortName: string; name: string }> } | null) => {
+        if (active && payload?.data?.length) setBankOptions(payload.data);
+      })
+      .catch(() => {
+        // Keep manual input fallback when VietQR API is unreachable.
+      })
+      .finally(() => {
+        if (active) setLoadingBanks(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (authLoading) return;
@@ -170,18 +194,7 @@ export default function SellerOnboardingPage() {
             {t.common.loading}
           </div>
         ) : !user ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
-            <LogIn className="mx-auto mb-3 h-10 w-10 text-slate-400" />
-            <h2 className="text-lg font-bold text-slate-900">{o.unauthTitle}</h2>
-            <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">{o.unauthDesc}</p>
-            <Link
-              href="/dang-nhap?redirect=/ban-hang/dang-ky"
-              className="mt-5 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800"
-            >
-              <LogIn className="h-4 w-4" />
-              {o.loginBtn}
-            </Link>
-          </div>
+          <OneStepSellerRegisterForm bankOptions={bankOptions} loadingBanks={loadingBanks} />
         ) : loadError ? (
           <div
             role="alert"
@@ -203,10 +216,9 @@ export default function SellerOnboardingPage() {
                 <h2 className="mt-1 text-xl font-bold text-slate-900">{existing.shop_name}</h2>
               </div>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
-                  APPROVAL_BADGE_CLASS[existing.approval_status] ||
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${APPROVAL_BADGE_CLASS[existing.approval_status] ||
                   "border-slate-300 bg-slate-100 text-slate-700"
-                }`}
+                  }`}
               >
                 {renderStatusIcon(existing.approval_status)}
                 {t.status[existing.approval_status] || existing.approval_status}
@@ -244,13 +256,13 @@ export default function SellerOnboardingPage() {
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
               {existing.approval_status === "APPROVED" && (
-                <Link
-                  href="/seller"
+                <a
+                  href={ADMIN_PORTAL_URL}
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800"
                 >
                   {o.goToPortal}
                   <ArrowRight className="h-4 w-4" />
-                </Link>
+                </a>
               )}
               {existing.approval_status === "APPROVED" && (
                 <Link
@@ -372,14 +384,38 @@ export default function SellerOnboardingPage() {
                   <label htmlFor="bank_code" className="mb-1 block text-xs font-semibold text-slate-700">
                     {o.bankCode}
                   </label>
-                  <input
-                    id="bank_code"
-                    type="text"
-                    placeholder={o.bankCodePlaceholder}
-                    value={form.bank_code}
-                    onChange={(e) => setForm((prev) => ({ ...prev, bank_code: e.target.value }))}
-                    className={`${inputClass} uppercase`}
-                  />
+                  {bankOptions.length > 0 ? (
+                    <select
+                      id="bank_code"
+                      value={form.bank_code}
+                      onChange={(e) => {
+                        const nextCode = e.target.value;
+                        const found = bankOptions.find((b) => b.code === nextCode);
+                        setForm((prev) => ({
+                          ...prev,
+                          bank_code: nextCode,
+                          bank_name: found ? `${found.shortName} (${found.name})` : "",
+                        }));
+                      }}
+                      className={inputClass}
+                    >
+                      <option value="">{loadingBanks ? t.common.loading : o.bankCodePlaceholder}</option>
+                      {bankOptions.map((b) => (
+                        <option key={b.code} value={b.code}>
+                          {b.code} - {b.shortName}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="bank_code"
+                      type="text"
+                      placeholder={loadingBanks ? t.common.loading : o.bankCodePlaceholder}
+                      value={form.bank_code}
+                      onChange={(e) => setForm((prev) => ({ ...prev, bank_code: e.target.value }))}
+                      className={`${inputClass} uppercase`}
+                    />
+                  )}
                 </div>
                 <div>
                   <label htmlFor="bank_name" className="mb-1 block text-xs font-semibold text-slate-700">
@@ -388,10 +424,11 @@ export default function SellerOnboardingPage() {
                   <input
                     id="bank_name"
                     type="text"
+                    readOnly={bankOptions.length > 0}
                     placeholder={o.bankNamePlaceholder}
                     value={form.bank_name}
                     onChange={(e) => setForm((prev) => ({ ...prev, bank_name: e.target.value }))}
-                    className={inputClass}
+                    className={`${inputClass} ${bankOptions.length > 0 ? "bg-slate-50 text-slate-600" : ""}`}
                   />
                 </div>
                 <div>

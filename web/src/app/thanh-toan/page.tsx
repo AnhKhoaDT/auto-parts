@@ -270,7 +270,15 @@ function CheckoutPageContent() {
     setCheckingCoupon(true);
     setCouponError(null);
     try {
-      const res = await api.validateCoupon({ code, subtotal });
+      const res = await api.validateCoupon({
+        code,
+        subtotal,
+        items: checkoutItems.map((i) => ({
+          product_id: i.id.length === 36 ? i.id : undefined,
+          tier_id: i.tier_id,
+          quantity: i.quantity,
+        })),
+      });
       if (res.valid && res.coupon) {
         setAppliedCoupon(res.coupon);
         setDiscountAmount(res.discount_amount);

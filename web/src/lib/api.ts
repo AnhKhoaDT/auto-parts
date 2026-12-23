@@ -14,7 +14,7 @@ export interface User {
   email: string;
   full_name: string;
   phone?: string;
-  role: "CUSTOMER" | "GARAGE" | "ADMIN";
+  role: "CUSTOMER" | "SELLER" | "GARAGE" | "ADMIN";
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -63,6 +63,9 @@ export interface Product {
   brand_name?: string;
   category_id: string;
   category_name?: string;
+  seller_id?: string;
+  seller_name?: string;
+  seller_slug?: string;
   grade: string;
   retail_price: number;
   wholesale_price: number;
@@ -512,7 +515,11 @@ export const ordersApi = {
 
   getCoupons: () => request<{ coupons: Coupon[] }>("/coupons", { method: "GET" }),
 
-  validateCoupon: (payload: { code: string; subtotal: number }) =>
+  validateCoupon: (payload: {
+    code: string;
+    subtotal: number;
+    items: { product_id?: string; tier_id?: string; quantity: number }[];
+  }) =>
     request<ValidateCouponResult>("/orders/validate-coupon", {
       method: "POST",
       body: JSON.stringify(payload),

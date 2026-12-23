@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2, Package, Send, Store } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
-import type { SupportMessage } from "@/lib/api";
+import { getApiUrl, type SupportMessage } from "@/lib/api";
 import { multiChatApi, type MultiConversation } from "@/lib/multiChatApi";
 
 // Backend caps chat messages at 2000 characters.
@@ -35,10 +35,17 @@ export default function ShopChatPanel() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const activeConvRef = useRef<MultiConversation | null>(null);
 
-  const loadConversations = useCallback(async () => {
-    setLoadingList(true);
-    setListError(null);
+  useEffect(() => {
+    activeConvRef.current = selectedConv;
+  }, [selectedConv]);
+
+  const loadConversations = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoadingList(true);
+      setListError(null);
+    }
     try {
       const res = await multiChatApi.listUserConversations();
       const sellerConvs = (res.conversations || []).filter(
@@ -46,9 +53,9 @@ export default function ShopChatPanel() {
       );
       setConversations(sellerConvs);
     } catch {
-      setListError(mdict.loadError);
+      if (!silent) setListError(mdict.loadError);
     } finally {
-      setLoadingList(false);
+      if (!silent) setLoadingList(false);
     }
   }, [mdict.loadError]);
 
@@ -73,6 +80,38 @@ export default function ShopChatPanel() {
 
   useEffect(() => {
     void loadConversations();
+  }, [loadConversations]);
+
+  // Subscribe to live updates so seller replies appear without reopening.
+  useEffect(() => {
+    const es = new EventSource(`${getApiUrl()}/chat/stream`, {
+      withCredentials: true,
+    });
+    es.onmessage = (event) => {
+      try {
+        const evt = JSON.parse(event.data) as {
+          type?: string;
+          conversation?: MultiConversation;
+          message?: SupportMessage;
+        };
+        if (
+          evt?.type !== "message" ||
+          evt.conversation?.conversation_type !== "SELLER"
+        ) {
+          return;
+        }
+        void loadConversations(true);
+        const incoming = evt.message;
+        if (incoming && evt.conversation.id === activeConvRef.current?.id) {
+          setMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]
+          );
+        }
+      } catch {
+        // Ignore malformed SSE payloads.
+      }
+    };
+    return () => es.close();
   }, [loadConversations]);
 
   useEffect(() => {

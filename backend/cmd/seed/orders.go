@@ -433,7 +433,7 @@ func (s *seeder) seedCoupons() {
 	}
 	for _, c := range list {
 		s.exec(`INSERT INTO coupons (id, code, description, discount_type, discount_value, max_discount, min_order_amount, usage_limit, starts_at, expires_at, is_active)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description,
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (UPPER(code)) WHERE seller_id IS NULL DO UPDATE SET description = EXCLUDED.description,
 			expires_at = EXCLUDED.expires_at, starts_at = EXCLUDED.starts_at, is_active = EXCLUDED.is_active`,
 			sid("coupon", c.code), c.code, c.desc, c.typ, c.value, c.max, c.min, c.limit, c.start, c.end, c.active)
 	}

@@ -272,14 +272,31 @@ export default function DangNhapPage() {
             </button>
           </form>
 
-          <div className="mt-8 border-t border-slate-800/80 pt-6 text-center text-xs text-slate-400">
-            <span>{dict.auth.noAccount} </span>
-            <Link
-              href={redirectParam ? `/dang-ky?redirect=${encodeURIComponent(redirectParam)}` : "/dang-ky"}
-              className="font-bold text-sky-400 hover:text-sky-300 transition inline-block py-1 px-1"
-            >
-              {dict.auth.registerNow} &rarr;
-            </Link>
+          <div className="mt-8 border-t border-slate-800/80 pt-6 text-center text-xs text-slate-400 space-y-3">
+            <div>
+              <span>{dict.auth.noAccount} </span>
+              <Link
+                href={redirectParam ? `/dang-ky?redirect=${encodeURIComponent(redirectParam)}` : "/dang-ky"}
+                className="font-bold text-sky-400 hover:text-sky-300 transition inline-block py-1 px-1"
+              >
+                {dict.auth.registerNow} &rarr;
+              </Link>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-800/60 pt-4">
+              <a
+                href={`${process.env.NEXT_PUBLIC_ADMIN_URL || "http://localhost:3001"}/seller/dang-nhap`}
+                className="font-semibold text-amber-400 hover:text-amber-300 transition"
+              >
+                {dict.sellerRegister.sellerLoginLink}
+              </a>
+              <span className="text-slate-700">•</span>
+              <Link
+                href="/ban-hang/dang-ky"
+                className="font-semibold text-slate-300 hover:text-white transition"
+              >
+                {dict.storefrontSeller.becomeSeller}
+              </Link>
+            </div>
           </div>
         </div>
       </div>

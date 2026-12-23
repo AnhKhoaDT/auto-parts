@@ -37,7 +37,7 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 		r.With(orderLimiter).Post("/orders", h.CreateOrder)
 		r.Get("/orders/{code}", h.GetOrderByCode)
 	}
-	r.Post("/orders/validate-coupon", h.ValidateCoupon)
+	r.With(httpx.RateLimit(30, time.Minute)).Post("/orders/validate-coupon", h.ValidateCoupon)
 	r.Get("/coupons", h.GetActiveCoupons)
 
 	// Authenticated customer endpoints
@@ -334,11 +334,11 @@ func (h *Handler) GetActiveCoupons(w http.ResponseWriter, r *http.Request) {
 // ValidateCoupon checks coupon eligibility and returns discount amount for a subtotal.
 func (h *Handler) ValidateCoupon(w http.ResponseWriter, r *http.Request) {
 	var input ValidateCouponInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&input); err != nil || len(input.Items) > 100 {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
 		return
 	}
-	res, err := h.svc.ValidateCoupon(r.Context(), input.Code, input.Subtotal)
+	res, err := h.svc.ValidateCoupon(r.Context(), input)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to validate coupon")
 		return

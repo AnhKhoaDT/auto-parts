@@ -21,6 +21,7 @@ import {
   UserCog,
   Ticket,
   FileText,
+  Store,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { AdminUser } from "@/lib/api";
@@ -35,13 +36,19 @@ export type AdminTab =
   | "categories"
   | "inventory"
   | "b2b"
+  | "sellers"
   | "users"
   | "banners"
   | "community"
   | "analytics"
   | "audit"
   | "coupons"
-  | "settings";
+  | "settings"
+  | "seller-dashboard"
+  | "seller-products"
+  | "seller-orders"
+  | "seller-chat"
+  | "seller-coupons";
 
 interface AdminSidebarProps {
   dict: ReturnType<typeof getDictionary>;
@@ -77,7 +84,22 @@ export default function AdminSidebar({
 }: AdminSidebarProps) {
   const showQuotes = FEATURE_FLAGS.b2bWholesale && featureFlags?.b2b_fast_quote !== false;
   const showB2b = FEATURE_FLAGS.b2bWholesale && featureFlags?.b2b_garage !== false;
-  const navGroups = [
+  const showSellers = FEATURE_FLAGS.sellerMarketplace;
+  const isSeller = admin.role === "SELLER";
+  const sellerNavGroups = [
+    {
+      id: "seller-portal",
+      title: dict.sellerPortal.groupTitle,
+      items: [
+        { key: "seller-dashboard" as AdminTab, label: dict.sellerPortal.navDashboard, icon: BarChart3, badge: null },
+        { key: "seller-products" as AdminTab, label: dict.sellerPortal.navProducts, icon: Boxes, badge: null },
+        { key: "seller-orders" as AdminTab, label: dict.sellerPortal.navOrders, icon: ClipboardCheck, badge: null },
+        { key: "seller-chat" as AdminTab, label: dict.sellerPortal.navChat, icon: MessageCircle, badge: null },
+        { key: "seller-coupons" as AdminTab, label: dict.sellerPortal.navCoupons, icon: Ticket, badge: null },
+      ],
+    },
+  ];
+  const adminNavGroups = [
     {
       id: "operations",
       title: dict.sidebar.operations,
@@ -128,6 +150,16 @@ export default function AdminSidebar({
                 key: "b2b" as AdminTab,
                 label: dict.nav.b2b,
                 icon: Users,
+                badge: null,
+              },
+            ]
+          : []),
+        ...(showSellers
+          ? [
+              {
+                key: "sellers" as AdminTab,
+                label: dict.sellers.navLabel,
+                icon: Store,
                 badge: null,
               },
             ]
@@ -201,6 +233,7 @@ export default function AdminSidebar({
       ],
     },
   ];
+  const navGroups = isSeller ? sellerNavGroups : adminNavGroups;
 
   const handleSelectTab = (tab: AdminTab) => {
     onTabChange(tab);
@@ -219,7 +252,7 @@ export default function AdminSidebar({
 
       {/* Sidebar Container with smooth width and transform transitions */}
       <aside
-        className={`fixed lg:sticky top-0 bottom-0 left-0 z-50 h-screen flex flex-col justify-between border-r border-slate-800 bg-slate-950 text-slate-300 transition-[width,transform] duration-300 ease-in-out shrink-0 select-none overflow-x-hidden overflow-y-auto ${
+        className={`sidebar-scroll fixed lg:sticky top-0 bottom-0 left-0 z-50 h-screen flex flex-col justify-between border-r border-slate-800 bg-slate-950 text-slate-300 transition-[width,transform] duration-300 ease-in-out shrink-0 select-none overflow-x-hidden overflow-y-auto ${
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         } ${isCollapsed ? "w-[72px]" : "w-64"}`}
       >
@@ -353,6 +386,15 @@ export default function AdminSidebar({
               </div>
             </button>
           </div>
+
+          {isSeller && (
+            <a
+              href={process.env.NEXT_PUBLIC_WEB_URL || "http://localhost:3000"}
+              className="mb-2 flex w-full items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition"
+            >
+              {isCollapsed ? "WEB" : dict.sellerPortal.backToStorefront}
+            </a>
+          )}
 
           {/* User Profile info with smooth collapse */}
           <div className="p-2 rounded-lg bg-slate-900/90 border border-slate-850 flex items-center justify-between overflow-hidden">

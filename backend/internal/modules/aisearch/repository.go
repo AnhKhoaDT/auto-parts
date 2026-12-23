@@ -25,7 +25,8 @@ func (r *Repository) LoadCatalogDTOs(ctx context.Context) ([]CatalogItemDTO, err
 	rows, err := r.pool.Query(ctx, `
 		SELECT p.id, p.name, p.oem_number, p.grade, p.retail_price, p.stock_quantity
 		FROM products p
-		WHERE p.is_active = TRUE
+		JOIN sellers s ON s.id = p.seller_id
+		WHERE p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
 		ORDER BY p.updated_at DESC
 		LIMIT 300
 	`)
@@ -91,7 +92,7 @@ func (r *Repository) GetProductsByIDs(ctx context.Context, ids []uuid.UUID) ([]R
 			) AS confidence
 		FROM products p
 		JOIN sellers s ON s.id = p.seller_id
-		WHERE p.id = ANY($1) AND p.is_active = TRUE
+		WHERE p.id = ANY($1) AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
 	`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("get products by ids: %w", err)
@@ -139,7 +140,7 @@ func (r *Repository) FallbackKeywordSearch(ctx context.Context, query string, li
 			) AS confidence
 		FROM products p
 		JOIN sellers s ON s.id = p.seller_id
-		WHERE p.is_active = TRUE AND (
+		WHERE p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned) AND (
 			unaccent(p.name) ILIKE unaccent($1) ESCAPE '\'
 			OR p.oem_number ILIKE $1 ESCAPE '\'
 			OR p.sku ILIKE $1 ESCAPE '\'

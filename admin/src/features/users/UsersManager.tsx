@@ -551,7 +551,9 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((u) => (
+                filteredUsers
+                  .filter((u) => FEATURE_FLAGS.b2bWholesale || u.role !== "GARAGE")
+                  .map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50 transition">
                     <td className="py-3 px-4">
                       <span className="font-bold text-slate-900 block">{u.full_name}</span>
@@ -564,6 +566,8 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                           className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                             u.role === "ADMIN"
                               ? "bg-sky-50 text-sky-700 border-sky-200"
+                              : u.role === "SELLER"
+                              ? "bg-amber-50 text-amber-800 border-amber-200"
                               : u.role === "GARAGE"
                               ? "bg-amber-50 text-amber-700 border-amber-200"
                               : "bg-slate-100 text-slate-700 border-slate-200"
@@ -571,7 +575,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                         >
                           {u.role}
                         </span>
-                        {u.role === "GARAGE" && (
+                        {FEATURE_FLAGS.b2bWholesale && u.role === "GARAGE" && (
                           u.partner_code ? (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded border bg-emerald-50 text-emerald-700 border-emerald-200 font-mono">
                               {dict.users.partnerLinked}: {u.partner_code}

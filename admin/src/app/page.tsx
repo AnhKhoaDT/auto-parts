@@ -18,6 +18,7 @@ import VehiclesManager from "@/features/vehicles/VehiclesManager";
 import BrandsManager from "@/features/brands/BrandsManager";
 import InventoryTable from "@/features/inventory/InventoryTable";
 import GaragesTable from "@/features/b2b/GaragesTable";
+import SellersManager from "@/features/sellers/SellersManager";
 import UsersManager from "@/features/users/UsersManager";
 import ConversationsManager from "@/features/chat/ConversationsManager";
 import BannersManager from "@/features/banners/BannersManager";
@@ -28,6 +29,11 @@ import AuditLogsView from "@/features/audit/AuditLogsView";
 import WarrantyClaimsManager from "@/features/warranty/WarrantyClaimsManager";
 import CouponsManager from "@/features/coupons/CouponsManager";
 import SiteSettingsManager from "@/features/settings/SiteSettingsManager";
+import SellerDashboardTab from "@/features/seller-portal/SellerDashboardTab";
+import { SellerProductsTab } from "@/features/seller-portal/SellerProductsTab";
+import SellerOrdersTab from "@/features/seller-portal/SellerOrdersTab";
+import SellerChatTab from "@/features/seller-portal/SellerChatTab";
+import SellerCouponsTab from "@/features/seller-portal/SellerCouponsTab";
 import NotificationsManager, { AdminNotification } from "@/features/notifications/NotificationsManager";
 import { toast } from "@/components/ui/ToastProvider";
 
@@ -53,9 +59,14 @@ export default function AdminDashboard() {
   );
 }
 
+const SELLER_TABS = [
+  "seller-dashboard", "seller-products", "seller-orders", "seller-chat", "seller-coupons",
+] as const;
+
 const ADMIN_TABS = [
   "orders", "quotes", "warranty", "chat", "notifications", "vehicles", "categories", "inventory",
-  "b2b", "users", "banners", "community", "analytics", "audit", "coupons", "settings",
+  "b2b", "sellers", "users", "banners", "community", "analytics", "audit", "coupons", "settings",
+  ...SELLER_TABS,
 ] as const;
 
 function DashboardContent() {
@@ -86,7 +97,7 @@ function DashboardContent() {
   const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    if (!admin) return;
+    if (!admin || admin.role !== "ADMIN") return;
     adminSettingsApi
       .getSettings()
       .then((res) => {
@@ -119,7 +130,7 @@ function DashboardContent() {
   const [parts, setParts] = useState<InventoryPart[]>([]);
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   useEffect(() => {
-    if (!admin) return;
+    if (!admin || admin.role !== "ADMIN") return;
     adminOrdersApi
       .getOrders({ status: "DANG_XU_LY", limit: 1 })
       .then((res) => setPendingOrdersCount(res?.total ?? 0))
@@ -150,7 +161,7 @@ function DashboardContent() {
   };
 
   useEffect(() => {
-    if (!admin) return;
+    if (!admin || admin.role !== "ADMIN") return;
     refreshUnreadChatCount();
 
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
@@ -161,6 +172,16 @@ function DashboardContent() {
     es.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
+        if (data?.type === "seller_update" && data?.seller_update?.message) {
+          toast.info(data.seller_update.message);
+          adminNotificationsApi
+            .list()
+            .then((r) => {
+              if (r?.notifications) setNotifications(r.notifications as AdminNotification[]);
+            })
+            .catch(() => {});
+          return;
+        }
         if (data?.type !== "message" || !data?.message) return;
         const msg = data.message;
         const conv = data.conversation;
@@ -243,11 +264,24 @@ function DashboardContent() {
   };
 
   useEffect(() => {
+    if (!admin) return;
+    if (admin.role === "SELLER") {
+      if (!(SELLER_TABS as readonly string[]).includes(activeTab)) {
+        setActiveTab("seller-dashboard");
+      }
+      return;
+    }
+    if ((SELLER_TABS as readonly string[]).includes(activeTab)) {
+      setActiveTab("analytics");
+    }
+  }, [admin, activeTab]);
+
+  useEffect(() => {
     hydrateFromCache();
     fetchAdmin().then((res) => {
       if (!res) {
         window.location.replace("/dang-nhap");
-      } else {
+      } else if (res.role === "ADMIN") {
         adminNotificationsApi
           .list()
           .then((r) => {
@@ -260,7 +294,7 @@ function DashboardContent() {
 
   // Fetch overview analytics data only after admin session is verified
   useEffect(() => {
-    if (!admin) return;
+    if (!admin || admin.role !== "ADMIN") return;
     if (activeTab === "analytics") {
       adminOverviewApi
         .getOverview()
@@ -273,7 +307,7 @@ function DashboardContent() {
 
   // Fetch paginated orders (50/page) only after admin session is verified
   useEffect(() => {
-    if (!admin) return;
+    if (!admin || admin.role !== "ADMIN") return;
     if (activeTab === "orders") {
       setOrdersLoading(true);
       adminOrdersApi
@@ -291,9 +325,10 @@ function DashboardContent() {
   }, [admin, activeTab, ordersPage]);
 
   const handleLogout = async () => {
+    const wasSeller = admin?.role === "SELLER";
     await logout();
     toast.info(dict.toast.logoutInfo);
-    router.push("/dang-nhap");
+    router.push(wasSeller ? "/seller/dang-nhap" : "/dang-nhap");
   };
 
   const handleMarkAsRead = async (id: string) => {
@@ -536,6 +571,8 @@ function DashboardContent() {
 
           {activeTab === "b2b" && <GaragesTable dict={dict} />}
 
+          {activeTab === "sellers" && <SellersManager dict={dict} />}
+
           {activeTab === "users" && <UsersManager dict={dict} />}
           {activeTab === "quotes" && <QuotesManager dict={dict} />}
 
@@ -572,6 +609,12 @@ function DashboardContent() {
               }}
             />
           )}
+
+          {activeTab === "seller-dashboard" && <SellerDashboardTab dict={dict} />}
+          {activeTab === "seller-products" && <SellerProductsTab dict={dict} />}
+          {activeTab === "seller-orders" && <SellerOrdersTab dict={dict} />}
+          {activeTab === "seller-chat" && <SellerChatTab dict={dict} />}
+          {activeTab === "seller-coupons" && <SellerCouponsTab dict={dict} />}
         </main>
       </div>
 

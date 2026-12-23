@@ -77,6 +77,39 @@ func (f *fakeStore) UpdateSellerOrderStatus(ctx context.Context, sellerID uuid.U
 	f.orders[code] = o
 	return &o, nil
 }
+func (f *fakeStore) UpdateCommissionRate(ctx context.Context, sellerID uuid.UUID, rate float64) (*Seller, error) {
+	return &Seller{ID: sellerID, CommissionRate: rate}, nil
+}
+func (f *fakeStore) ListSellerCoupons(ctx context.Context, sellerID uuid.UUID) ([]SellerCoupon, error) {
+	return nil, nil
+}
+func (f *fakeStore) CreateSellerCoupon(ctx context.Context, sellerID uuid.UUID, in UpsertSellerCouponInput) (*SellerCoupon, error) {
+	return &SellerCoupon{ID: uuid.New(), SellerID: sellerID, Code: in.Code, DiscountType: in.DiscountType, DiscountValue: in.DiscountValue}, nil
+}
+func (f *fakeStore) UpdateSellerCoupon(ctx context.Context, sellerID, couponID uuid.UUID, in UpsertSellerCouponInput) (*SellerCoupon, error) {
+	return nil, ErrNotFound
+}
+func (f *fakeStore) DeleteSellerCoupon(ctx context.Context, sellerID, couponID uuid.UUID) error {
+	return ErrNotFound
+}
+func (f *fakeStore) GetFeeSettings(ctx context.Context) (*FeeSettings, error) {
+	return &FeeSettings{ID: "default", FeeMode: "PERCENT"}, nil
+}
+func (f *fakeStore) UpdateFeeSettings(ctx context.Context, in UpdateFeeSettingsInput) (*FeeSettings, error) {
+	return &FeeSettings{ID: "default", FeeMode: in.FeeMode, DefaultCommissionRate: in.DefaultCommissionRate}, nil
+}
+func (f *fakeStore) GetSellerDetail(ctx context.Context, sellerID uuid.UUID) (*SellerDetail, error) {
+	return &SellerDetail{Seller: Seller{ID: sellerID}}, nil
+}
+func (f *fakeStore) AdminUpdateSeller(ctx context.Context, sellerID uuid.UUID, in AdminUpdateSellerInput) (*SellerDetail, error) {
+	return &SellerDetail{Seller: Seller{ID: sellerID, ShopName: in.ShopName}}, nil
+}
+func (f *fakeStore) DeleteSeller(ctx context.Context, sellerID uuid.UUID) (*Seller, error) {
+	return &Seller{ID: sellerID}, nil
+}
+func (f *fakeStore) RegisterWithAccount(ctx context.Context, in RegisterSellerInput, passwordHash string) (*Seller, error) {
+	return &Seller{ID: uuid.New(), ShopName: in.ShopName, ApprovalStatus: StatusPending}, nil
+}
 
 func TestCrossSellerIDORIsolation(t *testing.T) {
 	store := &fakeStore{

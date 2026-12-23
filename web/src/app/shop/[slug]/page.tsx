@@ -7,13 +7,17 @@ import {
   BadgeCheck,
   Loader2,
   MapPin,
+  MessageCircle,
   Package,
   ShieldCheck,
   Store,
   Truck,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
+import { FEATURE_FLAGS } from "@/lib/featureFlags";
+import { multiChatApi } from "@/lib/multiChatApi";
 import { getPublicShop, SellerApiError, type PublicShopResponse } from "@/lib/sellerApi";
+import { toast } from "@/components/ui/ToastProvider";
 import SellerShell from "@/features/seller/SellerShell";
 import { formatVnd } from "@/features/seller/sellerFormat";
 
@@ -29,6 +33,7 @@ export default function PublicShopPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState("");
+  const [openingChat, setOpeningChat] = useState(false);
 
   useEffect(() => {
     if (!slug) {
@@ -64,6 +69,19 @@ export default function PublicShopPage() {
 
   const seller = data?.seller;
   const products = data?.products || [];
+
+  const handleOpenChat = async () => {
+    if (!seller || openingChat) return;
+    setOpeningChat(true);
+    try {
+      await multiChatApi.openSellerConversation(seller.id);
+      window.dispatchEvent(new Event("open-support-chat"));
+    } catch {
+      toast.info(dict.sellerCoupons.chatLoginHint);
+    } finally {
+      setOpeningChat(false);
+    }
+  };
 
   return (
     <SellerShell
@@ -150,6 +168,22 @@ export default function PublicShopPage() {
                   )}
                 </div>
               </div>
+
+              {FEATURE_FLAGS.multiPartyChat && (
+                <button
+                  type="button"
+                  onClick={() => void handleOpenChat()}
+                  disabled={openingChat}
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-60 cursor-pointer"
+                >
+                  {openingChat ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <MessageCircle className="h-4 w-4" />
+                  )}
+                  <span>{dict.sellerCoupons.chatWithShop}</span>
+                </button>
+              )}
             </div>
           </header>
 

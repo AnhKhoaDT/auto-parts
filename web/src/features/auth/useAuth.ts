@@ -1,6 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { authApi, sessionFlag, User } from "@/lib/api";
+import { clearActiveCarFilter } from "@/lib/carFilter";
 interface AuthState {
   user: User | null;
   isLoading: boolean;
@@ -35,6 +36,10 @@ export const useAuth = create<AuthState>((set) => ({
       await authApi.logout();
     } finally {
       sessionFlag.set(false);
+      if (typeof window !== "undefined") {
+        clearActiveCarFilter();
+        localStorage.removeItem("kv_garage_vehicles");
+      }
       set({ user: null, isLoading: false });
     }
   },

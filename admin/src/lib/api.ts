@@ -13,7 +13,7 @@ export interface AdminUser {
   id: string;
   email: string;
   full_name: string;
-  role: "ADMIN" | "GARAGE" | "CUSTOMER";
+  role: "ADMIN" | "SELLER" | "GARAGE" | "CUSTOMER";
   is_active: boolean;
   created_at: string;
 }
@@ -1040,7 +1040,7 @@ export interface AdminManagedUser {
   email: string;
   full_name: string;
   phone?: string;
-  role: "ADMIN" | "GARAGE" | "CUSTOMER";
+  role: "ADMIN" | "SELLER" | "GARAGE" | "CUSTOMER";
   is_active: boolean;
   partner_code?: string;
   partner_status?: string;

@@ -28,22 +28,24 @@ func (r *pgRepo) ListProducts(ctx context.Context, f ProductFilter) ([]Product, 
 	query := `
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
-			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
+			p.category_id, c.name AS category_name, p.seller_id, s.shop_name, s.slug,
+			p.grade, p.retail_price, p.wholesale_price,
 			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.warranty_months, p.image_url, p.description, p.is_active,
 			p.created_at, p.updated_at
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
 		JOIN categories c ON p.category_id = c.id
+		JOIN sellers s ON p.seller_id = s.id
 		LEFT JOIN product_vehicle_compatibilities pvc ON p.id = pvc.product_id
 		LEFT JOIN vehicles v ON pvc.vehicle_id = v.id
-		WHERE p.is_active = TRUE
+		WHERE p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
 		  AND ($1::uuid IS NULL OR pvc.vehicle_id = $1)
 		  AND ($2::text IS NULL OR c.slug = $2)
 		  AND ($3::text IS NULL OR b.slug = $3)
 		  AND ($4::text IS NULL OR p.name ILIKE '%' || $4 || '%' OR p.oem_number ILIKE '%' || $4 || '%' OR p.sku ILIKE '%' || $4 || '%')
 		  AND ($7::text IS NULL OR LOWER(v.make) = LOWER($7))
 		  AND ($8::text IS NULL OR LOWER(v.model) = LOWER($8))
-		GROUP BY p.id, b.name, c.name
+		GROUP BY p.id, b.name, c.name, s.shop_name, s.slug
 		ORDER BY p.created_at DESC
 		LIMIT $5 OFFSET $6
 	`
@@ -59,7 +61,8 @@ func (r *pgRepo) ListProducts(ctx context.Context, f ProductFilter) ([]Product, 
 		var p Product
 		if err := rows.Scan(
 			&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
-			&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
+			&p.CategoryID, &p.CategoryName, &p.SellerID, &p.SellerName, &p.SellerSlug,
+			&p.Grade, &p.RetailPrice, &p.WholesalePrice,
 			&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
 			&p.CreatedAt, &p.UpdatedAt,
 		); err != nil {
@@ -491,7 +494,8 @@ func (r *pgRepo) GetProductByID(ctx context.Context, id uuid.UUID) (*Product, er
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
 		JOIN categories c ON p.category_id = c.id
-		WHERE p.id = $1 AND p.is_active = TRUE
+		JOIN sellers s ON p.seller_id = s.id
+		WHERE p.id = $1 AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
 	`
 	var p Product
 	err := r.pool.QueryRow(ctx, query, id).Scan(
@@ -514,19 +518,22 @@ func (r *pgRepo) GetProductBySlug(ctx context.Context, slug string) (*ProductDet
 	productQuery := `
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
-			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
+			p.category_id, c.name AS category_name, p.seller_id, s.shop_name, s.slug,
+			p.grade, p.retail_price, p.wholesale_price,
 			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.warranty_months, p.image_url, p.video_url, p.description, p.is_active,
 			p.created_at, p.updated_at, b.country AS brand_country
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
 		JOIN categories c ON p.category_id = c.id
-		WHERE p.slug = $1 AND p.is_active = TRUE
+		JOIN sellers s ON p.seller_id = s.id
+		WHERE p.slug = $1 AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
 	`
 	var detail ProductDetail
 	var p Product
 	err := r.pool.QueryRow(ctx, productQuery, slug).Scan(
 		&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
-		&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
+		&p.CategoryID, &p.CategoryName, &p.SellerID, &p.SellerName, &p.SellerSlug,
+		&p.Grade, &p.RetailPrice, &p.WholesalePrice,
 		&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.WarrantyMonths, &p.ImageURL, &p.VideoURL, &p.Description, &p.IsActive,
 		&p.CreatedAt, &p.UpdatedAt, &detail.BrandCountry,
 	)
@@ -760,13 +767,15 @@ func (r *pgRepo) ListRelatedProducts(ctx context.Context, categoryID uuid.UUID, 
 	query := `
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
-			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
+			p.category_id, c.name AS category_name, p.seller_id, s.shop_name, s.slug,
+			p.grade, p.retail_price, p.wholesale_price,
 			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.warranty_months, p.image_url, p.description, p.is_active,
 			p.created_at, p.updated_at
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
 		JOIN categories c ON p.category_id = c.id
-		WHERE p.category_id = $1 AND p.id != $2 AND p.is_active = TRUE
+		JOIN sellers s ON p.seller_id = s.id
+		WHERE p.category_id = $1 AND p.id != $2 AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
 		ORDER BY p.created_at DESC
 		LIMIT $3
 	`
@@ -781,7 +790,8 @@ func (r *pgRepo) ListRelatedProducts(ctx context.Context, categoryID uuid.UUID, 
 		var p Product
 		if err := rows.Scan(
 			&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
-			&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
+			&p.CategoryID, &p.CategoryName, &p.SellerID, &p.SellerName, &p.SellerSlug,
+			&p.Grade, &p.RetailPrice, &p.WholesalePrice,
 			&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
 			&p.CreatedAt, &p.UpdatedAt,
 		); err != nil {

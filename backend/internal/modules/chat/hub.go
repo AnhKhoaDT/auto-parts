@@ -6,12 +6,21 @@ import (
 	"github.com/google/uuid"
 )
 
+// SellerUpdateEvent notifies admins or users about seller application/status changes in realtime.
+type SellerUpdateEvent struct {
+	SellerID string `json:"seller_id"`
+	ShopName string `json:"shop_name"`
+	Status   string `json:"status"`
+	Message  string `json:"message"`
+}
+
 // StreamEvent represents a realtime chat payload pushed over SSE.
 type StreamEvent struct {
-	Type         string          `json:"type"`
-	Conversation *Conversation   `json:"conversation,omitempty"`
-	Message      *Message        `json:"message,omitempty"`
-	RmaUpdate    *RmaUpdateEvent `json:"rma_update,omitempty"`
+	Type         string             `json:"type"`
+	Conversation *Conversation      `json:"conversation,omitempty"`
+	Message      *Message           `json:"message,omitempty"`
+	RmaUpdate    *RmaUpdateEvent    `json:"rma_update,omitempty"`
+	SellerUpdate *SellerUpdateEvent `json:"seller_update,omitempty"`
 }
 
 // RmaUpdateEvent carries an RMA status change pushed to the customer.
@@ -149,6 +158,38 @@ func (h *Hub) Publish(userID uuid.UUID, conv *Conversation, msg *Message) {
 		select {
 		case ch <- evt:
 		default:
+		}
+	}
+}
+
+// PublishSellerUpdate pushes a seller application/approval update to admins and optionally the target user.
+func (h *Hub) PublishSellerUpdate(userID uuid.UUID, sellerID, shopName, status, message string) {
+	if h == nil {
+		return
+	}
+	evt := StreamEvent{
+		Type: "seller_update",
+		SellerUpdate: &SellerUpdateEvent{
+			SellerID: sellerID,
+			ShopName: shopName,
+			Status:   status,
+			Message:  message,
+		},
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for ch := range h.adminSubs {
+		select {
+		case ch <- evt:
+		default:
+		}
+	}
+	if userID != uuid.Nil {
+		for ch := range h.userSubs[userID] {
+			select {
+			case ch <- evt:
+			default:
+			}
 		}
 	}
 }

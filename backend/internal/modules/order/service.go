@@ -224,8 +224,8 @@ func (s *Service) GetAdminOverview(ctx context.Context, days int) (*AdminOvervie
 }
 
 // ValidateCoupon checks coupon eligibility for a checkout subtotal.
-func (s *Service) ValidateCoupon(ctx context.Context, code string, subtotal int64) (*ValidateCouponResult, error) {
-	return s.repo.ValidateCoupon(ctx, code, subtotal)
+func (s *Service) ValidateCoupon(ctx context.Context, in ValidateCouponInput) (*ValidateCouponResult, error) {
+	return s.repo.ValidateCoupon(ctx, in.Code, in.Subtotal, in.Items)
 }
 
 // ListCoupons lists coupons; activeOnly filters to currently usable vouchers.

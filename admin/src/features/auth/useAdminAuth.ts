@@ -53,7 +53,7 @@ export const useAdminAuth = create<AdminAuthState>((set) => ({
     }
     try {
       const res = await adminAuthApi.getMe();
-      if (res.user.role === "ADMIN") {
+      if (res.user.role === "ADMIN" || res.user.role === "SELLER") {
         if (typeof window !== "undefined") {
           localStorage.setItem("kv_admin_user", JSON.stringify(res.user));
         }

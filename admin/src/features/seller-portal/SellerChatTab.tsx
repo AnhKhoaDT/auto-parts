@@ -10,15 +10,20 @@ import {
   RefreshCw,
   Send,
 } from "lucide-react";
-import { getApiUrl, type SupportMessage } from "@/lib/api";
-import { getDictionary } from "@/lib/i18n";
-import { multiChatApi, type MultiConversation } from "@/lib/multiChatApi";
+import { getApiUrl } from "@/lib/api";
+import type { getDictionary } from "@/lib/i18n";
+import {
+  formatVnd,
+  sellerPortalApi,
+  type SellerConversation,
+  type SellerMessage,
+} from "./sellerPortalApi";
 
-function formatVnd(amount: number): string {
-  return `${new Intl.NumberFormat("vi-VN").format(Math.round(amount))}đ`;
+interface SellerChatTabProps {
+  dict: ReturnType<typeof getDictionary>;
 }
 
-function formatTime(iso: string): string {
+function formatMessageTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   return new Intl.DateTimeFormat("vi-VN", {
@@ -27,16 +32,17 @@ function formatTime(iso: string): string {
   }).format(date);
 }
 
-// SellerChatTab renders a two-pane realtime inbox for approved sellers.
-export default function SellerChatTab() {
-  const t = getDictionary("vi").multiChat;
+// SellerChatTab renders a two-pane realtime inbox for the authenticated seller.
+export default function SellerChatTab({ dict }: SellerChatTabProps) {
+  const sp = dict.sellerPortal;
+  const t = sp.chat;
 
-  const [conversations, setConversations] = useState<MultiConversation[]>([]);
+  const [conversations, setConversations] = useState<SellerConversation[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState(false);
 
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<SupportMessage[]>([]);
+  const [messages, setMessages] = useState<SellerMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [messagesError, setMessagesError] = useState(false);
 
@@ -57,7 +63,7 @@ export default function SellerChatTab() {
       setListError(false);
     }
     try {
-      const res = await multiChatApi.listSellerConversations();
+      const res = await sellerPortalApi.listConversations();
       setConversations(res.conversations || []);
       setListError(false);
     } catch {
@@ -71,7 +77,7 @@ export default function SellerChatTab() {
     setLoadingMessages(true);
     setMessagesError(false);
     try {
-      const res = await multiChatApi.getSellerMessages(convId);
+      const res = await sellerPortalApi.getMessages(convId);
       if (activeIdRef.current !== convId) return;
       setMessages(res.messages || []);
       setConversations((prev) =>
@@ -100,7 +106,7 @@ export default function SellerChatTab() {
       try {
         const data = JSON.parse(event.data) as {
           type?: string;
-          message?: SupportMessage;
+          message?: SellerMessage;
         };
         const incoming = data?.message;
         if (incoming && incoming.conversation_id === activeIdRef.current) {
@@ -126,11 +132,12 @@ export default function SellerChatTab() {
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
     const content = draft.trim();
-    if (!content || !activeId || sending) return;
+    if (!activeId || !content || sending) return;
+
     setSending(true);
     setSendError(false);
     try {
-      const res = await multiChatApi.sendSellerMessage(activeId, content);
+      const res = await sellerPortalApi.sendMessage(activeId, content);
       const sent = res.message;
       setDraft("");
       setMessages((prev) =>
@@ -155,29 +162,29 @@ export default function SellerChatTab() {
     }
   };
 
-  const activeConversation = conversations.find((c) => c.id === activeId) || null;
+  const activeConversation = conversations.find((c) => c.id === activeId) ?? null;
 
   if (loadingList) {
     return (
-      <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-white py-20 text-sm text-slate-600">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-amber-500" />
-        {t.loading}
+      <div className="flex min-h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-600">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-amber-500" />
+        {sp.loading}
       </div>
     );
   }
 
   if (listError) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-red-200 bg-red-50 px-6 py-16 text-center">
-        <AlertCircle className="h-8 w-8 text-red-600" />
-        <p className="text-sm font-semibold text-red-800">{t.loadError}</p>
+      <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-xl border border-rose-200 bg-white p-8 text-center">
+        <AlertCircle className="h-6 w-6 text-rose-600" />
+        <p className="text-sm font-medium text-slate-800">{sp.error}</p>
         <button
           type="button"
           onClick={() => fetchConversations()}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white transition hover:bg-slate-800 cursor-pointer"
         >
           <RefreshCw className="h-4 w-4" />
-          {t.retry}
+          {sp.retry}
         </button>
       </div>
     );
@@ -185,69 +192,66 @@ export default function SellerChatTab() {
 
   if (conversations.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-6 py-20 text-center">
-        <MessageCircle className="mb-3 h-10 w-10 text-slate-400" />
-        <p className="text-sm font-semibold text-slate-800">{t.emptySeller}</p>
+      <div className="flex min-h-[320px] flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-8 text-center">
+        <MessageCircle className="h-8 w-8 text-slate-300" />
+        <p className="text-sm font-medium text-slate-600">{t.empty}</p>
       </div>
     );
   }
 
   return (
     <section
-      aria-label={t.tabSeller}
-      className="grid min-h-[540px] grid-cols-1 overflow-hidden rounded-xl border border-slate-200 bg-white md:grid-cols-[320px_1fr]"
+      aria-label={t.title}
+      className="grid min-h-[540px] overflow-hidden rounded-xl border border-slate-200 bg-white md:grid-cols-[300px_1fr]"
     >
       <aside
-        className={`flex-col border-b border-slate-200 md:flex md:border-b-0 md:border-r ${
-          activeId ? "hidden" : "flex"
+        className={`flex flex-col border-b border-slate-200 md:border-b-0 md:border-r ${
+          activeId ? "hidden md:flex" : "flex"
         }`}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3">
-          <h2 className="text-sm font-bold text-slate-900">{t.tabSeller}</h2>
-          <span className="rounded bg-slate-900 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-400">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <h2 className="text-sm font-bold text-slate-900">{t.title}</h2>
+          <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
             {conversations.length}
           </span>
         </div>
 
-        <ul className="max-h-[520px] flex-1 divide-y divide-slate-100 overflow-y-auto">
+        <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto">
           {conversations.map((conv) => {
             const isSelected = conv.id === activeId;
-            const customerName = conv.user_name || t.customerFallback;
+            const customerName = conv.user_name || conv.user_email || conv.user_phone;
             const unread = conv.unread_seller_count || 0;
             return (
               <li key={conv.id}>
                 <button
                   type="button"
                   onClick={() => handleSelectConversation(conv.id)}
-                  className={`flex min-h-[68px] w-full flex-col gap-1 border-l-4 px-4 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500 ${
+                  className={`flex min-h-[68px] w-full flex-col gap-1 px-4 py-3 text-left transition cursor-pointer ${
                     isSelected
-                      ? "border-l-amber-500 bg-slate-900 text-white"
-                      : "border-l-transparent bg-white text-slate-900 hover:bg-slate-50"
+                      ? "border-l-4 border-l-amber-500 bg-slate-900 text-white"
+                      : "hover:bg-slate-50 text-slate-900"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-bold">{customerName}</span>
+                    <span className="truncate text-sm font-semibold">{customerName}</span>
                     <span
-                      className={`shrink-0 text-xs tabular-nums ${
-                        isSelected ? "text-slate-300" : "text-slate-500"
+                      className={`shrink-0 text-[11px] ${
+                        isSelected ? "text-slate-300" : "text-slate-400"
                       }`}
                     >
-                      {formatTime(conv.last_message_at)}
+                      {formatMessageTime(conv.last_message_at)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`truncate text-xs ${
-                        isSelected ? "text-slate-300" : "text-slate-600"
+                        isSelected ? "text-slate-300" : "text-slate-500"
                       }`}
                     >
                       {conv.last_message_preview || t.emptyMessages}
                     </span>
                     {unread > 0 && (
-                      <span
-                        title={t.unreadBadge.replace("{count}", String(unread))}
-                        className="shrink-0 rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-950"
-                      >
+                      <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-bold text-slate-900">
                         {unread}
                       </span>
                     )}
@@ -260,113 +264,112 @@ export default function SellerChatTab() {
       </aside>
 
       <div
-        className={`flex-col bg-slate-50/60 md:flex ${activeId ? "flex" : "hidden"}`}
+        className={`flex min-h-[480px] flex-col ${activeId ? "flex" : "hidden md:flex"}`}
       >
         {!activeId ? (
-          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <MessageCircle className="mb-3 h-10 w-10 text-slate-300" />
-            <p className="text-sm font-medium text-slate-500">
-              {t.selectConversation}
-            </p>
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
+            <MessageCircle className="h-8 w-8 text-slate-300" />
+            <p className="text-sm text-slate-500">{t.selectConversation}</p>
           </div>
         ) : (
           <>
-            <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
+            <header className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
               <button
                 type="button"
                 onClick={() => setActiveId(null)}
                 aria-label={t.back}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 md:hidden"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 md:hidden cursor-pointer"
               >
-                <ArrowLeft className="h-5 w-5" />
+                <ArrowLeft className="h-4 w-4" />
+                <span>{t.back}</span>
               </button>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-slate-900">
-                  {activeConversation?.user_name || t.customerFallback}
+                  {activeConversation?.user_name ||
+                    activeConversation?.user_email ||
+                    activeConversation?.user_phone}
                 </p>
                 {activeConversation?.user_phone && (
-                  <p className="truncate text-xs tabular-nums text-slate-500">
+                  <p className="truncate text-xs text-slate-500">
                     {activeConversation.user_phone}
                   </p>
                 )}
               </div>
             </header>
 
-            <div className="flex max-h-[440px] min-h-[320px] flex-1 flex-col gap-3 overflow-y-auto p-4">
+            <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/70 p-4">
               {loadingMessages ? (
-                <div className="flex flex-1 items-center justify-center text-sm text-slate-600">
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin text-amber-500" />
-                  {t.loading}
+                <div className="flex items-center justify-center py-12 text-sm text-slate-500">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-amber-500" />
+                  {sp.loading}
                 </div>
               ) : messagesError ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-                  <p className="text-sm font-medium text-red-700">{t.loadError}</p>
+                <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+                  <p className="text-sm text-rose-600">{sp.error}</p>
                   <button
                     type="button"
                     onClick={() => fetchMessages(activeId)}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white cursor-pointer"
                   >
                     <RefreshCw className="h-4 w-4" />
-                    {t.retry}
+                    {sp.retry}
                   </button>
                 </div>
               ) : messages.length === 0 ? (
-                <div className="flex flex-1 items-center justify-center text-center text-sm text-slate-500">
+                <div className="py-12 text-center text-sm text-slate-500">
                   {t.emptyMessages}
                 </div>
               ) : (
                 messages.map((msg) => {
-                  const isCustomer = msg.sender_role === "USER";
+                  const isSeller = msg.sender_role === "SELLER";
                   const orderCode = msg.order_snapshot?.order_code || msg.order_code;
                   const isOrderCard = msg.message_type === "ORDER_CARD" && Boolean(orderCode);
 
                   return (
                     <div
                       key={msg.id}
-                      className={`flex ${isCustomer ? "justify-start" : "justify-end"}`}
+                      className={`flex ${isSeller ? "justify-end" : "justify-start"}`}
                     >
                       <div
-                        className={`max-w-[82%] space-y-1.5 rounded-xl px-3.5 py-2.5 text-sm ${
+                        className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm shadow-xs sm:max-w-[75%] ${
                           isOrderCard
-                            ? "border border-amber-300 bg-white text-slate-900 shadow-sm"
-                            : isCustomer
-                              ? "border border-slate-200 bg-white text-slate-900"
-                              : "bg-slate-900 text-white"
+                            ? "border border-amber-300 bg-amber-50 text-slate-900"
+                            : isSeller
+                              ? "bg-slate-900 text-white"
+                              : "border border-slate-200 bg-white text-slate-900"
                         }`}
                       >
                         {isOrderCard && (
-                          <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/80 p-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                                <Package className="h-3.5 w-3.5 text-amber-600" />
-                                {t.orderCardLabel}
-                              </span>
-                              <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold text-amber-400">
-                                #{orderCode}
-                              </span>
-                            </div>
-                            {typeof msg.order_snapshot?.total_amount === "number" && (
-                              <p className="text-base font-bold tabular-nums text-slate-900">
-                                {formatVnd(msg.order_snapshot.total_amount)}
-                              </p>
-                            )}
+                          <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-amber-200 pb-1.5">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                              <Package className="h-3.5 w-3.5 text-amber-600" />
+                              {t.orderCardLabel}
+                            </span>
+                            <span className="rounded bg-amber-500 px-2 py-0.5 font-mono text-xs font-bold text-slate-900">
+                              #{orderCode}
+                            </span>
                           </div>
                         )}
-
+                        {isOrderCard && typeof msg.order_snapshot?.total_amount === "number" && (
+                          <p className="mb-1 text-sm font-bold text-slate-900">
+                            {formatVnd(msg.order_snapshot.total_amount)}
+                          </p>
+                        )}
                         {msg.content && (
                           <p className="whitespace-pre-wrap break-words leading-relaxed">
                             {msg.content}
                           </p>
                         )}
-
                         <p
-                          className={`text-[11px] tabular-nums ${
-                            isOrderCard || isCustomer
+                          className={`mt-1 text-right text-[10px] ${
+                            isOrderCard
                               ? "text-slate-500"
-                              : "text-slate-300"
+                              : isSeller
+                                ? "text-slate-400"
+                                : "text-slate-400"
                           }`}
                         >
-                          {formatTime(msg.created_at)}
+                          {formatMessageTime(msg.created_at)}
                         </p>
                       </div>
                     </div>
@@ -378,14 +381,14 @@ export default function SellerChatTab() {
 
             <form
               onSubmit={handleSend}
-              className="space-y-2 border-t border-slate-200 bg-white p-3"
+              className="border-t border-slate-200 bg-white p-3"
             >
               {sendError && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+                  className="mb-2 flex items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
                 >
-                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                   <span>{t.sendError}</span>
                 </div>
               )}
@@ -397,21 +400,21 @@ export default function SellerChatTab() {
                   placeholder={t.placeholder}
                   aria-label={t.placeholder}
                   disabled={sending}
-                  className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/40 disabled:bg-slate-100"
+                  className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3.5 text-sm text-slate-900 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 disabled:bg-slate-100"
                 />
                 <button
                   type="submit"
                   disabled={sending || !draft.trim()}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-bold text-slate-900 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
                   {sending ? (
                     <>
-                      <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                       <span className="hidden sm:inline">{t.sending}</span>
                     </>
                   ) : (
                     <>
-                      <Send className="h-4 w-4 text-amber-400" />
+                      <Send className="h-4 w-4" />
                       <span className="hidden sm:inline">{t.send}</span>
                     </>
                   )}

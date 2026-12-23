@@ -23,7 +23,12 @@ import {
   Image as ImageIcon,
   Film,
   X,
+  Store,
+  MessageCircle,
 } from "lucide-react";
+import { multiChatApi } from "@/lib/multiChatApi";
+import { FEATURE_FLAGS } from "@/lib/featureFlags";
+import { toast } from "@/components/ui/ToastProvider";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
@@ -659,6 +664,53 @@ export default function ProductDetailPage() {
                   <span className="sm:hidden">{pd.hotlineShort}</span>
                 </a>
               </div>
+
+              {product.seller_name && product.seller_slug && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                  <Link
+                    href={`/shop/${product.seller_slug}`}
+                    className="flex min-w-0 items-center gap-3 group"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-amber-400">
+                      <Store className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium text-slate-500">
+                        {dict.storefrontSeller.soldBy}
+                      </p>
+                      <p className="truncate text-sm font-bold text-slate-900 group-hover:text-sky-700">
+                        {product.seller_name}
+                      </p>
+                    </div>
+                  </Link>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/shop/${product.seller_slug}`}
+                      className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                    >
+                      {dict.storefrontSeller.viewShop}
+                    </Link>
+                    {FEATURE_FLAGS.multiPartyChat && product.seller_id && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!product.seller_id) return;
+                          try {
+                            await multiChatApi.openSellerConversation(product.seller_id);
+                            window.dispatchEvent(new Event("open-support-chat"));
+                          } catch {
+                            toast.info(dict.sellerCoupons.chatLoginHint);
+                          }
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-800"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        {dict.storefrontSeller.chatWithShop}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* FITMENT CHECKER WIDGET */}

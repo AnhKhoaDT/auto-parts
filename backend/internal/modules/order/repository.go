@@ -105,7 +105,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 			var retail, wholesale int64
 			var availableStock int
 			err := tx.QueryRow(ctx, `SELECT t.product_id, p.seller_id, t.retail_price, t.wholesale_price, t.stock_quantity, p.name, p.oem_number
-				FROM product_tiers t JOIN products p ON p.id = t.product_id WHERE t.id = $1 AND p.is_active FOR UPDATE OF t`, *it.TierID).
+				FROM product_tiers t JOIN products p ON p.id = t.product_id WHERE t.id = $1 AND p.is_active AND EXISTS (SELECT 1 FROM sellers s WHERE s.id = p.seller_id AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)) FOR UPDATE OF t`, *it.TierID).
 				Scan(&tierProduct, &sellerID, &retail, &wholesale, &availableStock, &name, &oem)
 			if err != nil {
 				return nil, fmt.Errorf("%w: unknown product tier", ErrInvalidOrder)
@@ -125,7 +125,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		} else if productID != nil {
 			var retail, wholesale int64
 			var availableStock int
-			err := tx.QueryRow(ctx, `SELECT seller_id, retail_price, wholesale_price, stock_quantity, name, oem_number FROM products WHERE id = $1 AND is_active FOR UPDATE`, *productID).
+			err := tx.QueryRow(ctx, `SELECT seller_id, retail_price, wholesale_price, stock_quantity, name, oem_number FROM products WHERE id = $1 AND is_active AND EXISTS (SELECT 1 FROM sellers s WHERE s.id = products.seller_id AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)) FOR UPDATE`, *productID).
 				Scan(&sellerID, &retail, &wholesale, &availableStock, &name, &oem)
 			if err != nil {
 				return nil, fmt.Errorf("%w: unknown product", ErrInvalidOrder)
@@ -165,17 +165,29 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 	// Validate and apply coupon if provided.
 	var discountAmount int64
 	var appliedCoupon *string
+	var couponSeller *uuid.UUID
+	groups := GroupItemsBySeller(items)
 	cleanCode := strings.ToUpper(strings.TrimSpace(input.CouponCode))
 	if cleanCode != "" {
-		c, calcDiscount, err := validateCouponTx(ctx, tx, cleanCode, subtotal)
+		sellerIDs := make([]uuid.UUID, len(groups))
+		bySeller := make(map[uuid.UUID]int64, len(groups))
+		for i, g := range groups {
+			sellerIDs[i], bySeller[g.SellerID] = g.SellerID, g.Subtotal
+		}
+		candidates, err := findCoupons(ctx, tx, cleanCode, sellerIDs, true)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE coupons SET used_count = used_count + 1, updated_at = NOW() WHERE id = $1`, c.ID); err != nil {
+		picked, calcDiscount, err := pickCoupon(candidates, subtotal, bySeller)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE coupons SET used_count = used_count + 1, updated_at = NOW() WHERE id = $1`, picked.coupon.ID); err != nil {
 			return nil, fmt.Errorf("increment coupon usage: %w", err)
 		}
 		discountAmount = calcDiscount
-		appliedCoupon = &c.Code
+		appliedCoupon = &picked.coupon.Code
+		couponSeller = picked.sellerID
 	}
 
 	totalAmount := subtotal - discountAmount
@@ -220,12 +232,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		garageID = &gID
 	}
 
-	groups := GroupItemsBySeller(items)
-	subtotals := make([]int64, len(groups))
-	for i, g := range groups {
-		subtotals[i] = g.Subtotal
-	}
-	discounts := AllocateDiscount(subtotals, discountAmount)
+	discounts := splitDiscount(groups, discountAmount, couponSeller)
 
 	var parentGroupID *uuid.UUID
 	var groupCode string
@@ -303,6 +310,10 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 			}
 		}
 		subDisc := discounts[idx]
+		subCoupon := appliedCoupon
+		if couponSeller != nil && *couponSeller != g.SellerID {
+			subCoupon = nil
+		}
 		subTotal := g.Subtotal - subDisc
 		if subTotal < 0 {
 			subTotal = 0
@@ -310,18 +321,26 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		subTotal += subShip
 
 		var shopName, bankCode, bankName, bankAccNo, bankAccName string
-		var commRate float64
-		_ = tx.QueryRow(ctx, `
-			SELECT shop_name, bank_code, bank_name, bank_account_number, bank_account_name, commission_rate
-			FROM sellers WHERE id = $1
-		`, g.SellerID).Scan(&shopName, &bankCode, &bankName, &bankAccNo, &bankAccName, &commRate)
+		var policy feePolicy
+		if err := tx.QueryRow(ctx, `
+			SELECT s.shop_name, s.bank_code, s.bank_name, s.bank_account_number, s.bank_account_name,
+				s.is_platform_owned, s.fee_mode, s.commission_rate, s.free_until,
+				f.fee_mode, f.default_commission_rate, f.free_from, f.free_until
+			FROM sellers s CROSS JOIN platform_fee_settings f
+			WHERE s.id = $1 AND f.id = 'default'
+		`, g.SellerID).Scan(&shopName, &bankCode, &bankName, &bankAccNo, &bankAccName,
+			&policy.platformOwned, &policy.sellerMode, &policy.sellerRate, &policy.sellerFreeUntil,
+			&policy.defaultMode, &policy.defaultRate, &policy.freeFrom, &policy.freeUntil); err != nil {
+			return nil, fmt.Errorf("load seller fee policy: %w", err)
+		}
+		commRate := effectiveCommissionRate(now, policy)
 		commAmt := ComputeCommission(g.Subtotal-subDisc, commRate)
 
 		if _, err := tx.Exec(
 			ctx, orderQuery,
 			subID, subCode, parentGroupID, g.SellerID, userID, garageID,
 			input.CustomerName, input.Phone, input.Address, input.VINNote, subTotal, shippingMethod,
-			subShip, subDisc, appliedCoupon, commRate, commAmt,
+			subShip, subDisc, subCoupon, commRate, commAmt,
 			input.PaymentMethod, status, paymentExpiresAt, vatJSON, now, now,
 		); err != nil {
 			return nil, fmt.Errorf("insert order header: %w", err)
@@ -366,7 +385,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 			ShippingMethod:   shippingMethod,
 			ShippingFee:      subShip,
 			DiscountAmount:   subDisc,
-			CouponCode:       appliedCoupon,
+			CouponCode:       subCoupon,
 			PaymentMethod:    input.PaymentMethod,
 			Status:           status,
 			PaymentExpiresAt: paymentExpiresAt,
@@ -1112,26 +1131,6 @@ func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverv
 	}, nil
 }
 
-func validateCouponTx(ctx context.Context, tx pgx.Tx, code string, subtotal int64) (*Coupon, int64, error) {
-	var c Coupon
-	query := `
-		SELECT id, code, description, discount_type, discount_value, max_discount, min_order_amount,
-		       usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at
-		FROM coupons
-		WHERE UPPER(code) = UPPER($1)
-		FOR UPDATE
-	`
-	err := tx.QueryRow(ctx, query, code).Scan(
-		&c.ID, &c.Code, &c.Description, &c.DiscountType, &c.DiscountValue, &c.MaxDiscount,
-		&c.MinOrderAmount, &c.UsageLimit, &c.UsedCount, &c.StartsAt, &c.ExpiresAt,
-		&c.IsActive, &c.CreatedAt, &c.UpdatedAt,
-	)
-	if err != nil {
-		return nil, 0, ErrInvalidCoupon
-	}
-	return checkCouponRules(&c, subtotal)
-}
-
 func checkCouponRules(c *Coupon, subtotal int64) (*Coupon, int64, error) {
 	now := time.Now().UTC()
 	if !c.IsActive {
@@ -1165,28 +1164,42 @@ func checkCouponRules(c *Coupon, subtotal int64) (*Coupon, int64, error) {
 	return c, discount, nil
 }
 
-// ValidateCoupon checks whether a coupon code can be applied to the given subtotal.
-func (r *Repository) ValidateCoupon(ctx context.Context, code string, subtotal int64) (*ValidateCouponResult, error) {
-	var c Coupon
-	query := `
-		SELECT id, code, description, discount_type, discount_value, max_discount, min_order_amount,
-		       usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at
-		FROM coupons
-		WHERE UPPER(code) = UPPER($1)
-	`
-	err := r.pool.QueryRow(ctx, query, strings.TrimSpace(code)).Scan(
-		&c.ID, &c.Code, &c.Description, &c.DiscountType, &c.DiscountValue, &c.MaxDiscount,
-		&c.MinOrderAmount, &c.UsageLimit, &c.UsedCount, &c.StartsAt, &c.ExpiresAt,
-		&c.IsActive, &c.CreatedAt, &c.UpdatedAt,
-	)
+// ValidateCoupon previews a code; shop vouchers are priced from the database, not the client.
+func (r *Repository) ValidateCoupon(ctx context.Context, code string, subtotal int64, items []CreateOrderItemInput) (*ValidateCouponResult, error) {
+	bySeller := make(map[uuid.UUID]int64)
+	sellerIDs := make([]uuid.UUID, 0, len(items))
+	for _, it := range items {
+		var sellerID uuid.UUID
+		var price int64
+		err := r.pool.QueryRow(ctx, `
+			SELECT p.seller_id, COALESCE(t.retail_price, p.retail_price)
+			FROM products p
+			LEFT JOIN product_tiers t ON t.product_id = p.id AND t.id = $2
+			WHERE p.id = $1 OR p.id = (SELECT product_id FROM product_tiers WHERE id = $2)
+		`, it.ProductID, it.TierID).Scan(&sellerID, &price)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("price coupon item: %w", err)
+		}
+		if _, seen := bySeller[sellerID]; !seen {
+			sellerIDs = append(sellerIDs, sellerID)
+		}
+		bySeller[sellerID] += price * int64(it.Quantity)
+	}
+	candidates, err := findCoupons(ctx, r.pool, code, sellerIDs, false)
 	if err != nil {
+		return nil, err
+	}
+	if len(candidates) == 0 {
 		return &ValidateCouponResult{Valid: false, Message: "Mã giảm giá không tồn tại"}, nil
 	}
-	_, discount, ruleErr := checkCouponRules(&c, subtotal)
+	picked, discount, ruleErr := pickCoupon(candidates, subtotal, bySeller)
 	if ruleErr != nil {
 		return &ValidateCouponResult{Valid: false, Message: ruleErr.Error()}, nil
 	}
-	return &ValidateCouponResult{Valid: true, DiscountAmount: discount, Coupon: &c}, nil
+	return &ValidateCouponResult{Valid: true, DiscountAmount: discount, Coupon: &picked.coupon}, nil
 }
 
 // ListCoupons returns all coupons (or only active/available ones when activeOnly is true).
@@ -1195,7 +1208,8 @@ func (r *Repository) ListCoupons(ctx context.Context, activeOnly bool) ([]Coupon
 		SELECT id, code, description, discount_type, discount_value, max_discount, min_order_amount,
 		       usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at
 		FROM coupons
-		WHERE ($1 = FALSE OR (is_active = TRUE AND (expires_at IS NULL OR expires_at > NOW()) AND (usage_limit = 0 OR used_count < usage_limit)))
+		WHERE seller_id IS NULL
+		  AND ($1 = FALSE OR (is_active = TRUE AND (expires_at IS NULL OR expires_at > NOW()) AND (usage_limit = 0 OR used_count < usage_limit)))
 		ORDER BY created_at DESC
 	`
 	rows, err := r.pool.Query(ctx, query, activeOnly)
@@ -1272,7 +1286,7 @@ func (r *Repository) UpdateCoupon(ctx context.Context, id uuid.UUID, in UpsertCo
 
 // DeleteCoupon deletes a coupon by ID.
 func (r *Repository) DeleteCoupon(ctx context.Context, id uuid.UUID) error {
-	tag, err := r.pool.Exec(ctx, `DELETE FROM coupons WHERE id = $1`, id)
+	tag, err := r.pool.Exec(ctx, `DELETE FROM coupons WHERE id = $1 AND seller_id IS NULL`, id)
 	if err != nil {
 		return fmt.Errorf("delete coupon: %w", err)
 	}

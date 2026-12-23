@@ -165,6 +165,13 @@ export default function SupportChatWidget() {
           window.dispatchEvent(new CustomEvent("rma_update", { detail: data.rma_update }));
           return;
         }
+        // Refresh auth profile and notify immediately when admin approves/updates seller status.
+        if (data?.type === "seller_update" && data?.seller_update) {
+          toast.info(data.seller_update.message);
+          fetchUser().catch(() => {});
+          window.dispatchEvent(new CustomEvent("seller_update", { detail: data.seller_update }));
+          return;
+        }
 
         if (data?.type !== "message" || !data?.message) return;
         const msg = data.message as SupportMessage;
@@ -264,7 +271,7 @@ export default function SupportChatWidget() {
   };
 
   return (
-    <div className="fixed bottom-24 md:bottom-5 right-5 z-40">
+    <div className={`fixed bottom-24 md:bottom-5 right-5 ${open ? "z-[60]" : "z-40"}`}>
       {open ? (
         <div
           className={`${

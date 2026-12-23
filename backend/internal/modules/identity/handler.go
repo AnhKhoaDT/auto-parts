@@ -272,6 +272,32 @@ func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// RegisterSellerAuthRoutes binds the dedicated Seller Center login endpoint.
+func (h *Handler) RegisterSellerAuthRoutes(r chi.Router) {
+	limiter := httpx.RateLimit(15, time.Minute)
+	r.With(limiter).Post("/login", h.SellerLogin)
+}
+
+// SellerLogin authenticates approved seller accounts for the Seller Center portal.
+func (h *Handler) SellerLogin(w http.ResponseWriter, r *http.Request) {
+	var in LoginInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
+		return
+	}
+	tokens, err := h.svc.Login(r.Context(), in)
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Incorrect email or password")
+		return
+	}
+	if tokens.User.Role != RoleSeller {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_PENDING_OR_FORBIDDEN", "Seller account is pending approval or not registered as a seller")
+		return
+	}
+	h.setAdminAuthCookies(w, tokens)
+	httpx.JSON(w, http.StatusOK, map[string]any{"user": tokens.User})
+}
+
 // AdminRefresh verifies admin refresh token and issues fresh admin session cookies.
 func (h *Handler) AdminRefresh(w http.ResponseWriter, r *http.Request) {
 	rawToken := ""
@@ -292,8 +318,8 @@ func (h *Handler) AdminRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if tokens.User.Role != RoleAdmin {
-		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only ADMIN can refresh admin session")
+	if tokens.User.Role != RoleAdmin && tokens.User.Role != RoleSeller {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only ADMIN or SELLER can refresh portal session")
 		return
 	}
 

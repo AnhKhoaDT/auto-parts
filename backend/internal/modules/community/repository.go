@@ -169,7 +169,7 @@ func (r *Repository) GetPostBySlug(ctx context.Context, slug, visitorKey string)
 		pQuery := `
 			SELECT id, name, slug, oem_number, retail_price, image_url
 			FROM products
-			WHERE id = ANY($1) AND is_active = TRUE
+			WHERE id = ANY($1) AND is_active = TRUE AND EXISTS (SELECT 1 FROM sellers s WHERE s.id = products.seller_id AND (s.approval_status = 'APPROVED' OR s.is_platform_owned))
 		`
 		if pRows, err := r.pool.Query(ctx, pQuery, p.RecommendedProductIDs); err == nil {
 			defer pRows.Close()

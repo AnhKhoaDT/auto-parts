@@ -33,13 +33,33 @@ type Store interface {
 	ListSellerOrders(ctx context.Context, sellerID uuid.UUID, status string) ([]SellerOrder, error)
 	GetSellerOrderByCode(ctx context.Context, sellerID uuid.UUID, code string) (*SellerOrder, error)
 	UpdateSellerOrderStatus(ctx context.Context, sellerID uuid.UUID, code, newStatus string) (*SellerOrder, error)
+	UpdateCommissionRate(ctx context.Context, sellerID uuid.UUID, rate float64) (*Seller, error)
+	ListSellerCoupons(ctx context.Context, sellerID uuid.UUID) ([]SellerCoupon, error)
+	CreateSellerCoupon(ctx context.Context, sellerID uuid.UUID, in UpsertSellerCouponInput) (*SellerCoupon, error)
+	UpdateSellerCoupon(ctx context.Context, sellerID, couponID uuid.UUID, in UpsertSellerCouponInput) (*SellerCoupon, error)
+	DeleteSellerCoupon(ctx context.Context, sellerID, couponID uuid.UUID) error
+	GetFeeSettings(ctx context.Context) (*FeeSettings, error)
+	UpdateFeeSettings(ctx context.Context, in UpdateFeeSettingsInput) (*FeeSettings, error)
+	GetSellerDetail(ctx context.Context, sellerID uuid.UUID) (*SellerDetail, error)
+	AdminUpdateSeller(ctx context.Context, sellerID uuid.UUID, in AdminUpdateSellerInput) (*SellerDetail, error)
+	DeleteSeller(ctx context.Context, sellerID uuid.UUID) (*Seller, error)
+	RegisterWithAccount(ctx context.Context, in RegisterSellerInput, passwordHash string) (*Seller, error)
 }
+
+// SellerEventHook broadcasts seller onboarding and approval events to notifications/SSE.
+type SellerEventHook func(ctx context.Context, eventType string, s *Seller)
 
 // Service implements business rules for seller onboarding and portal management.
 type Service struct {
-	repo   Store
-	audit  *audit.Service
-	mailer NotificationMailer
+	repo    Store
+	audit   *audit.Service
+	mailer  NotificationMailer
+	onEvent SellerEventHook
+}
+
+// SetEventHook attaches an optional realtime notification callback.
+func (s *Service) SetEventHook(hook SellerEventHook) {
+	s.onEvent = hook
 }
 
 // NewService constructs a seller Service.
@@ -56,7 +76,26 @@ func (s *Service) Apply(ctx context.Context, userID uuid.UUID, in ApplySellerInp
 	if err := validateApplyInput(&in); err != nil {
 		return nil, err
 	}
-	return s.repo.Apply(ctx, userID, in)
+	created, err := s.repo.Apply(ctx, userID, in)
+	if err != nil {
+		return nil, err
+	}
+	if s.audit != nil {
+		s.audit.Log(audit.CreateLogInput{
+			ActorID:     &userID,
+			ActorRole:   "CUSTOMER",
+			Action:      "SELLER_APPLY",
+			EntityType:  "SELLER",
+			EntityID:    created.ID.String(),
+			Description: "New seller application: " + created.ShopName,
+			Metadata:    map[string]any{"shop_name": created.ShopName},
+			Status:      "SUCCESS",
+		})
+	}
+	if s.onEvent != nil {
+		s.onEvent(ctx, "APPLIED", created)
+	}
+	return created, nil
 }
 
 func (s *Service) GetByUserID(ctx context.Context, userID uuid.UUID) (*Seller, error) {
@@ -107,6 +146,9 @@ func (s *Service) UpdateStatus(ctx context.Context, actorID uuid.UUID, actorEmai
 			slog.Warn("failed to send seller status email", "seller_id", updated.ID, "error", mailErr)
 		}
 	}
+	if s.onEvent != nil {
+		s.onEvent(ctx, "STATUS_CHANGED", updated)
+	}
 	return updated, nil
 }
 
@@ -142,4 +184,131 @@ func (s *Service) GetOrderByCode(ctx context.Context, sellerID uuid.UUID, code s
 
 func (s *Service) UpdateOrderStatus(ctx context.Context, sellerID uuid.UUID, code, status string) (*SellerOrder, error) {
 	return s.repo.UpdateSellerOrderStatus(ctx, sellerID, code, status)
+}
+
+func (s *Service) UpdateCommissionRate(ctx context.Context, actorID uuid.UUID, actorEmail string, sellerID uuid.UUID, rate float64) (*Seller, error) {
+	if rate < 0 || rate > 50 {
+		return nil, fmt.Errorf("%w: commission_rate must be between 0 and 50", ErrInvalidInput)
+	}
+	updated, err := s.repo.UpdateCommissionRate(ctx, sellerID, rate)
+	if err != nil {
+		return nil, err
+	}
+	if s.audit != nil {
+		s.audit.Log(audit.CreateLogInput{
+			ActorID:     &actorID,
+			ActorEmail:  actorEmail,
+			ActorRole:   "ADMIN",
+			Action:      "SELLER_COMMISSION_UPDATE",
+			EntityType:  "SELLER",
+			EntityID:    updated.ID.String(),
+			Description: fmt.Sprintf("Updated commission rate to %.2f%%", rate),
+			Metadata:    map[string]any{"commission_rate": rate, "shop_name": updated.ShopName},
+			Status:      "SUCCESS",
+		})
+	}
+	return updated, nil
+}
+
+func (s *Service) ListCoupons(ctx context.Context, sellerID uuid.UUID) ([]SellerCoupon, error) {
+	return s.repo.ListSellerCoupons(ctx, sellerID)
+}
+
+func (s *Service) CreateCoupon(ctx context.Context, sellerID uuid.UUID, in UpsertSellerCouponInput) (*SellerCoupon, error) {
+	if err := validateCouponInput(&in); err != nil {
+		return nil, err
+	}
+	return s.repo.CreateSellerCoupon(ctx, sellerID, in)
+}
+
+func (s *Service) UpdateCoupon(ctx context.Context, sellerID, couponID uuid.UUID, in UpsertSellerCouponInput) (*SellerCoupon, error) {
+	if err := validateCouponInput(&in); err != nil {
+		return nil, err
+	}
+	return s.repo.UpdateSellerCoupon(ctx, sellerID, couponID, in)
+}
+
+func (s *Service) DeleteCoupon(ctx context.Context, sellerID, couponID uuid.UUID) error {
+	return s.repo.DeleteSellerCoupon(ctx, sellerID, couponID)
+}
+
+func (s *Service) GetFeeSettings(ctx context.Context) (*FeeSettings, error) {
+	return s.repo.GetFeeSettings(ctx)
+}
+
+func (s *Service) UpdateFeeSettings(ctx context.Context, actorID uuid.UUID, actorEmail string, in UpdateFeeSettingsInput) (*FeeSettings, error) {
+	if err := validateFeeSettings(&in); err != nil {
+		return nil, err
+	}
+	updated, err := s.repo.UpdateFeeSettings(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if s.audit != nil {
+		s.audit.Log(audit.CreateLogInput{
+			ActorID:     &actorID,
+			ActorEmail:  actorEmail,
+			ActorRole:   "ADMIN",
+			Action:      "PLATFORM_FEE_SETTINGS_UPDATE",
+			EntityType:  "SYSTEM",
+			EntityID:    "platform_fee_settings",
+			Description: "Updated global seller fee settings to " + updated.FeeMode,
+			Metadata: map[string]any{
+				"fee_mode":                updated.FeeMode,
+				"default_commission_rate": updated.DefaultCommissionRate,
+				"default_monthly_fee":     updated.DefaultMonthlyFee,
+			},
+			Status: "SUCCESS",
+		})
+	}
+	return updated, nil
+}
+
+func (s *Service) GetSellerDetail(ctx context.Context, sellerID uuid.UUID) (*SellerDetail, error) {
+	return s.repo.GetSellerDetail(ctx, sellerID)
+}
+
+func (s *Service) AdminUpdateSeller(ctx context.Context, actorID uuid.UUID, actorEmail string, sellerID uuid.UUID, in AdminUpdateSellerInput) (*SellerDetail, error) {
+	updated, err := s.repo.AdminUpdateSeller(ctx, sellerID, in)
+	if err != nil {
+		return nil, err
+	}
+	if s.audit != nil {
+		s.audit.Log(audit.CreateLogInput{
+			ActorID:     &actorID,
+			ActorEmail:  actorEmail,
+			ActorRole:   "ADMIN",
+			Action:      "SELLER_UPDATE",
+			EntityType:  "SELLER",
+			EntityID:    sellerID.String(),
+			Description: "Updated seller profile: " + updated.ShopName,
+			Metadata:    map[string]any{"shop_name": updated.ShopName, "fee_mode": updated.FeeMode, "commission_rate": updated.CommissionRate},
+			Status:      "SUCCESS",
+		})
+	}
+	return updated, nil
+}
+
+func (s *Service) DeleteSeller(ctx context.Context, actorID uuid.UUID, actorEmail string, sellerID uuid.UUID) error {
+	deleted, err := s.repo.DeleteSeller(ctx, sellerID)
+	if err != nil {
+		return err
+	}
+	if s.audit != nil {
+		s.audit.Log(audit.CreateLogInput{
+			ActorID:     &actorID,
+			ActorEmail:  actorEmail,
+			ActorRole:   "ADMIN",
+			Action:      "SELLER_DELETE",
+			EntityType:  "SELLER",
+			EntityID:    sellerID.String(),
+			Description: "Deleted seller: " + deleted.ShopName,
+			Metadata:    map[string]any{"code": deleted.Code, "shop_name": deleted.ShopName},
+			Status:      "SUCCESS",
+		})
+	}
+	if s.onEvent != nil {
+		s.onEvent(ctx, "DELETED", deleted)
+	}
+	return nil
 }

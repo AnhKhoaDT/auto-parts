@@ -117,6 +117,31 @@ func main() {
 	sellerRepo := seller.NewRepository(pool)
 	sellerSvc := seller.NewService(sellerRepo, auditSvc)
 	sellerSvc.SetMailer(smtpMailer)
+	sellerSvc.SetEventHook(func(ctx context.Context, eventType string, s *seller.Seller) {
+		var uid uuid.UUID
+		if s.UserID != nil {
+			uid = *s.UserID
+		}
+		var title, msg string
+		switch eventType {
+		case "APPLIED":
+			title = "Hồ sơ đăng ký bán hàng mới"
+			msg = s.ShopName + " vừa gửi hồ sơ mở gian hàng, đang chờ duyệt."
+		case "STATUS_CHANGED":
+			title = "Cập nhật trạng thái gian hàng"
+			msg = s.ShopName + " đã chuyển sang trạng thái: " + s.ApprovalStatus
+		case "DELETED":
+			title = "Gian hàng đã bị xóa"
+			msg = s.ShopName + " đã bị xóa khỏi hệ thống."
+		default:
+			return
+		}
+		_, _ = pool.Exec(ctx,
+			`INSERT INTO admin_notifications (type, title, message, link_tab) VALUES ('seller', $1, $2, 'sellers')`,
+			title, msg,
+		)
+		chatSvc.Hub().PublishSellerUpdate(uid, s.ID.String(), s.ShopName, s.ApprovalStatus, msg)
+	})
 	sellerHandler := seller.NewHandler(sellerSvc)
 
 	var llmClient aisearch.LLMClient
@@ -175,6 +200,9 @@ func main() {
 		quoteHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		aiSearchHandler.RegisterRoutes(api, optionalAuth)
 		if cfg.EnableSellerMarketplace {
+			api.Route("/seller/auth", func(sa chi.Router) {
+				identityHandler.RegisterSellerAuthRoutes(sa)
+			})
 			sellerHandler.RegisterPublicRoutes(api, authMiddleware)
 			sellerHandler.RegisterSellerPortalRoutes(api, authMiddleware, mediaHandler.UploadSellerMedia)
 			if cfg.EnableMultiPartyChat {

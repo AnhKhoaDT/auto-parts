@@ -27,6 +27,9 @@ export default function DangNhapPage() {
         if (res.user.role === "ADMIN") {
           setAdmin(res.user);
           router.replace("/");
+        } else if (res.user.role === "SELLER") {
+          setAdmin(res.user);
+          router.replace("/");
         }
       })
       .catch(() => {});

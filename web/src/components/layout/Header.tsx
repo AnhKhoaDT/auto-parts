@@ -174,6 +174,21 @@ export default function Header({
           </div>
 
           <div className="flex min-w-0 items-center gap-4 text-[11px]">
+            {user?.role === "SELLER" ? (
+              <a
+                href={`${process.env.NEXT_PUBLIC_ADMIN_URL || "http://localhost:3001"}/seller/dang-nhap`}
+                className="shrink-0 font-bold text-amber-400 hover:text-amber-300 transition"
+              >
+                {dict.storefrontSeller.sellerCenter}
+              </a>
+            ) : (
+              <Link
+                href="/ban-hang/dang-ky"
+                className="shrink-0 font-bold text-amber-400 hover:text-amber-300 transition"
+              >
+                {dict.storefrontSeller.becomeSeller}
+              </Link>
+            )}
             <span className="hidden sm:inline text-slate-400">
               {siteSettings?.working_hours || dict.topBar.workingHours}
             </span>

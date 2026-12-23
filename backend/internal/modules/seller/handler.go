@@ -7,6 +7,7 @@ import (
 
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/httpx"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -26,6 +27,7 @@ func NewHandler(svc *Service) *Handler {
 func (h *Handler) RegisterPublicRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler) {
 	r.Route("/sellers", func(sr chi.Router) {
 		sr.Get("/{slug}", h.GetPublicShop)
+		sr.With(httpx.RateLimit(10, time.Minute)).Post("/register", h.Register)
 		sr.Group(func(authed chi.Router) {
 			authed.Use(authMiddleware)
 			authed.Post("/apply", h.Apply)
@@ -39,7 +41,13 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 	r.Group(func(admin chi.Router) {
 		admin.Use(authMiddleware, authz.RequireRole("ADMIN"))
 		admin.Get("/sellers", h.ListAdmin)
+		admin.Get("/sellers/fee-settings", h.GetFeeSettings)
+		admin.Put("/sellers/fee-settings", h.UpdateFeeSettings)
+		admin.Get("/sellers/{id}", h.GetSellerDetail)
+		admin.Put("/sellers/{id}", h.AdminUpdateSeller)
+		admin.Delete("/sellers/{id}", h.DeleteSeller)
 		admin.Patch("/sellers/{id}/status", h.UpdateStatus)
+		admin.Patch("/sellers/{id}/commission", h.UpdateCommission)
 	})
 }
 
@@ -54,6 +62,10 @@ func (h *Handler) RegisterSellerPortalRoutes(r chi.Router, authMiddleware func(h
 		sr.Get("/orders", h.ListOrders)
 		sr.Get("/orders/{code}", h.GetOrder)
 		sr.Patch("/orders/{code}/status", h.UpdateOrderStatus)
+		sr.Get("/coupons", h.ListCoupons)
+		sr.Post("/coupons", h.CreateCoupon)
+		sr.Put("/coupons/{id}", h.UpdateCoupon)
+		sr.Delete("/coupons/{id}", h.DeleteCoupon)
 		if uploadHandler != nil {
 			sr.Post("/upload", uploadHandler)
 		}
@@ -67,6 +79,20 @@ func (h *Handler) GetPublicShop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, resp)
+}
+
+func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
+	var in RegisterSellerInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_BODY", "Invalid JSON payload")
+		return
+	}
+	s, err := h.service.Register(r.Context(), in)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, s)
 }
 
 func (h *Handler) Apply(w http.ResponseWriter, r *http.Request) {
@@ -238,6 +264,191 @@ func (h *Handler) GetOrder(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, o)
 }
 
+func (h *Handler) GetFeeSettings(w http.ResponseWriter, r *http.Request) {
+	fs, err := h.service.GetFeeSettings(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, fs)
+}
+
+func (h *Handler) UpdateFeeSettings(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	var in UpdateFeeSettingsInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_BODY", "Invalid JSON payload")
+		return
+	}
+	fs, err := h.service.UpdateFeeSettings(r.Context(), actor.ID, actor.Email, in)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, fs)
+}
+
+func (h *Handler) GetSellerDetail(w http.ResponseWriter, r *http.Request) {
+	sellerID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_ID", "Invalid seller id")
+		return
+	}
+	d, err := h.service.GetSellerDetail(r.Context(), sellerID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, d)
+}
+
+func (h *Handler) AdminUpdateSeller(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	sellerID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_ID", "Invalid seller id")
+		return
+	}
+	var in AdminUpdateSellerInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_BODY", "Invalid JSON payload")
+		return
+	}
+	d, err := h.service.AdminUpdateSeller(r.Context(), actor.ID, actor.Email, sellerID, in)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, d)
+}
+
+func (h *Handler) DeleteSeller(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	sellerID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_ID", "Invalid seller id")
+		return
+	}
+	if err := h.service.DeleteSeller(r.Context(), actor.ID, actor.Email, sellerID); err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
+func (h *Handler) UpdateCommission(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
+	}
+	sellerID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_ID", "Invalid seller id")
+		return
+	}
+	var in struct {
+		CommissionRate float64 `json:"commission_rate"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_BODY", "Invalid JSON payload")
+		return
+	}
+	updated, err := h.service.UpdateCommissionRate(r.Context(), actor.ID, actor.Email, sellerID, in.CommissionRate)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, updated)
+}
+
+func (h *Handler) ListCoupons(w http.ResponseWriter, r *http.Request) {
+	sellerID, err := authz.GetSellerID(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NOT_APPROVED", "Approved seller required")
+		return
+	}
+	items, err := h.service.ListCoupons(r.Context(), sellerID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) CreateCoupon(w http.ResponseWriter, r *http.Request) {
+	sellerID, err := authz.GetSellerID(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NOT_APPROVED", "Approved seller required")
+		return
+	}
+	var in UpsertSellerCouponInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_BODY", "Invalid JSON payload")
+		return
+	}
+	c, err := h.service.CreateCoupon(r.Context(), sellerID, in)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, c)
+}
+
+func (h *Handler) UpdateCoupon(w http.ResponseWriter, r *http.Request) {
+	sellerID, err := authz.GetSellerID(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NOT_APPROVED", "Approved seller required")
+		return
+	}
+	couponID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_ID", "Invalid coupon id")
+		return
+	}
+	var in UpsertSellerCouponInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_BODY", "Invalid JSON payload")
+		return
+	}
+	c, err := h.service.UpdateCoupon(r.Context(), sellerID, couponID, in)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, c)
+}
+
+func (h *Handler) DeleteCoupon(w http.ResponseWriter, r *http.Request) {
+	sellerID, err := authz.GetSellerID(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NOT_APPROVED", "Approved seller required")
+		return
+	}
+	couponID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_ID", "Invalid coupon id")
+		return
+	}
+	if err := h.service.DeleteCoupon(r.Context(), sellerID, couponID); err != nil {
+		writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
 func (h *Handler) UpdateOrderStatus(w http.ResponseWriter, r *http.Request) {
 	sellerID, err := authz.GetSellerID(r.Context())
 	if err != nil {
@@ -261,12 +472,16 @@ func writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidInput):
 		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_INPUT", err.Error())
+	case errors.Is(err, ErrEmailExists):
+		httpx.Error(w, http.StatusConflict, "ERR_EMAIL_EXISTS", err.Error())
 	case errors.Is(err, ErrAlreadyApplied):
 		httpx.Error(w, http.StatusConflict, "ERR_SELLER_ALREADY_APPLIED", err.Error())
 	case errors.Is(err, ErrNotFound):
 		httpx.Error(w, http.StatusNotFound, "ERR_NOT_FOUND", err.Error())
 	case errors.Is(err, ErrForbidden):
 		httpx.Error(w, http.StatusForbidden, "ERR_FORBIDDEN", err.Error())
+	case errors.Is(err, ErrCannotDeletePlatform), errors.Is(err, ErrSellerHasOrders), errors.Is(err, ErrSellerHasProducts):
+		httpx.Error(w, http.StatusConflict, "ERR_SELLER_DELETE_CONFLICT", err.Error())
 	case errors.Is(err, ErrInvalidStatus):
 		httpx.Error(w, http.StatusBadRequest, "ERR_INVALID_STATUS_TRANSITION", err.Error())
 	default:

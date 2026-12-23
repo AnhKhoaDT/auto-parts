@@ -113,6 +113,9 @@ type Product struct {
 	BrandName         string    `json:"brand_name,omitempty"`
 	CategoryID        uuid.UUID `json:"category_id"`
 	CategoryName      string    `json:"category_name,omitempty"`
+	SellerID          uuid.UUID `json:"seller_id,omitempty"`
+	SellerName        string    `json:"seller_name,omitempty"`
+	SellerSlug        string    `json:"seller_slug,omitempty"`
 	Grade             string    `json:"grade"`
 	RetailPrice       int64     `json:"retail_price"`
 	WholesalePrice    int64     `json:"wholesale_price"`

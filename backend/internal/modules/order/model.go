@@ -181,8 +181,9 @@ type UpsertCouponInput struct {
 
 // ValidateCouponInput defines payload for checking a coupon against an order subtotal.
 type ValidateCouponInput struct {
-	Code     string `json:"code"`
-	Subtotal int64  `json:"subtotal"`
+	Code     string                 `json:"code"`
+	Subtotal int64                  `json:"subtotal"`
+	Items    []CreateOrderItemInput `json:"items"`
 }
 
 // ValidateCouponResult returns the computed discount when a coupon is valid.
