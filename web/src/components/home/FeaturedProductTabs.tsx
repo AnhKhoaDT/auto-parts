@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, PackageCheck } from "lucide-react";
+import { Check, CheckCircle2, PackageCheck, Zap } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { Product as ApiProduct } from "@/lib/api";
+import type { CartItem } from "@/features/cart/useCart";
 
-interface DisplayProduct {
+export interface DisplayProduct {
   id: string;
   slug: string;
   oem: string;
@@ -18,120 +19,43 @@ interface DisplayProduct {
   warrantyMonths: number;
   compatible: string;
   tab: string;
+  raw?: ApiProduct;
 }
 
 interface FeaturedProductTabsProps {
   dict: ReturnType<typeof getDictionary>;
-  onAddToCart: () => void;
+  onAddToCart: (product: DisplayProduct, sourceEl?: HTMLElement | null) => void;
+  onBuyNow?: (product: DisplayProduct) => void;
   apiProducts?: ApiProduct[];
+  cartItems?: CartItem[];
+  isLoading?: boolean;
 }
 
-// FeaturedProductTabs renders tabbed products in a crisp light e-commerce layout.
+// FeaturedProductTabs renders tabbed API products in a crisp light e-commerce layout.
 export default function FeaturedProductTabs({
   dict,
   onAddToCart,
+  onBuyNow,
   apiProducts,
+  cartItems,
+  isLoading = false,
 }: FeaturedProductTabsProps) {
   const [activeTab, setActiveTab] = useState<"COMPATIBLE" | "MAINTENANCE" | "WHOLESALE">("COMPATIBLE");
 
-  const sampleProducts: DisplayProduct[] = [
-    {
-      id: "1",
-      slug: "bo-ma-phanh-truoc-denso-japan-04465-0d150",
-      oem: "04465-0D150",
-      name: "Bộ Má Phanh Trước Denso Japan Chuẩn OEM",
-      brand: "Denso Japan",
-      grade: "OEM",
-      price: 450000,
-      originalPrice: 580000,
-      warrantyMonths: 12,
-      compatible: "Toyota Vios, Yaris (2014 - 2023)",
-      tab: "COMPATIBLE",
-    },
-    {
-      id: "2",
-      slug: "bugi-iridium-chan-dai-denso-sc20hr11",
-      oem: "17801-0Y040",
-      name: "Lọc Gió Động Cơ Bosch High-Flow Chống Ẩm",
-      brand: "Bosch Germany",
-      grade: "AFTERMARKET",
-      price: 180000,
-      originalPrice: 240000,
-      warrantyMonths: 6,
-      compatible: "Toyota Vios, Altis (2016 - 2023)",
-      tab: "MAINTENANCE",
-    },
-    {
-      id: "3",
-      slug: "bugi-iridium-chan-dai-denso-sc20hr11",
-      oem: "90919-01253",
-      name: "Bugi Iridium Chân Dài Denso SC20HR11",
-      brand: "Denso Japan",
-      grade: "OEM",
-      price: 220000,
-      originalPrice: 280000,
-      warrantyMonths: 24,
-      compatible: "Toyota Vios, Corolla Cross, Altis",
-      tab: "MAINTENANCE",
-    },
-    {
-      id: "4",
-      slug: "bo-ma-phanh-truoc-denso-japan-04465-0d150",
-      oem: "48510-0D590",
-      name: "Cặp Phuộc Nhún Giảm Xóc Trước KYB Excel-G Gas",
-      brand: "KYB Japan",
-      grade: "OEM",
-      price: 1650000,
-      originalPrice: 1950000,
-      warrantyMonths: 18,
-      compatible: "Toyota Vios (2018 - 2023)",
-      tab: "WHOLESALE",
-    },
-    {
-      id: "5",
-      slug: "bo-ma-phanh-truoc-denso-japan-04465-0d150",
-      oem: "08880-83389",
-      name: "Dầu Động Cơ Motul 8100 X-cess Gen2 5W-40 (4L)",
-      brand: "Motul France",
-      grade: "AFTERMARKET",
-      price: 950000,
-      originalPrice: 1150000,
-      warrantyMonths: 6,
-      compatible: "Động cơ xăng & diesel phổ thông",
-      tab: "MAINTENANCE",
-    },
-    {
-      id: "6",
-      slug: "bo-ma-phanh-truoc-denso-japan-04465-0d150",
-      oem: "88310-0D330",
-      name: "Lốc Lạnh Máy Nén Điều Hòa Denso 10S11C Chuẩn Hãng",
-      brand: "Denso Japan",
-      grade: "OEM",
-      price: 4850000,
-      originalPrice: 5600000,
-      warrantyMonths: 18,
-      compatible: "Toyota Vios, Yaris (2018 - 2022)",
-      tab: "WHOLESALE",
-    },
-  ];
-
-  // Convert API products when available
-  const displayList: DisplayProduct[] =
-    apiProducts && apiProducts.length > 0
-      ? apiProducts.map((p, idx) => ({
-          id: p.id,
-          slug: p.slug,
-          oem: p.oem_number,
-          name: p.name,
-          brand: p.brand_name || "OEM Parts",
-          grade: p.grade === "OEM_GENUINE" ? "OEM" : p.grade === "AFTERMARKET_PREMIUM" ? "AFTERMARKET" : "GENUINE",
-          price: p.retail_price,
-          originalPrice: Math.round(p.retail_price * 1.22),
-          warrantyMonths: p.warranty_months,
-          compatible: "Toyota Vios, Corolla Cross, City, Mazda 3",
-          tab: idx % 3 === 0 ? "COMPATIBLE" : idx % 3 === 1 ? "MAINTENANCE" : "WHOLESALE",
-        }))
-      : sampleProducts;
+  const displayList: DisplayProduct[] = (apiProducts ?? []).map((p, idx) => ({
+    id: p.id,
+    slug: p.slug,
+    oem: p.oem_number,
+    name: p.name,
+    brand: p.brand_name || "OEM Parts",
+    grade: p.grade === "OEM_GENUINE" ? "OEM" : p.grade === "AFTERMARKET_PREMIUM" ? "AFTERMARKET" : "GENUINE",
+    price: p.retail_price,
+    originalPrice: p.original_price && p.original_price > p.retail_price ? p.original_price : 0,
+    warrantyMonths: p.warranty_months,
+    compatible: p.category_name || dict.featured.defaultCompatible,
+    tab: idx % 3 === 0 ? "COMPATIBLE" : idx % 3 === 1 ? "MAINTENANCE" : "WHOLESALE",
+    raw: p,
+  }));
 
   const formatVnd = (amount: number) => {
     return new Intl.NumberFormat("vi-VN").format(amount) + " đ";
@@ -154,49 +78,60 @@ export default function FeaturedProductTabs({
           </p>
         </div>
 
-        {/* Product Filter Tabs */}
-        <div className="flex gap-2">
+        {/* Product Filter Underline Tabs */}
+        <div className="flex gap-5 border-b border-slate-200 max-w-full overflow-x-auto overflow-y-hidden scroll-fade">
           <button
             type="button"
             onClick={() => setActiveTab("COMPATIBLE")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 transition ${
               activeTab === "COMPATIBLE"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+                ? "border-sky-600 text-sky-700"
+                : "border-transparent text-slate-500 hover:text-slate-900"
             }`}
           >
-            Chuẩn xe đang chọn
+            {dict.featured.tabCompatible}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("MAINTENANCE")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 transition ${
               activeTab === "MAINTENANCE"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+                ? "border-sky-600 text-sky-700"
+                : "border-transparent text-slate-500 hover:text-slate-900"
             }`}
           >
-            Bảo dưỡng định kỳ
+            {dict.featured.tabMaintenance}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("WHOLESALE")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 transition ${
               activeTab === "WHOLESALE"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+                ? "border-sky-600 text-sky-700"
+                : "border-transparent text-slate-500 hover:text-slate-900"
             }`}
           >
-            Bán chạy cho Gara
+            {dict.featured.tabWholesale}
           </button>
         </div>
       </div>
 
+      {isLoading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-64 rounded-lg bg-white border border-slate-200 animate-pulse p-4" />
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-lg p-8 text-center text-xs text-slate-500">
+          {dict.featured.empty}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {filtered.map((p) => (
           <div
             key={p.id}
-            className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between hover:border-sky-500 hover:shadow-md transition shadow-xs"
+            className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between hover:border-slate-400 transition"
           >
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
@@ -213,12 +148,25 @@ export default function FeaturedProductTabs({
                     ? dict.featured.genuine
                     : p.grade === "OEM"
                     ? dict.featured.oem
-                    : "Aftermarket"}
+                    : dict.featured.aftermarket}
                 </span>
-                <span className="text-[10px] font-mono text-slate-400">
+                <span className="text-[10px] font-mono text-slate-500">
                   OEM: {p.oem}
                 </span>
               </div>
+
+              {p.raw?.image_url && (
+                <Link
+                  href={`/phu-tung/${p.slug}`}
+                  className="block mb-3 aspect-[4/3] rounded-lg overflow-hidden bg-slate-50 border border-slate-100"
+                >
+                  <img
+                    src={p.raw.image_url}
+                    alt={p.name}
+                    className="w-full h-full object-contain"
+                  />
+                </Link>
+              )}
 
               <Link href={`/phu-tung/${p.slug}`}>
                 <h3 className="font-bold text-slate-900 text-sm mb-1 leading-snug line-clamp-2 hover:text-sky-600 transition">
@@ -237,8 +185,17 @@ export default function FeaturedProductTabs({
                     {dict.featured.compatible.replace("{vehicles}", p.compatible)}
                   </span>
                 </div>
-                <div className="text-slate-500 text-[10px]">
-                  {dict.featured.warranty.replace("{months}", p.warrantyMonths.toString())}
+                <div className="text-slate-500 text-[10px] flex items-center justify-between gap-2">
+                  <span>{dict.featured.warranty.replace("{months}", p.warrantyMonths.toString())}</span>
+                  <span
+                    className={`font-bold ${
+                      (p.raw?.stock_quantity ?? 0) > 0 ? "text-emerald-700" : "text-rose-600"
+                    }`}
+                  >
+                    {(p.raw?.stock_quantity ?? 0) > 0
+                      ? dict.featured.stockLeft.replace("{qty}", String(p.raw?.stock_quantity ?? 0))
+                      : dict.featured.outOfStock}
+                  </span>
                 </div>
               </div>
             </div>
@@ -248,23 +205,58 @@ export default function FeaturedProductTabs({
                 <span className="text-base font-black text-sky-700">
                   {formatVnd(p.price)}
                 </span>
-                <span className="text-xs text-slate-400 line-through">
-                  {formatVnd(p.originalPrice)}
-                </span>
+                {p.originalPrice > p.price && (
+                  <span className="text-xs text-slate-500 line-through">
+                    {formatVnd(p.originalPrice)}
+                  </span>
+                )}
               </div>
 
-              <button
-                type="button"
-                onClick={onAddToCart}
-                className="w-full min-h-[42px] bg-slate-900 hover:bg-sky-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs active:scale-[0.98]"
-              >
-                <PackageCheck className="h-4 w-4" />
-                <span>{dict.featured.addToCart}</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                {(() => {
+                  const targetId = p.raw?.id ?? p.id;
+                  const inCartItem = cartItems?.find((i) => i.id === targetId);
+                  return (
+                    <button
+                      type="button"
+                      disabled={(p.raw?.stock_quantity ?? 1) <= 0}
+                      onClick={(e) => onAddToCart(p, e.currentTarget)}
+                      className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
+                        inCartItem
+                          ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                          : "bg-slate-900 hover:bg-slate-800 text-white"
+                      }`}
+                    >
+                      {inCartItem ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">
+                            {dict.catalogPage.added} ({inCartItem.quantity})
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{dict.featured.addToCart}</span>
+                        </>
+                      )}
+                    </button>
+                  );
+                })()}
+                <button
+                  type="button"
+                  onClick={() => (onBuyNow ? onBuyNow(p) : onAddToCart(p))}
+                  className="min-h-[44px] px-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs active:scale-[0.98]"
+                >
+                  <Zap className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{dict.featured.buyNow}</span>
+                </button>
+              </div>
             </div>
           </div>
         ))}
       </div>
+      )}
     </section>
   );
 }

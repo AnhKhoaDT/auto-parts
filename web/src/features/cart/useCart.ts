@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { toast } from "@/components/ui/ToastProvider";
+import { getDictionary } from "@/lib/i18n";
 
 export interface CartCompatibility {
   make: string;
@@ -12,6 +14,7 @@ export interface CartCompatibility {
 
 export interface CartItem {
   id: string;
+  tier_id?: string;
   slug: string;
   oem_number: string;
   name: string;
@@ -31,53 +34,12 @@ export type FitmentCheckResult = "COMPATIBLE" | "INCOMPATIBLE" | "UNKNOWN";
 const CART_STORAGE_KEY = "kv_cart_items";
 const CART_EVENT_NAME = "kv_cart_updated";
 
-// Default initial items for demo and smooth first-load experience.
-const DEFAULT_INITIAL_ITEMS: CartItem[] = [
-  {
-    id: "d0000000-0000-0000-0000-000000000001",
-    slug: "bo-ma-phanh-truoc-denso-japan-04465-0d150",
-    oem_number: "04465-0D150",
-    name: "Bộ Má Phanh Trước Denso Japan Chuẩn OEM",
-    brand_name: "Denso Japan",
-    grade: "OEM_GENUINE",
-    retail_price: 450000,
-    wholesale_price: 370000,
-    quantity: 1,
-    stock_quantity: 45,
-    warranty_months: 12,
-    compatibilities: [
-      { make: "Toyota", model: "Vios", year_from: 2018, year_to: 2023, engine: "1.5L 2NR-FE (Xăng)" },
-    ],
-  },
-  {
-    id: "d0000000-0000-0000-0000-000000000002",
-    slug: "bugi-iridium-chan-dai-denso-sc20hr11",
-    oem_number: "90919-01253",
-    name: "Bugi Iridium Chân Dài Denso SC20HR11",
-    brand_name: "Denso Japan",
-    grade: "OEM_GENUINE",
-    retail_price: 220000,
-    wholesale_price: 175000,
-    quantity: 4,
-    stock_quantity: 120,
-    warranty_months: 24,
-    compatibilities: [
-      { make: "Toyota", model: "Vios", year_from: 2018, year_to: 2023, engine: "1.5L 2NR-FE (Xăng)" },
-      { make: "Toyota", model: "Corolla Cross", year_from: 2020, year_to: 2024, engine: "1.8L 2ZR-FE" },
-    ],
-  },
-];
-
 // Helper to read items safely from localStorage.
 function readCartFromStorage(): CartItem[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(CART_STORAGE_KEY);
-    if (!raw) {
-      // Seed default items on very first visit
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(DEFAULT_INITIAL_ITEMS));
-      return DEFAULT_INITIAL_ITEMS;
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -134,7 +96,11 @@ export function useCart() {
     };
   }, [syncState]);
 
-  const addToCart = (newItem: Omit<CartItem, "quantity">, quantity = 1) => {
+  const addToCart = (
+    newItem: Omit<CartItem, "quantity">,
+    quantity = 1,
+    options?: { silentToast?: boolean }
+  ) => {
     const current = readCartFromStorage();
     const existingIndex = current.findIndex((i) => i.id === newItem.id);
 
@@ -150,6 +116,9 @@ export function useCart() {
 
     writeCartToStorage(updated);
     setItems(updated);
+    if (!options?.silentToast) {
+      toast.success(`${getDictionary("vi").toast.addedToCart}: ${newItem.name}`);
+    }
   };
 
   const updateQuantity = (id: string, quantity: number) => {
@@ -176,6 +145,17 @@ export function useCart() {
     const updated = current.filter((i) => i.id !== id);
     writeCartToStorage(updated);
     setItems(updated);
+    toast.info(getDictionary("vi").toast.removedFromCart);
+  };
+
+  // Remove checked-out or batch-deleted items in one write without spamming per-item toasts.
+  const removeMultipleFromCart = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const current = readCartFromStorage();
+    const updated = current.filter((i) => !idSet.has(i.id));
+    writeCartToStorage(updated);
+    setItems(updated);
   };
 
   const clearCart = () => {
@@ -196,6 +176,7 @@ export function useCart() {
     addToCart,
     updateQuantity,
     removeFromCart,
+    removeMultipleFromCart,
     clearCart,
     checkFitment: checkFitmentAgainstCar,
   };

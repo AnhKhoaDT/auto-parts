@@ -1,21 +1,54 @@
 "use client";
 
+import { FEATURE_FLAGS } from "@/lib/featureFlags";
 import {
   Car,
   Boxes,
   ClipboardCheck,
+  Bell,
   Users,
   BarChart3,
+  Megaphone,
+  Layers,
+  Sliders,
   LogOut,
   ChevronLeft,
-  ChevronRight,
   X,
   Shield,
+  ShieldCheck,
+  MessageSquareText,
+  MessageCircle,
+  UserCog,
+  Ticket,
+  FileText,
+  Store,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { AdminUser } from "@/lib/api";
 
-export type AdminTab = "orders" | "vehicles" | "inventory" | "b2b" | "analytics";
+export type AdminTab =
+  | "orders"
+  | "quotes"
+  | "warranty"
+  | "chat"
+  | "notifications"
+  | "vehicles"
+  | "categories"
+  | "inventory"
+  | "b2b"
+  | "sellers"
+  | "users"
+  | "banners"
+  | "community"
+  | "analytics"
+  | "audit"
+  | "coupons"
+  | "settings"
+  | "seller-dashboard"
+  | "seller-products"
+  | "seller-orders"
+  | "seller-chat"
+  | "seller-coupons";
 
 interface AdminSidebarProps {
   dict: ReturnType<typeof getDictionary>;
@@ -23,11 +56,14 @@ interface AdminSidebarProps {
   activeTab: AdminTab;
   onTabChange: (tab: AdminTab) => void;
   pendingOrdersCount: number;
+  unreadNotificationsCount?: number;
+  unreadChatCount?: number;
   onLogout: () => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   isMobileOpen: boolean;
   onCloseMobile: () => void;
+  featureFlags?: Record<string, boolean>;
 }
 
 // AdminSidebar provides collapsible, high-density industrial control navigation with mobile drawer support.
@@ -37,44 +73,167 @@ export default function AdminSidebar({
   activeTab,
   onTabChange,
   pendingOrdersCount,
+  unreadNotificationsCount = 0,
+  unreadChatCount = 0,
   onLogout,
   isCollapsed,
   onToggleCollapse,
   isMobileOpen,
   onCloseMobile,
+  featureFlags,
 }: AdminSidebarProps) {
-  const navItems = [
+  const showQuotes = FEATURE_FLAGS.b2bWholesale && featureFlags?.b2b_fast_quote !== false;
+  const showB2b = FEATURE_FLAGS.b2bWholesale && featureFlags?.b2b_garage !== false;
+  const showSellers = FEATURE_FLAGS.sellerMarketplace;
+  const isSeller = admin.role === "SELLER";
+  const sellerNavGroups = [
     {
-      key: "orders" as AdminTab,
-      label: dict.nav.orders,
-      icon: ClipboardCheck,
-      badge: pendingOrdersCount > 0 ? pendingOrdersCount : null,
-    },
-    {
-      key: "vehicles" as AdminTab,
-      label: dict.nav.vehicles,
-      icon: Car,
-      badge: null,
-    },
-    {
-      key: "inventory" as AdminTab,
-      label: dict.nav.inventory,
-      icon: Boxes,
-      badge: null,
-    },
-    {
-      key: "b2b" as AdminTab,
-      label: dict.nav.b2b,
-      icon: Users,
-      badge: null,
-    },
-    {
-      key: "analytics" as AdminTab,
-      label: dict.nav.analytics,
-      icon: BarChart3,
-      badge: null,
+      id: "seller-portal",
+      title: dict.sellerPortal.groupTitle,
+      items: [
+        { key: "seller-dashboard" as AdminTab, label: dict.sellerPortal.navDashboard, icon: BarChart3, badge: null },
+        { key: "seller-products" as AdminTab, label: dict.sellerPortal.navProducts, icon: Boxes, badge: null },
+        { key: "seller-orders" as AdminTab, label: dict.sellerPortal.navOrders, icon: ClipboardCheck, badge: null },
+        { key: "seller-chat" as AdminTab, label: dict.sellerPortal.navChat, icon: MessageCircle, badge: null },
+        { key: "seller-coupons" as AdminTab, label: dict.sellerPortal.navCoupons, icon: Ticket, badge: null },
+      ],
     },
   ];
+  const adminNavGroups = [
+    {
+      id: "operations",
+      title: dict.sidebar.operations,
+      items: [
+        {
+          key: "analytics" as AdminTab,
+          label: dict.nav.analytics,
+          icon: BarChart3,
+          badge: null,
+        },
+        {
+          key: "orders" as AdminTab,
+          label: dict.nav.orders,
+          icon: ClipboardCheck,
+          badge: pendingOrdersCount > 0 ? pendingOrdersCount : null,
+        },
+        ...(showQuotes
+          ? [
+              {
+                key: "quotes" as AdminTab,
+                label: dict.nav.quotes,
+                icon: FileText,
+                badge: null,
+              },
+            ]
+          : []),
+        {
+          key: "warranty" as AdminTab,
+          label: dict.nav.warranty,
+          icon: ShieldCheck,
+          badge: null,
+        },
+        {
+          key: "chat" as AdminTab,
+          label: dict.nav.chat,
+          icon: MessageCircle,
+          badge: unreadChatCount > 0 ? unreadChatCount : null,
+        },
+        {
+          key: "notifications" as AdminTab,
+          label: dict.nav.notifications || "Thông Báo",
+          icon: Bell,
+          badge: unreadNotificationsCount > 0 ? unreadNotificationsCount : null,
+        },
+        ...(showB2b
+          ? [
+              {
+                key: "b2b" as AdminTab,
+                label: dict.nav.b2b,
+                icon: Users,
+                badge: null,
+              },
+            ]
+          : []),
+        ...(showSellers
+          ? [
+              {
+                key: "sellers" as AdminTab,
+                label: dict.sellers.navLabel,
+                icon: Store,
+                badge: null,
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      id: "catalog",
+      title: dict.sidebar.catalogGroup,
+      items: [
+        {
+          key: "inventory" as AdminTab,
+          label: dict.nav.inventory,
+          icon: Boxes,
+          badge: null,
+        },
+        {
+          key: "vehicles" as AdminTab,
+          label: dict.nav.vehicles,
+          icon: Car,
+          badge: null,
+        },
+        {
+          key: "categories" as AdminTab,
+          label: dict.nav.categories,
+          icon: Layers,
+          badge: null,
+        },
+        {
+          key: "coupons" as AdminTab,
+          label: dict.nav.coupons,
+          icon: Ticket,
+          badge: null,
+        },
+      ],
+    },
+    {
+      id: "system",
+      title: dict.sidebar.systemGroup,
+      items: [
+        {
+          key: "users" as AdminTab,
+          label: dict.nav.users,
+          icon: UserCog,
+          badge: null,
+        },
+        {
+          key: "community" as AdminTab,
+          label: dict.nav.community,
+          icon: MessageSquareText,
+          badge: null,
+        },
+        {
+          key: "banners" as AdminTab,
+          label: dict.nav.banners,
+          icon: Megaphone,
+          badge: null,
+        },
+        {
+          key: "audit" as AdminTab,
+          label: dict.nav.audit,
+          icon: Shield,
+          badge: null,
+        },
+        {
+          key: "settings" as AdminTab,
+          label: dict.nav.settings,
+          icon: Sliders,
+          badge: null,
+        },
+      ],
+    },
+  ];
+  const navGroups = isSeller ? sellerNavGroups : adminNavGroups;
 
   const handleSelectTab = (tab: AdminTab) => {
     onTabChange(tab);
@@ -91,29 +250,33 @@ export default function AdminSidebar({
         />
       )}
 
-      {/* Sidebar Container */}
+      {/* Sidebar Container with smooth width and transform transitions */}
       <aside
-        className={`fixed lg:static top-0 bottom-0 left-0 z-50 flex flex-col justify-between border-r border-slate-800 bg-slate-950 text-slate-300 transition-all duration-300 ease-in-out shrink-0 select-none ${
+        className={`sidebar-scroll fixed lg:sticky top-0 bottom-0 left-0 z-50 h-screen flex flex-col justify-between border-r border-slate-800 bg-slate-950 text-slate-300 transition-[width,transform] duration-300 ease-in-out shrink-0 select-none overflow-x-hidden overflow-y-auto ${
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-        } ${isCollapsed ? "w-18" : "w-64"}`}
+        } ${isCollapsed ? "w-[72px]" : "w-64"}`}
       >
         <div>
-          {/* Header Brand & Toggle */}
-          <div className="flex items-center justify-between px-3.5 py-4 border-b border-slate-850 h-14">
-            <div className={`flex items-center gap-2.5 overflow-hidden ${isCollapsed ? "mx-auto" : ""}`}>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-600 font-black text-white text-xs shrink-0 shadow-sm">
+          {/* Header Brand */}
+          <div className="flex items-center justify-between px-3.5 border-b border-slate-850 h-14 overflow-hidden">
+            <div className="flex items-center overflow-hidden">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 font-black text-white text-xs shrink-0 shadow-sm">
                 KV
               </span>
-              {!isCollapsed && (
-                <div className="truncate">
-                  <span className="font-black text-sm tracking-wide text-white block leading-tight truncate">
-                    {dict.brand.title}
-                  </span>
-                  <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block">
-                    {dict.sidebar.controlCenter}
-                  </span>
-                </div>
-              )}
+              <div
+                className={`ml-3 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
+                  isCollapsed
+                    ? "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
+                    : "max-w-44 opacity-100 translate-x-0"
+                }`}
+              >
+                <span className="font-black text-sm tracking-wide text-white block leading-tight truncate">
+                  {dict.brand.title}
+                </span>
+                <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block">
+                  {dict.sidebar.controlCenter}
+                </span>
+              </div>
             </div>
 
             {/* Mobile close button */}
@@ -127,55 +290,71 @@ export default function AdminSidebar({
           </div>
 
           {/* Navigation Section */}
-          <div className="p-2 space-y-1">
-            {!isCollapsed && (
-              <span className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                {dict.sidebar.operations}
-              </span>
-            )}
+          <div className="p-2 space-y-3">
+            {navGroups.map((group) => (
+              <div key={group.id} className="space-y-1">
+                <div
+                  className={`overflow-hidden whitespace-nowrap px-3.5 transition-all duration-300 ease-in-out ${
+                    isCollapsed
+                      ? "max-h-0 opacity-0 py-0 pointer-events-none"
+                      : "max-h-8 opacity-100 py-1"
+                  }`}
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                    {group.title}
+                  </span>
+                </div>
 
-            <nav className="space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.key;
+                <nav className="space-y-1">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.key;
 
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => handleSelectTab(item.key)}
-                    title={isCollapsed ? item.label : undefined}
-                    className={`w-full flex items-center rounded-xl transition text-left group relative ${
-                      isCollapsed
-                        ? "justify-center p-3"
-                        : "gap-3 px-3 py-2.5 text-xs font-bold"
-                    } ${
-                      isActive
-                        ? "bg-sky-600 text-white shadow-xs"
-                        : "text-slate-400 hover:bg-slate-900 hover:text-white"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => handleSelectTab(item.key)}
+                        title={isCollapsed ? item.label : undefined}
+                        className={`w-full flex items-center h-10 px-3.5 rounded-lg transition-colors duration-200 text-left group relative ${
+                          isActive
+                            ? "bg-sky-600 text-white shadow-xs"
+                            : "text-slate-400 hover:bg-slate-900 hover:text-white"
+                        }`}
+                      >
+                        <div className="flex items-center justify-center shrink-0 w-5 h-5">
+                          <Icon className="h-4 w-4" />
+                        </div>
 
-                    {!isCollapsed && (
-                      <>
-                        <span className="truncate">{item.label}</span>
-                        {item.badge !== null && (
-                          <span className="ml-auto flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-amber-500 text-[9px] font-black text-slate-950">
-                            {item.badge}
-                          </span>
-                        )}
-                      </>
-                    )}
+                        <div
+                          className={`ml-3 flex items-center justify-between flex-1 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
+                            isCollapsed
+                              ? "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
+                              : "max-w-48 opacity-100 translate-x-0"
+                          }`}
+                        >
+                          <span className="truncate text-xs font-bold">{item.label}</span>
+                          {item.badge !== null && (
+                            <span className="ml-2 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-amber-500 text-[9px] font-black text-slate-950 shrink-0">
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
 
-                    {/* Dot badge on collapsed mode */}
-                    {isCollapsed && item.badge !== null && (
-                      <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-slate-950" />
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
+                        {/* Dot badge on collapsed mode with smooth opacity fade */}
+                        <span
+                          className={`absolute top-2 right-2 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-slate-950 transition-opacity duration-300 ${
+                            isCollapsed && item.badge !== null
+                              ? "opacity-100"
+                              : "opacity-0 pointer-events-none"
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </nav>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -187,59 +366,68 @@ export default function AdminSidebar({
               type="button"
               onClick={onToggleCollapse}
               title={isCollapsed ? dict.sidebar.expand : dict.sidebar.collapse}
-              className={`w-full flex items-center rounded-xl p-2 text-slate-500 hover:text-slate-300 hover:bg-slate-900 transition text-xs font-semibold ${
-                isCollapsed ? "justify-center" : "gap-2"
-              }`}
+              className="w-full flex items-center rounded-lg px-3.5 py-2 text-slate-500 hover:text-slate-300 hover:bg-slate-900 transition-colors duration-200 text-xs font-semibold"
             >
-              {isCollapsed ? (
-                <ChevronRight className="h-4 w-4" />
-              ) : (
-                <>
-                  <ChevronLeft className="h-4 w-4 shrink-0" />
-                  <span>{dict.sidebar.collapse}</span>
-                </>
-              )}
+              <div className="flex items-center justify-center shrink-0 w-5 h-5">
+                <ChevronLeft
+                  className={`h-4 w-4 transition-transform duration-300 ease-in-out ${
+                    isCollapsed ? "rotate-180" : "rotate-0"
+                  }`}
+                />
+              </div>
+              <div
+                className={`ml-3 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
+                  isCollapsed
+                    ? "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
+                    : "max-w-40 opacity-100 translate-x-0"
+                }`}
+              >
+                <span>{dict.sidebar.collapse}</span>
+              </div>
             </button>
           </div>
 
-          {/* User Profile info */}
-          <div
-            className={`p-2 rounded-xl bg-slate-900/90 border border-slate-850 flex items-center ${
-              isCollapsed ? "justify-center" : "justify-between gap-2"
-            }`}
-          >
-            {isCollapsed ? (
-              <button
-                type="button"
-                onClick={onLogout}
-                title={`${admin.full_name} (${admin.role}) - ${dict.auth.logout}`}
-                className="p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            ) : (
-              <>
-                <div className="truncate">
-                  <span className="block text-xs font-bold text-white truncate">
-                    {admin.full_name}
+          {isSeller && (
+            <a
+              href={process.env.NEXT_PUBLIC_WEB_URL || "http://localhost:3000"}
+              className="mb-2 flex w-full items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition"
+            >
+              {isCollapsed ? "WEB" : dict.sellerPortal.backToStorefront}
+            </a>
+          )}
+
+          {/* User Profile info with smooth collapse */}
+          <div className="p-2 rounded-lg bg-slate-900/90 border border-slate-850 flex items-center justify-between overflow-hidden">
+            <div
+              className={`flex items-center min-w-0 overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out ${
+                isCollapsed
+                  ? "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
+                  : "max-w-36 opacity-100 translate-x-0"
+              }`}
+            >
+              <div className="truncate pr-2">
+                <span className="block text-xs font-bold text-white truncate">
+                  {admin.full_name}
+                </span>
+                <div className="flex items-center gap-1 mt-0.5">
+                  <Shield className="h-3 w-3 text-sky-400 shrink-0" />
+                  <span className="text-[10px] font-mono font-bold text-sky-400 uppercase">
+                    {admin.role}
                   </span>
-                  <div className="flex items-center gap-1 mt-0.5">
-                    <Shield className="h-3 w-3 text-sky-400 shrink-0" />
-                    <span className="text-[10px] font-mono font-bold text-sky-400 uppercase">
-                      {admin.role}
-                    </span>
-                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  title={dict.auth.logout}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition"
-                >
-                  <LogOut className="h-4 w-4" />
-                </button>
-              </>
-            )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onLogout}
+              title={`${admin.full_name} (${admin.role}) - ${dict.auth.logout}`}
+              className={`p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors duration-200 shrink-0 ${
+                isCollapsed ? "mx-auto" : ""
+              }`}
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </aside>

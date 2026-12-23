@@ -1,7 +1,10 @@
 // exportToCsv downloads tabular data as a UTF-8 BOM CSV compatible with Microsoft Excel.
 export function exportToCsv(filename: string, headers: string[], rows: (string | number)[][]) {
   const escapeCsv = (val: string | number) => {
-    const s = String(val ?? "").replace(/"/g, '""');
+    let s = String(val ?? "");
+    // Neutralise spreadsheet formula injection from user-controlled cells.
+    if (typeof val === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    s = s.replace(/"/g, '""');
     return `"${s}"`;
   };
 

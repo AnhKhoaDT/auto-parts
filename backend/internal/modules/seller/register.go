@@ -1,0 +1,170 @@
+package seller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/mail"
+	"strings"
+	"unicode/utf8"
+
+	"autoparts-backend/internal/modules/audit"
+	"autoparts-backend/internal/platform/slug"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
+	"golang.org/x/crypto/bcrypt"
+)
+
+var ErrEmailExists = errors.New("email is already registered")
+
+// RegisterSellerInput creates both a user account and a PENDING seller shop in one step.
+type RegisterSellerInput struct {
+	FullName          string `json:"full_name"`
+	Email             string `json:"email"`
+	Password          string `json:"password"`
+	Phone             string `json:"phone"`
+	ShopName          string `json:"shop_name"`
+	Address           string `json:"address"`
+	Province          string `json:"province"`
+	Description       string `json:"description"`
+	BankCode          string `json:"bank_code"`
+	BankName          string `json:"bank_name"`
+	BankAccountNumber string `json:"bank_account_number"`
+	BankAccountName   string `json:"bank_account_name"`
+	SupportsCOD       *bool  `json:"supports_cod"`
+}
+
+func validateRegisterInput(in *RegisterSellerInput) error {
+	in.FullName = strings.TrimSpace(in.FullName)
+	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
+	if utf8.RuneCountInString(in.FullName) < 2 || utf8.RuneCountInString(in.FullName) > 100 {
+		return fmt.Errorf("%w: full_name must be 2-100 characters", ErrInvalidInput)
+	}
+	if addr, err := mail.ParseAddress(in.Email); err != nil || addr.Address != in.Email {
+		return fmt.Errorf("%w: invalid email address", ErrInvalidInput)
+	}
+	if len(in.Password) < 8 || len(in.Password) > 72 {
+		return fmt.Errorf("%w: password must be 8-72 characters", ErrInvalidInput)
+	}
+	applyIn := ApplySellerInput{
+		ShopName:          in.ShopName,
+		Phone:             in.Phone,
+		Address:           in.Address,
+		Province:          in.Province,
+		Description:       in.Description,
+		BankCode:          in.BankCode,
+		BankName:          in.BankName,
+		BankAccountNumber: in.BankAccountNumber,
+		BankAccountName:   in.BankAccountName,
+		SupportsCOD:       in.SupportsCOD,
+	}
+	if err := validateApplyInput(&applyIn); err != nil {
+		return err
+	}
+	in.ShopName = applyIn.ShopName
+	in.Phone = applyIn.Phone
+	in.Address = applyIn.Address
+	in.Province = applyIn.Province
+	in.Description = applyIn.Description
+	in.BankCode = applyIn.BankCode
+	in.BankName = applyIn.BankName
+	in.BankAccountNumber = applyIn.BankAccountNumber
+	in.BankAccountName = applyIn.BankAccountName
+	return nil
+}
+
+// RegisterWithAccount atomically creates a user (CUSTOMER until approved) and a PENDING seller shop.
+func (r *Repository) RegisterWithAccount(ctx context.Context, in RegisterSellerInput, passwordHash string) (*Seller, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin seller register tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	userID := uuid.New()
+	_, err = tx.Exec(ctx, `
+		INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active)
+		VALUES ($1, $2, $3, $4, $5, 'CUSTOMER', TRUE)
+	`, userID, in.Email, passwordHash, in.FullName, in.Phone)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrEmailExists
+		}
+		return nil, fmt.Errorf("insert seller user: %w", err)
+	}
+
+	sellerID := uuid.New()
+	code := "SH-" + strings.ToUpper(sellerID.String()[:8])
+	shopSlug := slug.Make(in.ShopName) + "-" + strings.ToLower(sellerID.String()[:6])
+	supportsCOD := true
+	if in.SupportsCOD != nil {
+		supportsCOD = *in.SupportsCOD
+	}
+
+	var s Seller
+	err = tx.QueryRow(ctx, `
+		INSERT INTO sellers (
+			id, user_id, code, shop_name, slug, phone, address, province,
+			logo_url, description, bank_code, bank_name, bank_account_number,
+			bank_account_name, supports_cod, approval_status, is_platform_owned
+		) VALUES (
+			$1, $2, $3, $4, $5, $6, $7, $8,
+			'', $9, $10, $11, $12,
+			$13, $14, $15, FALSE
+		)
+		RETURNING id, user_id, code, shop_name, slug, phone, address, province,
+			logo_url, description, bank_code, bank_name, bank_account_number,
+			bank_account_name, supports_cod, approval_status, is_platform_owned,
+			commission_rate, created_at, updated_at
+	`, sellerID, userID, code, in.ShopName, shopSlug, in.Phone, in.Address, in.Province,
+		in.Description, in.BankCode, in.BankName, in.BankAccountNumber,
+		in.BankAccountName, supportsCOD, StatusPending,
+	).Scan(
+		&s.ID, &s.UserID, &s.Code, &s.ShopName, &s.Slug, &s.Phone, &s.Address, &s.Province,
+		&s.LogoURL, &s.Description, &s.BankCode, &s.BankName, &s.BankAccountNumber,
+		&s.BankAccountName, &s.SupportsCOD, &s.ApprovalStatus, &s.IsPlatformOwned,
+		&s.CommissionRate, &s.CreatedAt, &s.UpdatedAt,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("insert seller profile: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit seller register tx: %w", err)
+	}
+	return &s, nil
+}
+
+// Register creates both user account and PENDING seller profile in one transaction.
+func (s *Service) Register(ctx context.Context, in RegisterSellerInput) (*Seller, error) {
+	if err := validateRegisterInput(&in); err != nil {
+		return nil, err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), 12)
+	if err != nil {
+		return nil, fmt.Errorf("hash password: %w", err)
+	}
+	created, err := s.repo.RegisterWithAccount(ctx, in, string(hash))
+	if err != nil {
+		return nil, err
+	}
+	if s.audit != nil && created.UserID != nil {
+		s.audit.Log(audit.CreateLogInput{
+			ActorID:     created.UserID,
+			ActorEmail:  in.Email,
+			ActorRole:   "CUSTOMER",
+			Action:      "SELLER_REGISTER",
+			EntityType:  "SELLER",
+			EntityID:    created.ID.String(),
+			Description: "New 1-step seller registration: " + created.ShopName,
+			Metadata:    map[string]any{"shop_name": created.ShopName, "email": in.Email},
+			Status:      "SUCCESS",
+		})
+	}
+	if s.onEvent != nil {
+		s.onEvent(ctx, "APPLIED", created)
+	}
+	return created, nil
+}

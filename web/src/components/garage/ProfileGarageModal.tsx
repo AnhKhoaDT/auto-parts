@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { Car, X, Plus, LogOut } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { User } from "@/lib/api";
@@ -42,6 +43,7 @@ export default function ProfileGarageModal({
   const [newCarModel, setNewCarModel] = useState("");
   const [newCarYear, setNewCarYear] = useState("2022");
 
+  useModalDismiss(isOpen, onClose);
   if (!isOpen) return null;
 
   const handleSubmitNewCar = (e: React.FormEvent) => {
@@ -54,16 +56,13 @@ export default function ProfileGarageModal({
     }
   };
 
-  const formatVnd = (amount: number) => {
-    return new Intl.NumberFormat("vi-VN").format(amount) + " đ";
-  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl relative text-slate-900">
+      <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-lg relative text-slate-900">
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 p-2 text-slate-400 hover:text-slate-700 rounded-lg transition"
+          className="absolute right-4 top-4 p-2 text-slate-500 hover:text-slate-700 rounded-lg transition"
         >
           <X className="h-5 w-5" />
         </button>
@@ -77,7 +76,7 @@ export default function ProfileGarageModal({
               {dict.profileModal.title}
             </h3>
             <span className="text-xs text-slate-500">
-              {user ? user.email : "Khách vãng lai"}
+              {user ? user.email : dict.profileModal.guest}
             </span>
           </div>
         </div>
@@ -126,7 +125,7 @@ export default function ProfileGarageModal({
                 <input
                   type="text"
                   required
-                  placeholder="Hãng (Toyota)"
+                  placeholder={dict.profileModal.makePlaceholder}
                   value={newCarMake}
                   onChange={(e) => setNewCarMake(e.target.value)}
                   className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-800"
@@ -134,7 +133,7 @@ export default function ProfileGarageModal({
                 <input
                   type="text"
                   required
-                  placeholder="Model (Vios)"
+                  placeholder={dict.profileModal.modelPlaceholder}
                   value={newCarModel}
                   onChange={(e) => setNewCarModel(e.target.value)}
                   className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-800"
@@ -157,13 +156,13 @@ export default function ProfileGarageModal({
                   onClick={() => setShowAddCarForm(false)}
                   className="px-3 py-1 rounded-lg bg-slate-200 text-xs text-slate-700 font-medium"
                 >
-                  Hủy
+                  {dict.profileModal.cancel}
                 </button>
                 <button
                   type="submit"
                   className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-xs"
                 >
-                  Lưu xe
+                  {dict.profileModal.saveCar}
                 </button>
               </div>
             </form>
@@ -206,25 +205,6 @@ export default function ProfileGarageModal({
                 </div>
               );
             })}
-          </div>
-        </div>
-
-        {/* Recent Orders List */}
-        <div className="mb-6">
-          <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
-            {dict.profileModal.recentOrders}
-          </h4>
-          <div className="border border-slate-200 rounded-xl overflow-hidden text-xs bg-slate-50">
-            <div className="flex justify-between bg-slate-100 p-2.5 border-b border-slate-200 text-[11px] font-mono text-slate-600">
-              <span>#ORD-2026-9812</span>
-              <span className="text-emerald-700 font-bold">
-                {dict.profileModal.statusDelivered}
-              </span>
-            </div>
-            <div className="p-2.5 flex justify-between items-center text-slate-800">
-              <span>2x Má phanh trước Denso Japan</span>
-              <strong className="text-slate-900 font-bold">{formatVnd(900000)}</strong>
-            </div>
           </div>
         </div>
 

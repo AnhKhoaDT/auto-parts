@@ -1,20 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 import {
   Building2,
   X,
-  Sparkles,
-  Phone,
   Clock,
   Truck,
   Upload,
   CheckCircle2,
-  FileText,
   Send,
-  MessageSquare,
+  Trash2,
+  AlertCircle,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
+import { quoteApi } from "@/lib/api";
+
+const MAX_IMAGES = 3;
+const MAX_TOTAL_BYTES = 15 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+]);
+
+interface SelectedImage {
+  file: File;
+  previewUrl: string;
+}
 
 interface FastQuoteModalProps {
   isOpen: boolean;
@@ -37,51 +51,119 @@ export default function FastQuoteModal({
   const [vehicleInfo, setVehicleInfo] = useState(initialCar);
   const [partList, setPartList] = useState("");
   const [isUrgent, setIsUrgent] = useState(true);
-  const [attachedFile, setAttachedFile] = useState<string | null>(null);
+  const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [imageUploadWarning, setImageUploadWarning] = useState(false);
 
   const [ticketCode, setTicketCode] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const selectedImagesRef = useRef<SelectedImage[]>([]);
 
+  useEffect(() => {
+    selectedImagesRef.current = selectedImages;
+  }, [selectedImages]);
+
+  // Revoke object URLs on unmount to avoid leaking blob memory.
+  useEffect(() => {
+    return () => {
+      selectedImagesRef.current.forEach((img) => URL.revokeObjectURL(img.previewUrl));
+    };
+  }, []);
+
+  useModalDismiss(isOpen, onClose);
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const incoming = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (incoming.length === 0) return;
+
+    setErrorMsg(null);
+    const invalidType = incoming.some((f) => !ALLOWED_IMAGE_TYPES.has(f.type));
+    if (invalidType) {
+      setErrorMsg(qdict.unsupportedTypeError);
+      return;
+    }
+
+    if (selectedImages.length + incoming.length > MAX_IMAGES) {
+      setErrorMsg(qdict.maxFilesError);
+      return;
+    }
+
+    const currentBytes = selectedImages.reduce((sum, img) => sum + img.file.size, 0);
+    const incomingBytes = incoming.reduce((sum, f) => sum + f.size, 0);
+    if (currentBytes + incomingBytes > MAX_TOTAL_BYTES) {
+      setErrorMsg(qdict.maxSizeError);
+      return;
+    }
+
+    const nextItems = incoming.map((file) => ({
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setSelectedImages((prev) => [...prev, ...nextItems]);
+  };
+
+  const handleRemoveImage = (index: number) => {
+    setSelectedImages((prev) => {
+      const target = prev[index];
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
+    setErrorMsg(null);
+  };
+
+  const clearSelectedImages = () => {
+    selectedImages.forEach((img) => URL.revokeObjectURL(img.previewUrl));
+    setSelectedImages([]);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!garageName.trim() || !phone.trim() || !partList.trim()) return;
 
+    setErrorMsg(null);
+    setImageUploadWarning(false);
     setIsSubmitting(true);
-    setTimeout(() => {
-      const code = `QUOTE-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-      setTicketCode(code);
-      setIsSubmitting(false);
 
-      // Persist quote request to localStorage for offline resilience
-      try {
-        const raw = localStorage.getItem("kv_b2b_quotes");
-        const list = raw ? JSON.parse(raw) : [];
-        list.unshift({
-          code,
-          garageName,
-          phone,
-          vehicleInfo,
-          partList,
-          isUrgent,
-          createdAt: new Date().toISOString(),
-        });
-        localStorage.setItem("kv_b2b_quotes", JSON.stringify(list));
-      } catch {
-        // Fail-safe
+    try {
+      const formData = new FormData();
+      formData.append("garage_name", garageName.trim());
+      formData.append("phone", phone.trim());
+      formData.append("vehicle_info", vehicleInfo.trim());
+      formData.append("part_list", partList.trim());
+      formData.append("is_urgent", String(isUrgent));
+      selectedImages.forEach((img) => {
+        formData.append("images", img.file);
+      });
+
+      const { quote } = await quoteApi.create(formData);
+      if (selectedImages.length > 0 && (!quote.imageUrls || quote.imageUrls.length === 0)) {
+        setImageUploadWarning(true);
       }
-    }, 600);
+      setTicketCode(quote.code);
+      clearSelectedImages();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : qdict.submitError);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleResetAndClose = () => {
     setTicketCode(null);
+    setErrorMsg(null);
+    setImageUploadWarning(false);
+    clearSelectedImages();
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="bg-white rounded-xl max-w-lg w-full border border-slate-200 shadow-lg overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
           <div className="flex items-center gap-2.5">
@@ -101,7 +183,7 @@ export default function FastQuoteModal({
           <button
             type="button"
             onClick={handleResetAndClose}
-            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition"
+            className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition"
           >
             <X className="h-5 w-5" />
           </button>
@@ -110,7 +192,7 @@ export default function FastQuoteModal({
         {ticketCode ? (
           /* Success Screen */
           <div className="p-6 text-center space-y-4">
-            <div className="h-14 w-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-xs">
+            <div className="h-14 w-14 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-xs">
               <CheckCircle2 className="h-8 w-8" />
             </div>
             <div>
@@ -120,7 +202,7 @@ export default function FastQuoteModal({
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-900 font-medium text-left space-y-1.5">
+            <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 font-medium text-left space-y-1.5">
               <div className="flex items-center gap-2 font-bold text-sky-950">
                 <Clock className="h-4 w-4 text-sky-600" />
                 <span>Cam kết phản hồi trong 5 phút</span>
@@ -131,6 +213,13 @@ export default function FastQuoteModal({
                 <span className="text-emerald-700 font-bold">Zalo Online 24/7</span>
               </div>
             </div>
+
+            {imageUploadWarning && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-medium flex items-center gap-2 text-left">
+                <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>{qdict.uploadError}</span>
+              </div>
+            )}
 
             <button
               type="button"
@@ -200,22 +289,71 @@ export default function FastQuoteModal({
               />
             </div>
 
-            {/* Photo attachment simulation */}
-            <div className="p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2 text-slate-600">
-                <Upload className="h-4 w-4 text-sky-600" />
-                <span className="text-[11px] font-medium">
-                  {attachedFile || qdict.uploadPhoto}
-                </span>
+            {/* Image file upload */}
+            <div className="space-y-2">
+              <div className="p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 text-slate-600 min-w-0">
+                  <Upload className="h-4 w-4 text-sky-600 shrink-0" />
+                  <span className="text-[11px] font-medium truncate">
+                    {selectedImages.length > 0
+                      ? qdict.selectedImages.replace("{count}", String(selectedImages.length))
+                      : qdict.uploadImages}
+                  </span>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  multiple
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={selectedImages.length >= MAX_IMAGES}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-2xs shrink-0 min-h-[32px]"
+                >
+                  {qdict.chooseImages}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setAttachedFile("so-dang-kiem-vios-2021.jpg")}
-                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-100 transition shadow-2xs"
-              >
-                {attachedFile ? "Đã đính kèm" : "Chọn ảnh mẫu"}
-              </button>
+
+              {selectedImages.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {selectedImages.map((img, idx) => (
+                    <div
+                      key={`${img.file.name}-${idx}`}
+                      className="relative group rounded-xl overflow-hidden border border-slate-200 bg-slate-100"
+                    >
+                      <img
+                        src={img.previewUrl}
+                        alt={img.file.name}
+                        className="w-full h-20 object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(idx)}
+                        aria-label={qdict.removeImage}
+                        title={qdict.removeImage}
+                        className="absolute top-1 right-1 p-1 rounded-lg bg-slate-900/75 text-white hover:bg-rose-600 transition"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                      <p className="px-1.5 py-1 text-[10px] text-slate-600 truncate bg-white">
+                        {img.file.name}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
+
+            {errorMsg && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-700 font-medium flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
 
             {/* Express 2H checkbox */}
             <label className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 cursor-pointer">
@@ -240,7 +378,7 @@ export default function FastQuoteModal({
                 className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm"
               >
                 <Send className="h-3.5 w-3.5" />
-                <span>{isSubmitting ? "Đang gửi..." : qdict.submit}</span>
+                <span>{isSubmitting ? qdict.submitting : qdict.submit}</span>
               </button>
             </div>
           </form>

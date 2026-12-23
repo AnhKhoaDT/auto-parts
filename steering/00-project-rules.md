@@ -107,6 +107,7 @@ Rules for the explanation:
 
 ## D. Defaults
 
+- **Answer First & Confirm Before Modifying Code**: When the user asks a question or raises an issue, always answer and explain it thoroughly first. Propose the solution and explicitly ask if they want you to fix it. Never edit or create code before the user confirms.
 - Do only what was asked. No extra features, options, or refactors of unrelated code. Mention ideas in the report, do not build them.
 - Before reporting, run build, lint, and tests (see Definition of done in `AGENTS.md`). Fix failures first.
 - Never commit, push, or open a PR unless the user asks.
@@ -121,6 +122,7 @@ Rules for the explanation:
 ## E. Quick self-check before you answer
 
 - [ ] Did I read the steering file for the area I touched?
+- [ ] If the user asked a question, did I answer first and obtain confirmation before modifying code?
 - [ ] Is every comment at most 2 lines and in English?
 - [ ] Is there any business logic in a handler or component?
 - [ ] Did I run the checks and record real results?

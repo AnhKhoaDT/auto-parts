@@ -28,4 +28,3 @@ func (r *ProductRepo) GetByOEM(ctx context.Context, oemNumber string) ([]domain.
 func (r *ProductRepo) GetByVehicle(ctx context.Context, vehicleID string) ([]domain.Product, error) {
 	return []domain.Product{}, nil
 }
-

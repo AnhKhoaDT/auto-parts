@@ -13,6 +13,10 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
+import type { AdminTab } from "@/components/layout/AdminSidebar";
+import type { AdminOrder } from "@/features/orders/PackingSlipModal";
+import type { InventoryPart } from "@/features/fitment/FitmentMatrixTable";
+import AdminUniversalSearch from "@/features/search/AdminUniversalSearch";
 
 interface AdminTopHeaderProps {
   dict: ReturnType<typeof getDictionary>;
@@ -20,6 +24,12 @@ interface AdminTopHeaderProps {
   onToggleCollapse: () => void;
   onOpenMobile: () => void;
   pendingOrdersCount: number;
+  unreadNotificationsCount?: number;
+  onOpenNotifications?: () => void;
+  orders?: AdminOrder[];
+  parts?: InventoryPart[];
+  onNavigateTab?: (tab: AdminTab, subTab?: string) => void;
+  onSelectOrder?: (order: AdminOrder) => void;
 }
 
 // AdminTopHeader renders enterprise warehouse telemetry, quick search, and sidebar collapse toggle.
@@ -29,8 +39,21 @@ export default function AdminTopHeader({
   onToggleCollapse,
   onOpenMobile,
   pendingOrdersCount,
+  unreadNotificationsCount = 0,
+  onOpenNotifications,
+  orders = [],
+  parts = [],
+  onNavigateTab,
+  onSelectOrder,
 }: AdminTopHeaderProps) {
   const [timeString, setTimeString] = useState<string>("");
+  const [storefrontUrl, setStorefrontUrl] = useState<string>("http://localhost:3000");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setStorefrontUrl(`http://${window.location.hostname}:3000`);
+    }
+  }, []);
 
   useEffect(() => {
     const updateTime = () => {
@@ -58,7 +81,7 @@ export default function AdminTopHeader({
           type="button"
           onClick={onOpenMobile}
           className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 lg:hidden transition"
-          title="Mở menu"
+          title={dict.topbar.openMenu}
         >
           <Menu className="h-5 w-5" />
         </button>
@@ -77,7 +100,7 @@ export default function AdminTopHeader({
           )}
         </button>
 
-        <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200 text-xs">
+        <div className="hidden lg:flex items-center gap-2 pl-2 border-l border-slate-200 text-xs">
           <span className="flex h-2 w-2 relative">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
@@ -86,20 +109,15 @@ export default function AdminTopHeader({
         </div>
       </div>
 
-      {/* Center: Search shortcut */}
-      <div className="hidden md:flex items-center flex-1 max-w-md mx-6">
-        <div className="w-full relative">
-          <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            readOnly
-            placeholder={dict.topbar.searchShortcut}
-            className="w-full pl-8 pr-12 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600 placeholder-slate-400 focus:outline-none cursor-pointer hover:border-slate-300"
-          />
-          <span className="absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 border border-slate-200 bg-white">
-            ⌘K
-          </span>
-        </div>
+      {/* Center: Universal cross-domain search with inline dropdown */}
+      <div className="hidden md:flex items-center flex-1 max-w-lg mx-3 lg:mx-6 relative">
+        <AdminUniversalSearch
+          dict={dict}
+          orders={orders}
+          parts={parts}
+          onNavigateTab={onNavigateTab || (() => {})}
+          onSelectOrder={onSelectOrder}
+        />
       </div>
 
       {/* Right: Realtime Clock, Notifications & Storefront Link */}
@@ -111,17 +129,18 @@ export default function AdminTopHeader({
           </div>
         )}
 
-        {/* Pending 2H notification indicator */}
+        {/* Operations notifications button */}
         <div className="relative">
           <button
             type="button"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition relative"
-            title="Đơn hàng chờ xử lý"
+            onClick={onOpenNotifications}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition relative cursor-pointer"
+            title={dict.nav.notifications}
           >
             <Bell className="h-4 w-4" />
-            {pendingOrdersCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-amber-500 text-[9px] font-black text-slate-950 flex items-center justify-center">
-                {pendingOrdersCount}
+            {(unreadNotificationsCount > 0 || pendingOrdersCount > 0) && (
+              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-amber-500 text-[9px] font-black text-slate-950 flex items-center justify-center animate-pulse">
+                {unreadNotificationsCount > 0 ? unreadNotificationsCount : pendingOrdersCount}
               </span>
             )}
           </button>
@@ -129,12 +148,14 @@ export default function AdminTopHeader({
 
         {/* Link to customer Storefront */}
         <a
-          href="http://localhost:3000"
+          href={storefrontUrl}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-sky-500 bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 font-bold transition text-xs shadow-2xs"
+          aria-label={dict.topbar.viewStorefront}
+          title={dict.topbar.viewStorefront}
+          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-200 hover:border-sky-500 bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 font-bold transition text-xs whitespace-nowrap"
         >
-          <span>Xem Storefront</span>
+          <span className="hidden sm:inline">{dict.topbar.viewStorefront}</span>
           <ExternalLink className="h-3.5 w-3.5" />
         </a>
       </div>

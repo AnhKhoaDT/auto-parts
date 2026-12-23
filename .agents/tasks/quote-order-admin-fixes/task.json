@@ -1,0 +1,7 @@
+{
+  "task_id": "task-quote-order-admin-fixes",
+  "task_description": "Add image upload + quote history to the FastQuoteModal (web), add admin quote management page, fix admin order status tab (missing CHO_THANH_TOAN tab) and add VietQR confirm + cancel order actions.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}

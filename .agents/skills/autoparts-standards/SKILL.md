@@ -13,6 +13,10 @@ description: Core project rules, Clean Architecture design patterns, human-grade
 - **Language**: ALL code comments MUST be written in **English only**.
 - **Line Constraint**: NEVER write comments exceeding **two (2) lines** per block or function. Comments must be ultra-concise and explain "why", not obvious "what".
 - **Self-Documenting Code**: Choose expressive, clean domain names over long explanatory comments.
+- **Answer First & Confirm Before Modifying Code**:
+  - When the user asks a question or inquires about an issue, ALWAYS thoroughly explain and answer the question FIRST.
+  - Propose the fix/direction and EXPLICITLY ASK if the user wants you to fix it.
+  - NEVER modify or touch code before receiving user confirmation.
 - **Post-Action Explanation**: After writing or modifying any code, ALWAYS provide a clear explanation in Vietnamese containing:
   1. What each new or changed file does.
   2. The actual newly written or modified code snippets quoted in code blocks.

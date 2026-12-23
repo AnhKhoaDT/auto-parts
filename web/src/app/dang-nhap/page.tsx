@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,15 +10,15 @@ import {
   ArrowRight,
   Loader2,
   ChevronLeft,
-  X,
   Wrench,
   CheckCircle2,
   ShieldCheck,
-  KeyRound,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { authApi } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
+import { authErrorMessage } from "@/features/auth/authErrors";
+import { safeRedirect } from "@/features/auth/safeRedirect";
 
 // DangNhapPage serves the primary customer and garage login experience at /dang-nhap.
 export default function DangNhapPage() {
@@ -29,14 +29,19 @@ export default function DangNhapPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [redirectParam, setRedirectParam] = useState("");
 
-  // Forgot password modal state
-  const [showForgotModal, setShowForgotModal] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState("");
-  const [forgotSubmitted, setForgotSubmitted] = useState(false);
+  useEffect(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get("redirect");
+      if (p) setRedirectParam(p);
+    } catch {
+      // Ignore
+    }
+  }, []);
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,25 +51,22 @@ export default function DangNhapPage() {
     try {
       const res = await authApi.login({ email, password });
       setUser(res.user);
-      router.push("/");
+      const { toast } = await import("@/components/ui/ToastProvider");
+      toast.success(dict.toast.loginSuccess);
+      const redirectUrl =
+        typeof window !== "undefined"
+          ? safeRedirect(new URLSearchParams(window.location.search).get("redirect"))
+          : "/";
+      router.push(redirectUrl);
     } catch (err: unknown) {
-      const apiErr = err as { code?: string; message?: string };
-      if (apiErr.code === "INVALID_CREDENTIALS") {
-        setErrorMsg(dict.auth.errors.invalidCredentials);
-      } else {
-        setErrorMsg(dict.auth.errors.networkError);
-      }
+      const { toast } = await import("@/components/ui/ToastProvider");
+      toast.error(dict.toast.loginFailed);
+      setErrorMsg(authErrorMessage(err, dict.auth.errors));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleForgotSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (forgotEmail) {
-      setForgotSubmitted(true);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col lg:grid lg:grid-cols-12 text-slate-100 antialiased">
@@ -138,7 +140,7 @@ export default function DangNhapPage() {
           </div>
         </div>
 
-        <div className="pt-8 border-t border-slate-800 text-xs text-slate-500 flex justify-between items-center">
+        <div className="pt-8 border-t border-slate-800 text-xs text-slate-400 flex justify-between items-center">
           <span>{dict.brand.tagline}</span>
           <span className="font-mono">KV Auto v1.0</span>
         </div>
@@ -195,27 +197,29 @@ export default function DangNhapPage() {
 
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div>
-              <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+              <label htmlFor="field-1" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
                 {dict.auth.emailLabel}
               </label>
-              <input
+              <input id="field-1"
                 type="email"
                 required
+                maxLength={254}
+                autoComplete="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => setEmail(e.target.value.trim())}
                 placeholder={dict.auth.emailPlaceholder}
-                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+                <label htmlFor="field-2" className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
                   {dict.auth.passwordLabel}
                 </label>
                 <Link
                   href="/quen-mat-khau"
-                  className="text-xs text-sky-400 hover:text-sky-300 transition font-medium"
+                  className="inline-flex items-center text-xs text-sky-400 hover:text-sky-300 transition font-medium"
                 >
                   {dict.auth.forgotPassword}
                 </Link>
@@ -223,13 +227,15 @@ export default function DangNhapPage() {
 
               {/* Password Input with Eye Visibility Toggle Button */}
               <div className="relative flex items-center">
-                <input
+                <input id="field-2"
                   type={showPassword ? "text" : "password"}
                   required
+                  maxLength={72}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={dict.auth.passwordPlaceholder}
-                  className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 pl-4 pr-12 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+                  className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 pl-4 pr-12 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
                 />
                 <button
                   type="button"
@@ -244,21 +250,6 @@ export default function DangNhapPage() {
                   )}
                 </button>
               </div>
-            </div>
-
-            {/* Remember Me Checkbox */}
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 rounded bg-slate-900 border-slate-700 text-sky-600 focus:ring-sky-500 focus:ring-offset-slate-950"
-                />
-                <span className="text-xs text-slate-400">
-                  {dict.auth.rememberMe}
-                </span>
-              </label>
             </div>
 
             {/* Mobile Thumb-Zone Submit Button */}
@@ -281,88 +272,35 @@ export default function DangNhapPage() {
             </button>
           </form>
 
-          <div className="mt-8 border-t border-slate-800/80 pt-6 text-center text-xs text-slate-400">
-            <span>{dict.auth.noAccount} </span>
-            <Link
-              href="/dang-ky"
-              className="font-bold text-sky-400 hover:text-sky-300 transition inline-block py-1 px-1"
-            >
-              {dict.auth.registerNow} &rarr;
-            </Link>
+          <div className="mt-8 border-t border-slate-800/80 pt-6 text-center text-xs text-slate-400 space-y-3">
+            <div>
+              <span>{dict.auth.noAccount} </span>
+              <Link
+                href={redirectParam ? `/dang-ky?redirect=${encodeURIComponent(redirectParam)}` : "/dang-ky"}
+                className="font-bold text-sky-400 hover:text-sky-300 transition inline-block py-1 px-1"
+              >
+                {dict.auth.registerNow} &rarr;
+              </Link>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-800/60 pt-4">
+              <a
+                href={`${process.env.NEXT_PUBLIC_ADMIN_URL || "http://localhost:3001"}/seller/dang-nhap`}
+                className="font-semibold text-amber-400 hover:text-amber-300 transition"
+              >
+                {dict.sellerRegister.sellerLoginLink}
+              </a>
+              <span className="text-slate-700">•</span>
+              <Link
+                href="/ban-hang/dang-ky"
+                className="font-semibold text-slate-300 hover:text-white transition"
+              >
+                {dict.storefrontSeller.becomeSeller}
+              </Link>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Forgot Password Modal */}
-      {showForgotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-xs p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
-            <button
-              onClick={() => setShowForgotModal(false)}
-              className="absolute right-4 top-4 p-2 text-slate-400 hover:text-white rounded-lg transition"
-            >
-              <X className="h-5 w-5" />
-            </button>
-
-            <div className="flex items-center gap-3 mb-4">
-              <div className="p-2.5 rounded-xl bg-sky-600/20 text-sky-400 border border-sky-500/30">
-                <KeyRound className="h-5 w-5" />
-              </div>
-              <h3 className="text-base font-bold text-white">
-                {dict.auth.forgotModal.title}
-              </h3>
-            </div>
-
-            {forgotSubmitted ? (
-              <div className="space-y-4">
-                <div className="p-3.5 rounded-xl bg-emerald-950/80 border border-emerald-800 text-xs text-emerald-200 leading-relaxed">
-                  {dict.auth.forgotModal.sentSuccess}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowForgotModal(false)}
-                  className="w-full min-h-[44px] rounded-xl bg-slate-800 text-white text-xs font-bold hover:bg-slate-700 transition"
-                >
-                  {dict.auth.forgotModal.close}
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleForgotSubmit} className="space-y-4">
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {dict.auth.forgotModal.desc}
-                </p>
-
-                <div>
-                  <input
-                    type="email"
-                    required
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder={dict.auth.emailPlaceholder}
-                    className="w-full min-h-[44px] rounded-xl bg-slate-950 border border-slate-700 px-4 text-xs sm:text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500"
-                  />
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowForgotModal(false)}
-                    className="flex-1 min-h-[44px] rounded-xl bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition"
-                  >
-                    {dict.auth.forgotModal.close}
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 min-h-[44px] rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-500 transition shadow-sm"
-                  >
-                    {dict.auth.forgotModal.submit}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

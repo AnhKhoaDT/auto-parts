@@ -44,6 +44,11 @@ docs/
 *.docx
 *.doc
 
+# Local agent artifacts (DB JSON backups, E2E screenshots, task reports)
+.agents/backups/
+.agents/e2e/
+.agents/tasks/
+
 # IDE & OS files
 .DS_Store
 Thumbs.db

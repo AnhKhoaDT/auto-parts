@@ -1,19 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Car,
   User as UserIcon,
   ShoppingBag,
   Wrench,
   ChevronRight,
+  MessageSquare,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
-import { catalogApi, UserVehicle } from "@/lib/api";
+import { catalogApi, api, UserVehicle, quoteApi, QuoteRequest, sessionFlag } from "@/lib/api";
+import { saveActiveCarFilter, clearActiveCarFilter } from "@/lib/carFilter";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -21,20 +23,62 @@ import GarageVehicleTab from "@/features/garage/GarageVehicleTab";
 import UserProfileTab from "@/features/garage/UserProfileTab";
 import OrdersHistoryTab, { UserOrder } from "@/features/garage/OrdersHistoryTab";
 import MaintenanceBookTab from "@/features/garage/MaintenanceBookTab";
+import QuoteHistoryTab from "@/features/garage/QuoteHistoryTab";
+import AuthRequiredModal from "@/features/auth/AuthRequiredModal";
 
-type TabKey = "garage" | "profile" | "orders" | "maintenance";
+type TabKey = "garage" | "profile" | "orders" | "maintenance" | "quotes";
 
 // HoSoPage renders member profile and composes decoupled garage and operations tabs.
 export default function HoSoPage() {
   const dict = getDictionary("vi");
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center text-xs text-slate-500">{dict.auth.loading}</div>}>
+      <HoSoContent />
+    </Suspense>
+  );
+}
+
+function HoSoContent() {
+  const dict = getDictionary("vi");
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab") as TabKey | null;
+
   const { user, fetchUser, logout, isLoading } = useAuth();
   const { cartCount } = useCart();
 
-  const [activeTab, setActiveTab] = useState<TabKey>("garage");
+  const [activeTab, setActiveTab] = useState<TabKey>(urlTab || "garage");
   const [vehicles, setVehicles] = useState<UserVehicle[]>([]);
-  const [activeCarFilter, setActiveCarFilter] = useState<string>("Toyota Vios (2018-2022) 1.5L");
+  const [activeCarFilter, setActiveCarFilter] = useState<string>("");
   const [userOrders, setUserOrders] = useState<UserOrder[]>([]);
+  const [userQuotes, setUserQuotes] = useState<QuoteRequest[]>([]);
+  const [fastQuoteEnabled, setFastQuoteEnabled] = useState(true);
+
+  useEffect(() => {
+    catalogApi
+      .getSettings()
+      .then((res) => {
+        if (res?.settings?.feature_flags?.b2b_fast_quote === false) {
+          setFastQuoteEnabled(false);
+          setActiveTab((prev) => (prev === "quotes" ? "garage" : prev));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (urlTab && urlTab !== activeTab) {
+      setActiveTab(urlTab);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlTab]);
+
+  const handleTabChange = (newTab: TabKey) => {
+    setActiveTab(newTab);
+    const sp = new URLSearchParams(window.location.search);
+    sp.set("tab", newTab);
+    router.replace(`/ho-so?${sp.toString()}`);
+  };
 
   // Search states for header
   const [searchQuery, setSearchQuery] = useState("");
@@ -42,23 +86,44 @@ export default function HoSoPage() {
 
   useEffect(() => {
     fetchUser();
+    // eslint-disable-next-line react-hooks/immutability
     loadGarageVehicles();
-    try {
-      const raw = localStorage.getItem("kv_user_orders");
-      if (raw) setUserOrders(JSON.parse(raw));
-    } catch {
-      // Ignore JSON error
-    }
+    if (!sessionFlag.get()) return;
+    api
+      .getMyOrders()
+      .then((res) => {
+        setUserOrders((res?.orders as UserOrder[]) || []);
+      })
+      .catch(() => {
+        setUserOrders([]);
+      });
+    quoteApi
+      .getMyQuotes()
+      .then((res) => setUserQuotes(res?.quotes ?? []))
+      .catch(() => setUserQuotes([]));
   }, [fetchUser]);
 
   // loadGarageVehicles pulls cars from backend when authenticated or falls back to localStorage.
   const loadGarageVehicles = async () => {
     try {
+      if (!sessionFlag.get()) throw new Error("guest");
       const res = await catalogApi.getUserVehicles();
       if (res?.vehicles && res.vehicles.length > 0) {
         setVehicles(res.vehicles);
-        const def = res.vehicles.find((v) => v.is_default) || res.vehicles[0];
-        setActiveCarFilter(`${def.make} ${def.model} (${def.year}) ${def.engine}`);
+        const savedFilter = localStorage.getItem("kv_active_car_filter");
+        if (savedFilter) {
+          setActiveCarFilter(savedFilter);
+        } else {
+          const def = res.vehicles.find((v) => v.is_default) || res.vehicles[0];
+          const defStr = `${def.make} ${def.model} (${def.year}) ${def.engine}`;
+          setActiveCarFilter(defStr);
+          saveActiveCarFilter(defStr, {
+            year: String(def.year),
+            make: def.make,
+            model: def.model,
+            engine: def.engine,
+          });
+        }
         return;
       }
     } catch {
@@ -70,28 +135,19 @@ export default function HoSoPage() {
       try {
         const parsed = JSON.parse(saved);
         setVehicles(parsed);
+        const savedFilter = localStorage.getItem("kv_active_car_filter");
+        if (savedFilter) {
+          setActiveCarFilter(savedFilter);
+        } else if (parsed.length > 0) {
+          const def = parsed.find((v: UserVehicle) => v.is_default) || parsed[0];
+          const defStr = `${def.make} ${def.model} (${def.year}) ${def.engine}`;
+          setActiveCarFilter(defStr);
+        } else {
+          setActiveCarFilter("");
+        }
       } catch {
         // Ignore JSON error
       }
-    } else {
-      const initial: UserVehicle[] = [
-        {
-          id: "local-1",
-          user_id: "guest",
-          make: "Toyota",
-          model: "Vios",
-          year: 2021,
-          engine: "1.5L 2NR-FE (Xăng)",
-          license_plate: "51K-886.92",
-          vin: "RL4BA12E0J1234567",
-          nickname: "Xe cá nhân đi làm",
-          is_default: true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-      ];
-      setVehicles(initial);
-      localStorage.setItem("kv_garage_vehicles", JSON.stringify(initial));
     }
   };
 
@@ -134,6 +190,10 @@ export default function HoSoPage() {
       const updated = vehicles.filter((v) => v.id !== id);
       setVehicles(updated);
       localStorage.setItem("kv_garage_vehicles", JSON.stringify(updated));
+      if (updated.length === 0) {
+        setActiveCarFilter("");
+        clearActiveCarFilter();
+      }
     } catch {
       // Ignore deletion failure
     }
@@ -141,18 +201,76 @@ export default function HoSoPage() {
 
   const handleApplyCar = async (carString: string) => {
     setActiveCarFilter(carString);
-    localStorage.setItem("kv_active_car_filter", carString);
+    const matched = vehicles.find(
+      (v) => `${v.make} ${v.model} (${v.year}) ${v.engine}`.trim() === carString.trim()
+    );
+    saveActiveCarFilter(
+      carString,
+      matched
+        ? {
+            year: String(matched.year),
+            make: matched.make,
+            model: matched.model,
+            engine: matched.engine,
+          }
+        : undefined
+    );
   };
 
+  // Guard view while verifying authentication session
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col justify-center items-center p-6">
+        <div className="bg-white border border-slate-200 p-8 rounded-xl shadow-sm text-center max-w-md w-full space-y-4">
+          <div className="h-12 w-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
+            <UserIcon className="h-6 w-6 animate-pulse" />
+          </div>
+          <p className="text-xs text-slate-500 font-medium">{dict.auth.loading}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col md:pb-12">
+        <Header
+          dict={dict}
+          user={null}
+          isLoading={false}
+          logout={logout}
+          activeCarFilter={activeCarFilter}
+          onOpenProfile={() => {}}
+          cartCount={cartCount}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          searchCategory={searchCategory}
+          setSearchCategory={setSearchCategory}
+        />
+        <main className="flex-1" />
+        <AuthRequiredModal
+          isOpen={true}
+          title={dict.auth.authRequiredTitle}
+          description={dict.auth.hoSoAuthDesc}
+          redirectPath="/ho-so"
+          cancelLabel={dict.auth.cancelOrLater}
+          onCancel={() => router.push("/")}
+          dict={dict}
+        />
+        <Footer dict={dict} />
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col pb-20 md:pb-12">
+    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col md:pb-12">
       <Header
         dict={dict}
         user={user}
         isLoading={isLoading}
         logout={logout}
         activeCarFilter={activeCarFilter}
-        onOpenProfile={() => setActiveTab("profile")}
+        onOpenProfile={() => handleTabChange("profile")}
         cartCount={cartCount}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
@@ -162,35 +280,77 @@ export default function HoSoPage() {
 
       <main className="flex-1 mx-auto w-full max-w-[1560px] px-4 sm:px-8 xl:px-12 py-6">
         {/* Breadcrumb Navigation */}
-        <div className="flex items-center gap-2 text-xs text-slate-500 mb-6">
+        <div className="crumbs mb-6">
           <Link href="/" className="hover:text-sky-600 transition">
             {dict.nav.home}
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="font-semibold text-slate-900">{dict.hoSoPage.title}</span>
+          {activeTab === "quotes" ? (
+            <>
+              <Link href="/bao-gia-si" className="hover:text-sky-600 transition">
+                {dict.fastQuote.breadcrumbQuote}
+              </Link>
+              <ChevronRight className="h-3.5 w-3.5" />
+              <span className="font-semibold text-slate-900">{dict.fastQuote.breadcrumbHistory}</span>
+            </>
+          ) : (
+            <span className="font-semibold text-slate-900">{dict.hoSoPage.title}</span>
+          )}
         </div>
 
         {/* Member Header Card */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 mb-8 shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 mb-8 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="h-14 w-14 rounded-2xl bg-sky-600 text-white font-black text-xl flex items-center justify-center shrink-0 shadow-sm">
+              <div className="h-14 w-14 rounded-xl bg-sky-600 text-white font-black text-xl flex items-center justify-center shrink-0 shadow-sm">
                 {user ? user.full_name.slice(0, 2).toUpperCase() : "KV"}
               </div>
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <h1 className="text-xl sm:text-2xl font-black text-slate-900">
-                    {user ? user.full_name : "Khách Hàng Khách Vãng Lai"}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 break-words min-w-0">
+                    {user ? user.full_name : dict.hoSoPage.guestUserName}
                   </h1>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-100 text-sky-800 border border-sky-200">
-                    {user?.role === "GARAGE" ? "Gara Đối Tác (B2B)" : "Chủ Xe Cá Nhân (B2C)"}
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap ${
+                      user?.role === "ADMIN"
+                        ? "bg-slate-900 text-white border-slate-700"
+                        : user?.role === "SELLER"
+                        ? "bg-amber-100 text-amber-900 border-amber-300"
+                        : user?.role === "GARAGE"
+                        ? "bg-amber-100 text-amber-900 border-amber-200"
+                        : "bg-sky-100 text-sky-800 border-sky-200"
+                    }`}
+                  >
+                    {user?.role === "ADMIN"
+                      ? dict.hoSoPage.roleAdmin
+                      : user?.role === "SELLER"
+                      ? dict.storefrontSeller.sellerCenter
+                      : user?.role === "GARAGE"
+                      ? dict.hoSoPage.roleGarage
+                      : dict.hoSoPage.roleCustomer}
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  {user ? user.email : "Đăng nhập tài khoản để đồng bộ xe lên đám mây và nhận giá sỉ đối tác."}
+                  {user ? user.email : dict.hoSoPage.guestUserDesc}
                 </p>
               </div>
             </div>
+
+            {user?.role === "SELLER" ? (
+              <a
+                href={`${process.env.NEXT_PUBLIC_ADMIN_URL || "http://localhost:3001"}/seller/dang-nhap`}
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-slate-900 px-4 text-xs font-bold text-amber-400 hover:bg-slate-800 transition"
+              >
+                {dict.storefrontSeller.sellerCenter}
+              </a>
+            ) : user?.role === "CUSTOMER" ? (
+              <Link
+                href="/ban-hang/dang-ky"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+              >
+                {dict.storefrontSeller.becomeSeller}
+              </Link>
+            ) : null}
 
             {!user && (
               <div className="flex items-center gap-2 shrink-0">
@@ -214,14 +374,14 @@ export default function HoSoPage() {
         {/* Layout with Bento Tabs Sidebar and Content Panel */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Navigation Tab Buttons */}
-          <div className="lg:col-span-1 space-y-2">
+          <div className="lg:col-span-1 bg-white border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100 h-fit">
             <button
               type="button"
-              onClick={() => setActiveTab("garage")}
-              className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
+              onClick={() => handleTabChange("garage")}
+              className={`w-full min-h-[44px] flex items-center justify-between px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
                 activeTab === "garage"
-                  ? "bg-sky-600 text-white shadow-sm"
-                  : "bg-white hover:bg-slate-100 border border-slate-200 text-slate-700"
+                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
               }`}
             >
               <span className="flex items-center gap-2.5">
@@ -229,8 +389,8 @@ export default function HoSoPage() {
                 <span>{dict.hoSoPage.tabGarage}</span>
               </span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] ${
-                  activeTab === "garage" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                className={`px-2 py-0.5 rounded text-[10px] font-mono ${
+                  activeTab === "garage" ? "bg-sky-600 text-white" : "bg-slate-100 text-slate-600"
                 }`}
               >
                 {vehicles.length}
@@ -239,11 +399,11 @@ export default function HoSoPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("profile")}
-              className={`w-full flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
+              onClick={() => handleTabChange("profile")}
+              className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
                 activeTab === "profile"
-                  ? "bg-sky-600 text-white shadow-sm"
-                  : "bg-white hover:bg-slate-100 border border-slate-200 text-slate-700"
+                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
               }`}
             >
               <UserIcon className="h-4 w-4" />
@@ -252,11 +412,11 @@ export default function HoSoPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("orders")}
-              className={`w-full flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
+              onClick={() => handleTabChange("orders")}
+              className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
                 activeTab === "orders"
-                  ? "bg-sky-600 text-white shadow-sm"
-                  : "bg-white hover:bg-slate-100 border border-slate-200 text-slate-700"
+                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
               }`}
             >
               <ShoppingBag className="h-4 w-4" />
@@ -265,16 +425,31 @@ export default function HoSoPage() {
 
             <button
               type="button"
-              onClick={() => setActiveTab("maintenance")}
-              className={`w-full flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition text-left ${
+              onClick={() => handleTabChange("maintenance")}
+              className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
                 activeTab === "maintenance"
-                  ? "bg-sky-600 text-white shadow-sm"
-                  : "bg-white hover:bg-slate-100 border border-slate-200 text-slate-700"
+                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
               }`}
             >
               <Wrench className="h-4 w-4" />
-              <span>Sổ Tay Bảo Dưỡng</span>
+              <span>{dict.hoSoPage.tabMaintenance}</span>
             </button>
+
+            {fastQuoteEnabled && (
+              <button
+                type="button"
+                onClick={() => handleTabChange("quotes")}
+                className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
+                  activeTab === "quotes"
+                    ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                    : "border-l-transparent text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span>{dict.hoSoPage.tabQuotes}</span>
+              </button>
+            )}
           </div>
 
           {/* Active Tab Content Panel */}
@@ -294,7 +469,18 @@ export default function HoSoPage() {
 
             {activeTab === "orders" && <OrdersHistoryTab dict={dict} orders={userOrders} />}
 
-            {activeTab === "maintenance" && <MaintenanceBookTab dict={dict} />}
+            {activeTab === "maintenance" && (
+              <MaintenanceBookTab
+                dict={dict}
+                vehicles={vehicles}
+                activeCarFilter={activeCarFilter}
+                user={user}
+              />
+            )}
+
+            {fastQuoteEnabled && activeTab === "quotes" && (
+              <QuoteHistoryTab dict={dict} quotes={userQuotes} />
+            )}
           </div>
         </div>
       </main>
