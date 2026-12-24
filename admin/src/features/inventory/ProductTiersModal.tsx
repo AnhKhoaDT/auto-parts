@@ -119,7 +119,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
     }
   };
 
-  const formatVnd = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + " đ";
+  const formatVnd = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + "\u00a0đ";
 
   return (
     <ModalOverlay onClose={onClose}>

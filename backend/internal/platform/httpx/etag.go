@@ -91,25 +91,17 @@ func storeCachedEntry(ctx context.Context, key string, entry cacheEntry) {
 	}
 }
 
-// getCacheKey builds an isolated cache key combining path, query, and actor identity.
-func getCacheKey(r *http.Request) string {
-	key := r.URL.RequestURI()
-	if c, err := r.Cookie("kv_admin_access_token"); err == nil && c.Value != "" {
-		key += "|admin:" + quickSignature(c.Value)
-	} else if c, err := r.Cookie("kv_access_token"); err == nil && c.Value != "" {
-		key += "|user:" + quickSignature(c.Value)
-	} else if auth := r.Header.Get("Authorization"); auth != "" {
-		key += "|auth:" + quickSignature(auth)
+// hasCredentials reports whether the request carries any portal session.
+func hasCredentials(r *http.Request) bool {
+	if r.Header.Get("Authorization") != "" {
+		return true
 	}
-	return key
-}
-
-// quickSignature extracts a compact fingerprint from token strings.
-func quickSignature(s string) string {
-	if len(s) > 16 {
-		return s[len(s)-16:]
+	for _, c := range r.Cookies() {
+		if strings.HasSuffix(c.Name, "access_token") && c.Value != "" {
+			return true
+		}
 	}
-	return s
+	return false
 }
 
 // responseBuffer wraps http.ResponseWriter to capture payload for ETag calculation.
@@ -154,10 +146,12 @@ func ETag(next http.Handler) http.Handler {
 			return
 		}
 
-		cacheKey := getCacheKey(r)
+		// Signed-in responses never touch the shared cache, so auth always runs first.
+		shared := !hasCredentials(r)
+		cacheKey := r.URL.RequestURI()
 		ifNoneMatch := r.Header.Get("If-None-Match")
 
-		if cached, found := fetchCachedEntry(r.Context(), cacheKey); found {
+		if cached, found := fetchCachedEntry(r.Context(), cacheKey); shared && found {
 			w.Header().Set("ETag", cached.ETag)
 			w.Header().Set("Cache-Control", "no-cache")
 
@@ -201,7 +195,9 @@ func ETag(next http.Handler) http.Handler {
 			StatusCode:  rb.statusCode,
 			CachedAt:    time.Now(),
 		}
-		storeCachedEntry(r.Context(), cacheKey, entry)
+		if shared {
+			storeCachedEntry(r.Context(), cacheKey, entry)
+		}
 
 		w.Header().Set("ETag", etag)
 		w.Header().Set("Cache-Control", "no-cache")

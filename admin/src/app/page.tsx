@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAdminAuth } from "@/features/auth/useAdminAuth";
-import { adminOrdersApi, adminOverviewApi, adminNotificationsApi, adminChatApi, adminSettingsApi, adminInventoryApi, getApiUrl, AdminOverview } from "@/lib/api";
+import { adminOrdersApi, adminOverviewApi, adminChatApi, adminSettingsApi, adminInventoryApi, getApiUrl, AdminOverview, openStream, signInPath, setManagePortal, managingAsSeller } from "@/lib/api";
 import AdminSidebar, { AdminTab } from "@/components/layout/AdminSidebar";
 import AdminTopHeader from "@/components/layout/AdminTopHeader";
 import OrdersTable from "@/features/orders/OrdersTable";
@@ -17,6 +17,8 @@ import MaintenanceScheduleManager from "@/features/maintenance/MaintenanceSchedu
 import VehiclesManager from "@/features/vehicles/VehiclesManager";
 import BrandsManager from "@/features/brands/BrandsManager";
 import InventoryTable from "@/features/inventory/InventoryTable";
+import ReviewsManager from "@/features/reviews/ReviewsManager";
+import ShopProfile from "@/features/shop/ShopProfile";
 import GaragesTable from "@/features/b2b/GaragesTable";
 import SellersManager from "@/features/sellers/SellersManager";
 import UsersManager from "@/features/users/UsersManager";
@@ -30,11 +32,11 @@ import WarrantyClaimsManager from "@/features/warranty/WarrantyClaimsManager";
 import CouponsManager from "@/features/coupons/CouponsManager";
 import SiteSettingsManager from "@/features/settings/SiteSettingsManager";
 import SellerDashboardTab from "@/features/seller-portal/SellerDashboardTab";
-import { SellerProductsTab } from "@/features/seller-portal/SellerProductsTab";
 import SellerOrdersTab from "@/features/seller-portal/SellerOrdersTab";
 import SellerChatTab from "@/features/seller-portal/SellerChatTab";
 import SellerCouponsTab from "@/features/seller-portal/SellerCouponsTab";
 import NotificationsManager, { AdminNotification } from "@/features/notifications/NotificationsManager";
+import { notificationsApi, showBrowserNotification } from "@/features/notifications/notificationsApi";
 import { toast } from "@/components/ui/ToastProvider";
 
 // AdminDashboard composes decoupled operation modules for warehouse, fitment, and orders.
@@ -60,12 +62,16 @@ export default function AdminDashboard() {
 }
 
 const SELLER_TABS = [
-  "seller-dashboard", "seller-products", "seller-orders", "seller-chat", "seller-coupons",
+  "seller-dashboard", "seller-products", "seller-orders", "seller-chat", "seller-coupons", "seller-profile",
 ] as const;
+
+// Admin screens a shop also gets, limited to its own data by the API.
+const SHARED_TABS = ["inventory", "vehicles", "categories", "warranty", "reviews", "notifications"];
 
 const ADMIN_TABS = [
   "orders", "quotes", "warranty", "chat", "notifications", "vehicles", "categories", "inventory",
   "b2b", "sellers", "users", "banners", "community", "analytics", "audit", "coupons", "settings",
+  "reviews",
   ...SELLER_TABS,
 ] as const;
 
@@ -96,9 +102,12 @@ function DashboardContent() {
   const [ordersTotalPages, setOrdersTotalPages] = useState<number>(1);
   const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({});
 
+  // Set during render so child screens already call the right routes when they first load.
+  setManagePortal(admin?.role === "SELLER" ? "seller" : "admin");
+
   useEffect(() => {
-    if (!admin || admin.role !== "ADMIN") return;
-    adminSettingsApi
+    if (!admin) return;
+    if (admin.role === "ADMIN") adminSettingsApi
       .getSettings()
       .then((res) => {
         if (res?.settings?.feature_flags) {
@@ -160,26 +169,55 @@ function DashboardContent() {
       .catch(() => {});
   };
 
+  const inbox = notificationsApi(admin?.role === "SELLER" ? "seller" : "admin");
+
+  const reloadNotifications = async (announce: boolean) => {
+    try {
+      const items = await inbox.list();
+      setNotifications(items);
+      const newest = items[0];
+      if (announce && newest && !newest.is_read) {
+        toast.info(`${newest.title}. ${newest.message}`);
+        showBrowserNotification(newest.title, newest.message);
+      }
+    } catch {
+      // The bell keeps its last list until the next event.
+    }
+  };
+
+  useEffect(() => {
+    if (admin) void reloadNotifications(false);
+  }, [admin?.id, admin?.role]);
+
+  // Sellers hear about new messages and orders on every tab, not only inside the chat.
+  useEffect(() => {
+    if (!admin || admin.role !== "SELLER") return;
+    return openStream(`${getApiUrl()}/seller/chat/stream`, (event) => {
+      const data = JSON.parse(event.data);
+      if (data?.type === "notification") return void reloadNotifications(true);
+      const msg = data?.message;
+      if (msg?.sender_role !== "USER") return;
+      const title = `${dict.chat.newMessageToast} ${data.conversation?.user_name ?? ""}`;
+      const body = msg.content || dict.alerts.imageMessage;
+      if (activeTabRef.current !== "seller-chat") toast.info(`${title}: ${body}`);
+      if (document.hidden || activeTabRef.current !== "seller-chat") showBrowserNotification(title, body);
+    });
+  }, [admin?.id, admin?.role]);
+
   useEffect(() => {
     if (!admin || admin.role !== "ADMIN") return;
     refreshUnreadChatCount();
 
-    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {});
-    }
-
-    const es = new EventSource(`${getApiUrl()}/admin/chat/stream`, { withCredentials: true });
-    es.onmessage = (event) => {
+    const close = openStream(`${getApiUrl()}/admin/chat/stream`, (event) => {
       try {
         const data = JSON.parse(event.data);
         if (data?.type === "seller_update" && data?.seller_update?.message) {
           toast.info(data.seller_update.message);
-          adminNotificationsApi
-            .list()
-            .then((r) => {
-              if (r?.notifications) setNotifications(r.notifications as AdminNotification[]);
-            })
-            .catch(() => {});
+          void reloadNotifications(false);
+          return;
+        }
+        if (data?.type === "notification") {
+          void reloadNotifications(true);
           return;
         }
         if (data?.type !== "message" || !data?.message) return;
@@ -193,7 +231,7 @@ function DashboardContent() {
           const prefix =
             msg.message_type === "ORDER_CARD" ? dict.chat.newOrderCardToast : dict.chat.newMessageToast;
           const bodyPreview =
-            msg.message_type === "ORDER_CARD" ? `#${msg.order_code}` : msg.content;
+            msg.message_type === "ORDER_CARD" ? `#${msg.order_code}` : msg.content || dict.alerts.imageMessage;
           if (activeTabRef.current !== "chat") {
             toast.info(`${prefix} ${senderLabel}: ${bodyPreview}`);
           }
@@ -209,8 +247,8 @@ function DashboardContent() {
       } catch {
         // Ignore malformed SSE frame
       }
-    };
-    return () => es.close();
+    });
+    return close;
   }, [admin?.id]);
 
   useEffect(() => {
@@ -263,10 +301,23 @@ function DashboardContent() {
     });
   };
 
+  // The dashboard is shared with admin, so the seller tab title is set after sign-in.
+  // Next rewrites the title on each client navigation, so the seller title is re-applied when it changes.
+  useEffect(() => {
+    if (admin?.role !== "SELLER") return;
+    const apply = () => {
+      if (document.title !== dict.sellerPortal.tabTitle) document.title = dict.sellerPortal.tabTitle;
+    };
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    apply();
+    return () => observer.disconnect();
+  }, [admin?.role, dict]);
+
   useEffect(() => {
     if (!admin) return;
     if (admin.role === "SELLER") {
-      if (!(SELLER_TABS as readonly string[]).includes(activeTab)) {
+      if (!SHARED_TABS.includes(activeTab) && !(SELLER_TABS as readonly string[]).includes(activeTab)) {
         setActiveTab("seller-dashboard");
       }
       return;
@@ -278,16 +329,10 @@ function DashboardContent() {
 
   useEffect(() => {
     hydrateFromCache();
+    const signIn = signInPath();
     fetchAdmin().then((res) => {
       if (!res) {
-        window.location.replace("/dang-nhap");
-      } else if (res.role === "ADMIN") {
-        adminNotificationsApi
-          .list()
-          .then((r) => {
-            if (r?.notifications) setNotifications(r.notifications as AdminNotification[]);
-          })
-          .catch(() => {});
+        window.location.replace(signIn);
       }
     });
   }, [fetchAdmin]);
@@ -334,7 +379,7 @@ function DashboardContent() {
   const handleMarkAsRead = async (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: !n.is_read } : n)));
     try {
-      await adminNotificationsApi.toggleRead(id);
+      await inbox.toggleRead(id);
       toast.info(dict.toast.notificationsUpdated);
     } catch {
       // Revert silently if failed
@@ -344,7 +389,7 @@ function DashboardContent() {
   const handleMarkAllAsRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     try {
-      await adminNotificationsApi.markAllRead();
+      await inbox.markAllRead();
       toast.success(dict.toast.notificationsUpdated);
     } catch {}
   };
@@ -352,14 +397,14 @@ function DashboardContent() {
   const handleDeleteNotification = async (id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
     try {
-      await adminNotificationsApi.deleteOne(id);
+      await inbox.deleteOne(id);
     } catch {}
   };
 
   const handleDeleteAllNotifications = async () => {
     setNotifications([]);
     try {
-      await adminNotificationsApi.deleteAll();
+      await inbox.deleteAll();
       toast.info(dict.toast.notificationsUpdated);
     } catch {}
   };
@@ -483,7 +528,7 @@ function DashboardContent() {
 
           {activeTab === "notifications" && (
             <NotificationsManager
-              dict={dict}
+              dict={admin?.role === "SELLER" ? { ...dict, notifications: { ...dict.notifications, ...dict.alerts.sellerPage } } : dict}
               notifications={notifications}
               onMarkAsRead={handleMarkAsRead}
               onMarkAllAsRead={handleMarkAllAsRead}
@@ -503,10 +548,10 @@ function DashboardContent() {
               >
                 <option value="fitment">{dict.fitment.tabFitment}</option>
                 <option value="vehicles">{dict.fitment.tabVehicles}</option>
-                <option value="brands">{dict.fitment.tabBrands}</option>
-                <option value="maintenance">{dict.fitment.tabMaintenance}</option>
+                {!managingAsSeller() && <option value="brands">{dict.fitment.tabBrands}</option>}
+                {!managingAsSeller() && <option value="maintenance">{dict.fitment.tabMaintenance}</option>}
               </select>
-              <div className="hidden sm:flex items-center gap-2 overflow-x-auto scroll-fade border-b border-slate-200 pb-3">
+              <div className="hidden sm:flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("fitment")}
@@ -529,6 +574,7 @@ function DashboardContent() {
                 >
                   {dict.fitment.tabVehicles}
                 </button>
+                {!managingAsSeller() && (
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("brands")}
@@ -540,6 +586,8 @@ function DashboardContent() {
                 >
                   {dict.fitment.tabBrands}
                 </button>
+                )}
+                {!managingAsSeller() && (
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("maintenance")}
@@ -551,6 +599,7 @@ function DashboardContent() {
                 >
                   {dict.fitment.tabMaintenance}
                 </button>
+                )}
               </div>
 
               {vehicleSubTab === "fitment" && (
@@ -567,7 +616,9 @@ function DashboardContent() {
 
           {activeTab === "categories" && <CategoriesManager dict={dict} />}
 
-          {activeTab === "inventory" && <InventoryTable dict={dict} />}
+          {(activeTab === "inventory" || activeTab === "seller-products") && <InventoryTable dict={dict} />}
+          {activeTab === "reviews" && <ReviewsManager />}
+          {activeTab === "seller-profile" && <ShopProfile />}
 
           {activeTab === "b2b" && <GaragesTable dict={dict} />}
 
@@ -611,7 +662,7 @@ function DashboardContent() {
           )}
 
           {activeTab === "seller-dashboard" && <SellerDashboardTab dict={dict} />}
-          {activeTab === "seller-products" && <SellerProductsTab dict={dict} />}
+          
           {activeTab === "seller-orders" && <SellerOrdersTab dict={dict} />}
           {activeTab === "seller-chat" && <SellerChatTab dict={dict} />}
           {activeTab === "seller-coupons" && <SellerCouponsTab dict={dict} />}

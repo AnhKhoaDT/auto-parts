@@ -330,7 +330,7 @@ function CheckoutPageContent() {
   };
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   const handleCopy = (text: string, field: string) => {
     navigator.clipboard.writeText(text);
@@ -878,7 +878,7 @@ function CheckoutPageContent() {
                         <span className="text-xs font-bold text-slate-900">
                           {cdict.payVietQR}
                         </span>
-                        <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-sm bg-sky-600 text-white">
+                        <span className="whitespace-nowrap shrink-0 text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-sm bg-sky-600 text-white">
                           {cdict.recommendedBadge}
                         </span>
                       </div>
@@ -1044,7 +1044,7 @@ function CheckoutPageContent() {
                   <span className="flex items-center gap-2">
                     <span>{cdict.orderSummary}</span>
                     {isBuyNow && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200">
+                      <span className="whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200">
                         {cdict.buyNowBadge}
                       </span>
                     )}

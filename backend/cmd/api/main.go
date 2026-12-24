@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -17,8 +18,10 @@ import (
 	"autoparts-backend/internal/modules/chat"
 	"autoparts-backend/internal/modules/community"
 	"autoparts-backend/internal/modules/identity"
+	"autoparts-backend/internal/modules/notify"
 	"autoparts-backend/internal/modules/order"
 	"autoparts-backend/internal/modules/quote"
+	"autoparts-backend/internal/modules/review"
 	"autoparts-backend/internal/modules/seller"
 	"autoparts-backend/internal/modules/warranty"
 	"autoparts-backend/internal/platform/authz"
@@ -114,6 +117,7 @@ func main() {
 	quoteSvc := quote.NewService(quoteRepo, r2Client, cloudinaryClient)
 	quoteHandler := quote.NewHandler(quoteSvc)
 
+	var notifySvc *notify.Service
 	sellerRepo := seller.NewRepository(pool)
 	sellerSvc := seller.NewService(sellerRepo, auditSvc)
 	sellerSvc.SetMailer(smtpMailer)
@@ -141,6 +145,19 @@ func main() {
 			title, msg,
 		)
 		chatSvc.Hub().PublishSellerUpdate(uid, s.ID.String(), s.ShopName, s.ApprovalStatus, msg)
+		if eventType == "STATUS_CHANGED" && notifySvc != nil {
+			notifySvc.ShopStatusChanged(ctx, s.UserID, s.ID, s.ShopName, s.ApprovalStatus)
+		}
+	})
+	notifySvc = notify.NewService(notify.NewRepository(pool), chatSvc.Hub())
+	notifyHandler := notify.NewHandler(notifySvc)
+	reviewSvc := review.NewService(review.NewRepository(pool))
+	reviewSvc.SetCreatedHook(notifySvc.ReviewCreated)
+	orderSvc.SetStatusChangedHook(func(ctx context.Context, code string) {
+		notifySvc.OrderStatusChanged(ctx, code, authz.AudienceAdmin)
+	})
+	sellerSvc.SetOrderStatusHook(func(ctx context.Context, code string) {
+		notifySvc.OrderStatusChanged(ctx, code, authz.AudienceSeller)
 	})
 	sellerHandler := seller.NewHandler(sellerSvc)
 
@@ -154,6 +171,7 @@ func main() {
 
 	orderSvc.SetOrderCreatedHook(func(ctx context.Context, userID uuid.UUID, o *order.Order) {
 		_ = warrantySvc.CreateForOrder(ctx, o.ID)
+		notifySvc.OrderCreated(ctx, o.OrderCode)
 		if userID != uuid.Nil {
 			_ = chatSvc.SendOrderCardToSeller(ctx, userID, o.SellerID, chat.OrderSnapshot{
 				OrderCode:     o.OrderCode,
@@ -171,6 +189,11 @@ func main() {
 	})
 
 	warrantySvc.SetHub(chatSvc.Hub())
+
+	chatHandler.SetImageUploader(mediaHandler.UploadChatImage)
+	if base := strings.TrimRight(cfg.R2PublicBaseURL, "/"); base != "" {
+		chatSvc.SetImagePrefix(base + "/chat/")
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -192,6 +215,9 @@ func main() {
 
 	r.Route("/api/v1", func(api chi.Router) {
 		catalogHandler.RegisterRoutes(api, authMiddleware)
+		review.NewHandler(reviewSvc).RegisterRoutes(api, authMiddleware)
+		notifyHandler.RegisterRoutes(api, "/notifications", authMiddleware)
+		notifyHandler.RegisterRoutes(api, "/seller/notifications", authMiddleware)
 		orderHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		communityHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		chatHandler.RegisterRoutes(api, authMiddleware)
@@ -200,11 +226,20 @@ func main() {
 		quoteHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		aiSearchHandler.RegisterRoutes(api, optionalAuth)
 		if cfg.EnableSellerMarketplace {
+			identityHandler.SetShopStatus(sellerSvc.ApprovalStatus)
 			api.Route("/seller/auth", func(sa chi.Router) {
-				identityHandler.RegisterSellerAuthRoutes(sa)
+				identityHandler.RegisterSellerAuthRoutes(sa, authMiddleware)
 			})
 			sellerHandler.RegisterPublicRoutes(api, authMiddleware)
 			sellerHandler.RegisterSellerPortalRoutes(api, authMiddleware, mediaHandler.UploadSellerMedia)
+			// The admin screens, reused by the Seller Center and limited to the signed-in shop.
+			api.Route("/seller/manage", func(manage chi.Router) {
+				manage.Use(authMiddleware, authz.RequireApprovedSeller(sellerSvc.LookupApprovedSellerID))
+				catalogHandler.RegisterSellerRoutes(manage)
+				warrantyHandler.RegisterSellerRoutes(manage)
+				review.NewHandler(reviewSvc).RegisterSellerRoutes(manage)
+				manage.Post("/upload", mediaHandler.UploadSellerMedia)
+			})
 			if cfg.EnableMultiPartyChat {
 				chatHandler.RegisterSellerRoutes(api, authMiddleware, sellerSvc.LookupApprovedSellerID)
 			}
@@ -231,6 +266,7 @@ func main() {
 			warrantyHandler.RegisterAdminRoutes(admin, authMiddleware)
 			quoteHandler.RegisterAdminRoutes(admin, authMiddleware)
 			sellerHandler.RegisterAdminRoutes(admin, authMiddleware)
+			review.NewHandler(reviewSvc).RegisterAdminRoutes(admin, authMiddleware)
 			if cfg.EnableB2BWholesale {
 				admin.Group(func(b2bGroup chi.Router) {
 					b2bGroup.Use(authMiddleware)

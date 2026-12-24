@@ -54,6 +54,9 @@ export interface Vehicle {
 }
 
 export interface Product {
+  sold_count?: number;
+  rating_count?: number;
+  rating_avg?: number;
   id: string;
   oem_number: string;
   sku: string;
@@ -218,29 +221,69 @@ export const sessionFlag = {
     }
   },
 };
-let refreshPromise: Promise<boolean> | null = null;
+export const SESSION_EXPIRED_EVENT = "kv:session-expired";
+
+type RefreshResult = "ok" | "expired" | "unreachable";
+
+let refreshPromise: Promise<RefreshResult> | null = null;
 
 // performSilentRefresh invokes /auth/refresh ensuring single concurrent refresh attempt.
-async function performSilentRefresh(): Promise<boolean> {
-  if (!sessionFlag.get()) return false;
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
-      try {
-        const res = await fetch(`${getApiUrl()}/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-        });
-        if (!res.ok) sessionFlag.set(false);
-        return res.ok;
-      } catch {
-        return false;
-      } finally {
-        refreshPromise = null;
-      }
-    })();
-  }
-  return refreshPromise;
+function performSilentRefresh(): Promise<RefreshResult> {
+  const run = async (): Promise<RefreshResult> => {
+    try {
+      const res = await fetch(`${getApiUrl()}/auth/refresh`, { method: "POST", credentials: "include" });
+      if (res.ok) return "ok";
+      // Only an auth answer ends the session; a server error keeps it.
+      if (res.status !== 401 && res.status !== 403) return "unreachable";
+      sessionFlag.set(false);
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      return "expired";
+    } catch {
+      return "unreachable";
+    }
+  };
+  // The lock stops two tabs spending the same single-use refresh token.
+  const locked = async () => (navigator.locks ? await navigator.locks.request("kv-refresh", run) : run());
+  return (refreshPromise ??= locked().finally(() => {
+    refreshPromise = null;
+  }));
+}
+
+// authFetch sends the session cookies and retries once after rotating an expired session.
+export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const send = () => fetch(url, { ...init, credentials: "include" });
+  const res = await send();
+  if (res.status !== 401 || /\/auth\/(login|register|refresh|logout)/.test(url)) return res;
+  const body = await res.clone().json().catch(() => null);
+  // INVALID_TOKEN means a cookie was sent; guests get UNAUTHORIZED and have nothing to rotate.
+  if (body?.error?.code !== "INVALID_TOKEN" && !sessionFlag.get()) return res;
+  return (await performSilentRefresh()) === "ok" ? send() : res;
+}
+
+// openStream keeps a live feed: a 401 closes EventSource for good, so rotate the session and reconnect.
+export function openStream(url: string, onMessage: (event: MessageEvent) => void): () => void {
+  let source: EventSource;
+  let timer: ReturnType<typeof setTimeout>;
+  let failures = 0;
+  let closed = false;
+  const connect = () => {
+    source = new EventSource(url, { withCredentials: true });
+    source.onmessage = onMessage;
+    source.onopen = () => (failures = 0);
+    source.onerror = () => {
+      // While CONNECTING the browser retries by itself.
+      if (source.readyState !== EventSource.CLOSED || ++failures > 3) return;
+      timer = setTimeout(async () => {
+        if ((await performSilentRefresh()) === "ok" && !closed) connect();
+      }, 3000);
+    };
+  };
+  connect();
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+    source.close();
+  };
 }
 
 // request wraps fetch with GET deduplication, short static TTL cache, ETag validation, and auto-refresh on 401.
@@ -276,11 +319,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       headers["If-None-Match"] = cached.etag;
     }
 
-    const response = await fetch(url, {
-      ...options,
-      headers,
-      credentials: "include",
-    });
+    const response = await authFetch(url, { ...options, headers });
 
     // Re-use cached memory payload when server validates 304 Not Modified
     if (response.status === 304 && cached) {
@@ -289,27 +328,6 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     }
 
     const data = await response.json().catch(() => null);
-
-    const isAuthEndpoint =
-      endpoint.startsWith("/auth/login") ||
-      endpoint.startsWith("/auth/register") ||
-      endpoint.startsWith("/auth/refresh") ||
-      endpoint.startsWith("/auth/logout");
-
-    if (response.status === 401 && !isAuthEndpoint) {
-      const refreshed = await performSilentRefresh();
-      if (refreshed) {
-        const retryResponse = await fetch(url, {
-          ...options,
-          headers,
-          credentials: "include",
-        });
-        const retryData = await retryResponse.json().catch(() => null);
-        if (retryResponse.ok) {
-          return retryData as T;
-        }
-      }
-    }
 
     if (!response.ok) {
       const error: ApiError = data?.error || {
@@ -738,7 +756,7 @@ export const postsApi = {
     if (params?.limit) sp.set("limit", String(params.limit));
     const q = sp.toString() ? `?${sp.toString()}` : "";
     const vid = getCommunityVisitorId();
-    const res = await fetch(`${getApiUrl()}/posts${q}`, {
+    const res = await authFetch(`${getApiUrl()}/posts${q}`, {
       cache: "no-store",
       credentials: "include",
       headers: vid ? { "X-Visitor-Id": vid } : undefined,
@@ -748,7 +766,7 @@ export const postsApi = {
   },
   getBySlug: async (slug: string) => {
     const vid = getCommunityVisitorId();
-    const res = await fetch(`${getApiUrl()}/posts/${encodeURIComponent(slug)}`, {
+    const res = await authFetch(`${getApiUrl()}/posts/${encodeURIComponent(slug)}`, {
       cache: "no-store",
       credentials: "include",
       headers: vid ? { "X-Visitor-Id": vid } : undefined,
@@ -758,7 +776,7 @@ export const postsApi = {
   },
   like: async (slug: string) => {
     const vid = getCommunityVisitorId();
-    const res = await fetch(`${getApiUrl()}/posts/${encodeURIComponent(slug)}/like`, {
+    const res = await authFetch(`${getApiUrl()}/posts/${encodeURIComponent(slug)}/like`, {
       method: "POST",
       credentials: "include",
       headers: vid ? { "X-Visitor-Id": vid } : undefined,
@@ -767,7 +785,7 @@ export const postsApi = {
     return res.json() as Promise<{ likesCount: number; liked: boolean }>;
   },
   addComment: async (slug: string, content: string, parentId?: string) => {
-    const res = await fetch(`${getApiUrl()}/posts/${encodeURIComponent(slug)}/comments`, {
+    const res = await authFetch(`${getApiUrl()}/posts/${encodeURIComponent(slug)}/comments`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
@@ -779,7 +797,7 @@ export const postsApi = {
   },
   likeComment: async (commentId: string) => {
     const vid = getCommunityVisitorId();
-    const res = await fetch(`${getApiUrl()}/comments/${encodeURIComponent(commentId)}/like`, {
+    const res = await authFetch(`${getApiUrl()}/comments/${encodeURIComponent(commentId)}/like`, {
       method: "POST",
       credentials: "include",
       headers: vid ? { "X-Visitor-Id": vid } : undefined,
@@ -810,7 +828,8 @@ export interface SupportMessage {
   id: string;
   conversation_id: string;
   sender_id?: string;
-  sender_role: "USER" | "ADMIN" | "SYSTEM";
+  sender_role: "USER" | "SELLER" | "ADMIN" | "SYSTEM";
+  image_urls?: string[];
   message_type: "TEXT" | "ORDER_CARD";
   content: string;
   order_code?: string;
@@ -819,28 +838,6 @@ export interface SupportMessage {
   reply_preview?: string;
   created_at: string;
 }
-
-export const chatApi = {
-  getMyChat: (markRead = true, params?: { before?: string; limit?: number }) => {
-    const sp = new URLSearchParams();
-    sp.set("mark_read", markRead ? "true" : "false");
-    if (params?.before) sp.set("before", params.before);
-    if (params?.limit) sp.set("limit", String(params.limit));
-    return request<{ conversation: SupportConversation; messages: SupportMessage[]; has_more: boolean }>(
-      `/chat/my?${sp.toString()}`,
-      { method: "GET" }
-    );
-  },
-  sendMessage: (content: string, orderCode?: string, replyToId?: string) =>
-    request<{ message: SupportMessage }>("/chat/my/messages", {
-      method: "POST",
-      body: JSON.stringify({
-        content,
-        ...(orderCode ? { order_code: orderCode } : {}),
-        ...(replyToId ? { reply_to_id: replyToId } : {}),
-      }),
-    }),
-};
 
 export interface WarrantyRecord {
   id: string;
@@ -933,7 +930,7 @@ export const warrantyApi = {
   uploadProof: async (file: File) => {
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch(`${getApiUrl()}/warranties/upload`, {
+    const res = await authFetch(`${getApiUrl()}/warranties/upload`, {
       method: "POST",
       credentials: "include",
       body: form,
@@ -1035,10 +1032,7 @@ export interface QuoteRequest {
 export const quoteApi = {
   // Uses raw fetch so browser can set multipart boundary automatically
   create: async (formData: FormData): Promise<{ quote: QuoteRequest }> => {
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080"}/api/v1/quotes`,
-      { method: "POST", body: formData, credentials: "include" }
-    );
+    const res = await authFetch(`${getApiUrl()}/quotes`, { method: "POST", body: formData });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error((err as { error?: { message?: string } }).error?.message ?? "Quote submission failed");

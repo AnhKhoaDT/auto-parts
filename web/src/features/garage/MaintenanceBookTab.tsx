@@ -286,7 +286,7 @@ export default function MaintenanceBookTab({
   };
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   return (
     <div className="space-y-6">
@@ -321,7 +321,7 @@ export default function MaintenanceBookTab({
         {/* Vehicle Quick Switcher if user has saved vehicles */}
         {vehicles.length > 0 && (
           <div className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 overflow-x-auto scroll-fade pb-1 sm:pb-0">
+            <div className="flex flex-wrap items-center gap-2 pb-1 sm:pb-0">
               <span className="text-xs font-bold text-slate-500 shrink-0">
                 {hp.selectVehicleToView}
               </span>
@@ -448,17 +448,17 @@ export default function MaintenanceBookTab({
 
                       {/* Status Badge */}
                       {isOverdue ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 shrink-0">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 shrink-0">
                           <AlertTriangle className="h-3 w-3 text-amber-600" />
                           <span>{hp.statusOverdue}</span>
                         </span>
                       ) : isUpcoming ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 border border-sky-200 shrink-0">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 border border-sky-200 shrink-0">
                           <Clock className="h-3 w-3 text-sky-600" />
                           <span>{hp.statusUpcoming.replace("{km}", kmUntilDue.toLocaleString("vi-VN"))}</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 shrink-0">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 shrink-0">
                           <span>{hp.statusFuture}</span>
                         </span>
                       )}

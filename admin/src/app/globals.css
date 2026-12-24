@@ -23,7 +23,7 @@ textarea {
   text-overflow: ellipsis;
 }
 button,
-[role="button"] {
+[role="button"]:not(div) {
   white-space: nowrap;
 }
 @media (max-width: 767px) {
@@ -139,6 +139,17 @@ th,
     display: none;
   }
 }
+@media (min-width: 1280px) and (max-width: 1535px) {
+  table[data-cards] th,
+  table[data-cards] td {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+  table[data-cards] th {
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+}
 @media (max-width: 767px) {
   div.flex-wrap.gap-2 > select,
   div.flex-wrap.gap-2 > button.rounded-lg,
@@ -146,6 +157,11 @@ th,
     flex: 1 1 calc(50% - 8px);
     min-width: 0;
     justify-content: center;
+  }
+  /* A button moves to the next row rather than shrinking below its label. */
+  div.flex-wrap.gap-2 > button.rounded-lg,
+  div.flex-wrap.gap-2 > a.rounded-lg {
+    min-width: max-content;
   }
   div.flex-wrap:has(> select) > svg {
     display: none;

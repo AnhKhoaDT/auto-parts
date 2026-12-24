@@ -37,9 +37,9 @@
     "viewStorefront": "View storefront"
   },
   "auth": {
-    "loginTitle": "System Administration Login",
-    "loginSubtitle": "Restricted portal for System Administrators and Operations Staff.",
-    "emailLabel": "Admin Email",
+    "loginTitle": "Admin sign in",
+    "loginSubtitle": "For administrators and staff only.",
+    "emailLabel": "Email",
     "emailPlaceholder": "admin@autoparts.vn",
     "passwordLabel": "Password",
     "passwordPlaceholder": "Enter admin password",
@@ -51,7 +51,11 @@
       "invalidCredentials": "Incorrect email or password",
       "unauthorizedRole": "Your account is not authorized to access admin portal",
       "networkError": "Cannot reach the server, please try again"
-    }
+    },
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "portalName": "Administration",
+    "sellerPortalName": "Seller Center"
   },
   "metrics": {
     "totalProducts": "Total Part SKUs",
@@ -378,7 +382,9 @@
     "stockDecrease": "Decrease stock by 1",
     "stockIncrease": "Increase stock by 1",
     "editBtn": "Edit part",
-    "deleteBtn": "Delete part"
+    "deleteBtn": "Delete part",
+    "colShop": "Shop",
+    "allShops": "All shops"
   },
   "analytics": {
     "title": "Operations & Supply Chain Performance",
@@ -1168,18 +1174,22 @@
     "backToStorefront": "Back to storefront",
     "sellerAuth": {
       "title": "Seller Center",
-      "subtitle": "Sign in to manage your shop, orders, customer messages, and vouchers.",
+      "subtitle": "Manage your shop products, orders and messages.",
       "emailLabel": "Email address",
       "passwordLabel": "Password",
-      "submitBtn": "Sign in to Seller Center",
+      "submitBtn": "Sign in",
       "submitting": "Signing in...",
-      "pendingError": "Your shop application is pending admin approval or not registered as a seller.",
-      "invalidError": "Incorrect email or password.",
+      "pendingError": "Your shop is waiting for review. You can sign in once an admin approves it.",
+      "invalidError": "Wrong email or password.",
       "networkError": "Unable to reach server. Please try again.",
-      "noShopPrompt": "Don't have a shop yet?",
-      "registerLink": "Register a shop now",
-      "backToStore": "Back to storefront",
-      "adminSwitchLink": "Admin portal sign in"
+      "noShopPrompt": "No shop yet?",
+      "registerLink": "Register as a seller",
+      "backToStore": "Back to the store",
+      "adminSwitchLink": "Admin portal sign in",
+      "rejectedError": "Your shop was not approved. Contact support for the reason.",
+      "suspendedError": "Your shop is suspended. Contact support to reopen it.",
+      "noShopError": "This account has not applied for a shop.",
+      "tooManyError": "Too many attempts. Wait a minute and try again."
     },
     "loading": "Loading data...",
     "error": "Could not load shop data.",
@@ -1278,6 +1288,143 @@
       "confirmDelete": "Are you sure you want to delete this voucher?",
       "savedOk": "Voucher saved.",
       "deletedOk": "Voucher deleted."
+    },
+    "sellerRegister": {
+      "title": "Register as a seller",
+      "stepAccount": "Account",
+      "stepShop": "Shop",
+      "stepBank": "Payout",
+      "existingHint": "Already shop at KV? Use your existing email and password.",
+      "fullName": "Full name",
+      "phone": "Phone number",
+      "passwordHint": "At least 8 characters",
+      "shopName": "Shop name",
+      "address": "Warehouse or store address",
+      "province": "Province / City",
+      "description": "Shop description",
+      "optional": "optional",
+      "bankHint": "You can leave this empty and add it later with an admin.",
+      "bank": "Bank",
+      "bankPlaceholder": "Choose a bank",
+      "bankAccountNumber": "Account number",
+      "bankAccountName": "Account holder",
+      "supportsCod": "Accept cash on delivery (COD)",
+      "next": "Continue",
+      "back": "Back",
+      "submit": "Send application",
+      "submitting": "Sending...",
+      "hasShop": "Already have a shop?",
+      "loginLink": "Sign in",
+      "doneTitle": "Application sent",
+      "doneBody": "An admin will review your shop. After that, sign in with the email and password you entered.",
+      "emailExistsError": "This email already has an account. Enter that account's password.",
+      "alreadyAppliedError": "This account already applied. Sign in to see the status.",
+      "invalidError": "Some details are not valid. Check the fields.",
+      "tooManyError": "Too many attempts. Wait a minute and try again.",
+      "networkError": "Cannot reach the server. Try again later."
+    },
+    "showcase": {
+      "heading": "Open your parts shop on KV",
+      "feature1Title": "Manage products",
+      "feature1Desc": "List products with OEM number, SKU, price and stock.",
+      "feature2Title": "Handle orders and buyers",
+      "feature2Desc": "Update order status and chat with buyers inside Seller Center.",
+      "feature3Title": "Your own vouchers",
+      "feature3Desc": "Create discount codes for your shop products."
+    },
+    "tabTitle": "KV Seller Center"
+  },
+  "chatImage": {
+    "addImage": "Add image",
+    "removeImage": "Remove image",
+    "pendingImage": "Image to send",
+    "openImage": "View full image",
+    "imageViewer": "Image viewer",
+    "previous": "Previous image",
+    "next": "Next image",
+    "close": "Close",
+    "badImage": "Only JPG, PNG or WEBP images, up to 5MB each.",
+    "tooMany": "Up to 10 images per message."
+  },
+  "alerts": {
+    "enable": "Turn on notifications",
+    "blocked": "Notifications are blocked in this browser",
+    "imageMessage": "Image",
+    "title": "Notifications",
+    "empty": "No notifications yet.",
+    "markAll": "Mark all read",
+    "order_new": {
+      "title": "New order {code}",
+      "message": "Worth {total}. Open Orders to process it."
+    },
+    "order_status": {
+      "title": "Order {code} changed",
+      "message": "New status: {status}."
+    },
+    "review_new": {
+      "title": "New {rating}-star review",
+      "message": "{name}"
+    },
+    "low_stock": {
+      "title": "Low stock",
+      "message": "{name}: {stock} left."
+    },
+    "shop_status": {
+      "title": "Shop {shop}",
+      "message": "Status: {status}."
+    },
+    "statuses": {
+      "CHO_THANH_TOAN": "Awaiting payment",
+      "DANG_XU_LY": "Processing",
+      "DANG_GIAO_2H": "Shipping",
+      "HOAN_THANH": "Completed",
+      "DA_HUY": "Cancelled",
+      "PENDING": "Pending",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "SUSPENDED": "Suspended"
+    },
+    "sellerPage": {
+      "title": "Shop notifications",
+      "subtitle": "Your orders, reviews, stock and shop status."
+    }
+  },
+  "reviews": {
+    "title": "Reviews",
+    "empty": "No reviews yet.",
+    "reply": "Reply",
+    "replyPlaceholder": "Your shop reply",
+    "shopReply": "Shop reply",
+    "hide": "Hide review",
+    "show": "Show again",
+    "saved": "Saved.",
+    "error": "That did not work. Try again."
+  },
+  "shopProfile": {
+    "title": "Shop profile",
+    "save": "Save profile",
+    "saved": "Profile saved.",
+    "error": "Not saved. Check the details.",
+    "changeLogo": "Change logo",
+    "navFitment": "Vehicle fitment",
+    "navCategories": "Categories",
+    "navWarranty": "Warranty",
+    "shared": "Shared",
+    "mine": "Yours",
+    "shopOwned": "Shop only",
+    "sharedEntry": "This entry is managed by the platform.",
+    "shopCoupon": "A shop voucher; only the shop can edit it.",
+    "fields": {
+      "shop_name": "Shop name",
+      "phone": "Phone",
+      "address": "Address",
+      "province": "Province / City",
+      "description": "Description",
+      "bank_code": "Bank code",
+      "bank_name": "Bank name",
+      "bank_account_number": "Account number",
+      "bank_account_name": "Account holder",
+      "supports_cod": "Accept cash on delivery (COD)"
     }
   }
 }

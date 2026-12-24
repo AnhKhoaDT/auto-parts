@@ -34,7 +34,7 @@ func RequireAuth(jwtSecret string) func(http.Handler) http.Handler {
 				return
 			}
 
-			actor, code, msg := parseActorFromToken(tokenString, secretBytes)
+			actor, code, msg := parseActorFromToken(tokenString, secretBytes, AudienceForPath(r.URL.Path))
 			if code != "" {
 				httpx.Error(w, http.StatusUnauthorized, code, msg)
 				return
@@ -46,24 +46,27 @@ func RequireAuth(jwtSecret string) func(http.Handler) http.Handler {
 	}
 }
 
-// OptionalAuth attaches Actor to context when a valid token is present without rejecting guests.
+// OptionalAuth lets guests through but rejects a stale session, so the client rotates it
+// instead of silently acting as a guest.
 func OptionalAuth(jwtSecret string) func(http.Handler) http.Handler {
 	secretBytes := []byte(jwtSecret)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if tokenString := extractToken(r); tokenString != "" {
-				if actor, code, _ := parseActorFromToken(tokenString, secretBytes); code == "" {
-					ctx := context.WithValue(r.Context(), contextKey{}, actor)
-					r = r.WithContext(ctx)
+				actor, code, msg := parseActorFromToken(tokenString, secretBytes, AudienceForPath(r.URL.Path))
+				if code != "" {
+					httpx.Error(w, http.StatusUnauthorized, code, msg)
+					return
 				}
+				r = r.WithContext(context.WithValue(r.Context(), contextKey{}, actor))
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
 }
 
-func parseActorFromToken(tokenString string, secretBytes []byte) (Actor, string, string) {
+func parseActorFromToken(tokenString string, secretBytes []byte, audience string) (Actor, string, string) {
 	claims := jwt.MapClaims{}
 	token, err := jwt.ParseWithClaims(tokenString, claims, func(t *jwt.Token) (any, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
@@ -74,6 +77,10 @@ func parseActorFromToken(tokenString string, secretBytes []byte) (Actor, string,
 
 	if err != nil || !token.Valid {
 		return Actor{}, "INVALID_TOKEN", "Token is invalid or expired"
+	}
+
+	if aud, _ := claims["aud"].(string); aud != audience {
+		return Actor{}, "INVALID_TOKEN", "Token does not belong to this portal"
 	}
 
 	subStr, _ := claims["sub"].(string)
@@ -101,35 +108,14 @@ func GetActor(ctx context.Context) (Actor, error) {
 	return actor, nil
 }
 
-// extractToken retrieves token from Bearer header or namespaced HttpOnly cookie.
+// extractToken reads the Bearer header, else the cookie of the path's own portal.
 func extractToken(r *http.Request) string {
 	authHeader := r.Header.Get("Authorization")
 	if strings.HasPrefix(authHeader, "Bearer ") {
 		return strings.TrimPrefix(authHeader, "Bearer ")
 	}
-
-	isAdminRoute := strings.Contains(r.URL.Path, "/admin")
-	if isAdminRoute {
-		if cookie, err := r.Cookie("kv_admin_access_token"); err == nil && cookie.Value != "" {
-			return cookie.Value
-		}
-		if cookie, err := r.Cookie("admin_access_token"); err == nil && cookie.Value != "" {
-			return cookie.Value
-		}
-	}
-
-	if cookie, err := r.Cookie("kv_access_token"); err == nil && cookie.Value != "" {
+	if cookie, err := r.Cookie(AccessCookie(AudienceForPath(r.URL.Path))); err == nil {
 		return cookie.Value
 	}
-	if cookie, err := r.Cookie("access_token"); err == nil && cookie.Value != "" {
-		return cookie.Value
-	}
-
-	if !isAdminRoute {
-		if cookie, err := r.Cookie("kv_admin_access_token"); err == nil && cookie.Value != "" {
-			return cookie.Value
-		}
-	}
-
 	return ""
 }

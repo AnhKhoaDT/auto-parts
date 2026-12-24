@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Loader2, RefreshCw, Save, SlidersHorizontal } from "lucide-react";
-import { getApiUrl } from "@/lib/api";
+import { getApiUrl, authFetch } from "@/lib/api";
 import type { getDictionary } from "@/lib/i18n";
 import { toast } from "@/components/ui/ToastProvider";
 
@@ -54,7 +54,7 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`${getApiUrl()}/admin/sellers/fee-settings`, {
+      const res = await authFetch(`${getApiUrl()}/admin/sellers/fee-settings`, {
         method: "GET",
         credentials: "include",
       });
@@ -105,7 +105,7 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
         free_from: toIsoStartOfDay(freeFrom),
         free_until: toIsoEndOfDay(freeUntil),
       };
-      const res = await fetch(`${getApiUrl()}/admin/sellers/fee-settings`, {
+      const res = await authFetch(`${getApiUrl()}/admin/sellers/fee-settings`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

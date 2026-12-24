@@ -23,31 +23,99 @@ export interface ApiError {
   message: string;
 }
 
-let adminRefreshPromise: Promise<boolean> | null = null;
+export type Portal = "admin" | "seller";
 
-// performAdminSilentRefresh invokes /admin/auth/refresh ensuring single concurrent refresh attempt.
-async function performAdminSilentRefresh(): Promise<boolean> {
-  if (!adminRefreshPromise) {
-    adminRefreshPromise = (async () => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-      try {
-        const res = await fetch(`${getApiUrl()}/admin/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          signal: controller.signal,
-        });
-        return res.ok;
-      } catch {
-        return false;
-      } finally {
-        clearTimeout(timeoutId);
-        adminRefreshPromise = null;
-      }
-    })();
-  }
-  return adminRefreshPromise;
+// The Seller Center reuses admin screens; their calls go to the shop-scoped copy of the same routes.
+let managePortal: Portal = "admin";
+export const setManagePortal = (portal: Portal) => {
+  managePortal = portal;
+};
+export const managingAsSeller = () => managePortal === "seller";
+export const managePath = (path: string) =>
+  managingAsSeller() ? path.replace(/^\/admin\/(products|tiers|fitment|categories|brands|vehicles|upload|warranties|reviews)/, "/seller/manage/$1") : path;
+
+type RefreshResult = "ok" | "expired" | "unreachable";
+
+const refreshPromises: Partial<Record<Portal, Promise<RefreshResult>>> = {};
+
+const portalOfUrl = (url: string): Portal => (url.includes("/api/v1/seller/") ? "seller" : "admin");
+
+// cachedPortal tells which portal the signed-in user of this browser belongs to.
+function cachedPortal(): Portal | null {
+  const cached = localStorage.getItem("kv_admin_user");
+  if (!cached) return null;
+  return cached.includes('"role":"SELLER"') ? "seller" : "admin";
+}
+
+// signInPath must be read before the session check, which clears the cached user.
+export const signInPath = (portal = cachedPortal()) => (portal === "seller" ? "/seller/dang-nhap" : "/dang-nhap");
+
+// expireSession forgets the cached user and returns to the sign-in page of that portal.
+function expireSession(portal: Portal) {
+  if (cachedPortal() !== portal) return;
+  localStorage.removeItem("kv_admin_user");
+  if (!window.location.pathname.endsWith("/dang-nhap")) window.location.replace(signInPath(portal));
+}
+
+// performSilentRefresh rotates one portal's session; the lock stops two tabs spending the same token.
+function performSilentRefresh(portal: Portal): Promise<RefreshResult> {
+  const run = async (): Promise<RefreshResult> => {
+    try {
+      const res = await fetch(`${getApiUrl()}/${portal}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) return "ok";
+      // Only an auth answer ends the session; a server error keeps it.
+      if (res.status !== 401 && res.status !== 403) return "unreachable";
+      expireSession(portal);
+      return "expired";
+    } catch {
+      return "unreachable";
+    }
+  };
+  const locked = async () => (navigator.locks ? await navigator.locks.request(`kv-refresh-${portal}`, run) : run());
+  return (refreshPromises[portal] ??= locked().finally(() => delete refreshPromises[portal]));
+}
+
+// authFetch sends the session cookies and retries once after rotating an expired session.
+export async function authFetch(url: string, init: RequestInit = {}, timeoutMs?: number): Promise<Response> {
+  const send = () =>
+    fetch(url, {
+      ...init,
+      credentials: "include",
+      signal: init.signal ?? (timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined),
+    });
+  const res = await send();
+  if (res.status !== 401 || /\/auth\/(login|refresh|logout)/.test(url)) return res;
+  return (await performSilentRefresh(portalOfUrl(url))) === "ok" ? send() : res;
+}
+
+// openStream keeps a live feed: a 401 closes EventSource for good, so rotate the session and reconnect.
+export function openStream(url: string, onMessage: (event: MessageEvent) => void): () => void {
+  let source: EventSource;
+  let timer: ReturnType<typeof setTimeout>;
+  let failures = 0;
+  let closed = false;
+  const connect = () => {
+    source = new EventSource(url, { withCredentials: true });
+    source.onmessage = onMessage;
+    source.onopen = () => (failures = 0);
+    source.onerror = () => {
+      // While CONNECTING the browser retries by itself.
+      if (source.readyState !== EventSource.CLOSED || ++failures > 3) return;
+      timer = setTimeout(async () => {
+        if ((await performSilentRefresh(portalOfUrl(url))) === "ok" && !closed) connect();
+      }, 3000);
+    };
+  };
+  connect();
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+    source.close();
+  };
 }
 
 interface ETagCacheEntry {
@@ -59,7 +127,8 @@ interface ETagCacheEntry {
 const memoryEtagCache = new Map<string, ETagCacheEntry>();
 
 // request wraps fetch with ETag conditional validation, credentials, and auto-refresh on 401.
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(rawEndpoint: string, options: RequestInit = {}): Promise<T> {
+  const endpoint = managePath(rawEndpoint);
   const url = `${getApiUrl()}${endpoint}`;
   const method = (options.method || "GET").toUpperCase();
   const isGet = method === "GET";
@@ -74,22 +143,9 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers["If-None-Match"] = cached.etag;
   }
 
-  // Use shorter 2.5s timeout on /admin/auth/me so unauthenticated reload redirects fast.
-  const timeoutMs = endpoint === "/admin/auth/me" ? 2500 : 6000;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      ...options,
-      headers,
-      credentials: "include",
-      signal: options.signal ?? controller.signal,
-    });
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  // Use shorter 2.5s timeout on the /me probe so unauthenticated reload redirects fast.
+  const timeoutMs = endpoint.endsWith("/auth/me") ? 2500 : 6000;
+  const response = await authFetch(url, { ...options, headers }, timeoutMs);
 
   // Re-use cached memory payload when server returns 304 Not Modified
   if (response.status === 304 && cached) {
@@ -97,26 +153,6 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   const data = await response.json().catch(() => null);
-
-  const isAuthEndpoint =
-    endpoint.startsWith("/admin/auth/login") ||
-    endpoint.startsWith("/admin/auth/refresh") ||
-    endpoint.startsWith("/admin/auth/logout");
-
-  if (response.status === 401 && !isAuthEndpoint) {
-    const refreshed = await performAdminSilentRefresh();
-    if (refreshed) {
-      const retryResponse = await fetch(url, {
-        ...options,
-        headers,
-        credentials: "include",
-      });
-      const retryData = await retryResponse.json().catch(() => null);
-      if (retryResponse.ok) {
-        return retryData as T;
-      }
-    }
-  }
 
   if (!response.ok) {
     const error: ApiError = data?.error || {
@@ -151,14 +187,11 @@ export const adminAuthApi = {
       body: JSON.stringify(payload),
     }),
 
-  // getMe verifies active admin session cookie.
-  getMe: () => request<{ user: AdminUser }>("/admin/auth/me", { method: "GET" }),
+  // getMe verifies the session cookie of the given portal.
+  getMe: (portal: Portal = "admin") => request<{ user: AdminUser }>(`/${portal}/auth/me`, { method: "GET" }),
 
-  // refresh triggers explicit admin token rotation.
-  refresh: () => request<{ status: string }>("/admin/auth/refresh", { method: "POST" }),
-
-  // logout terminates the admin session cookie.
-  logout: () => request<{ status: string }>("/admin/auth/logout", { method: "POST" }),
+  // logout ends the session of the given portal.
+  logout: (portal: Portal = "admin") => request<{ status: string }>(`/${portal}/auth/logout`, { method: "POST" }),
 };
 
 export interface MaintenanceMilestone {
@@ -237,6 +270,7 @@ export const adminBannerApi = {
 };
 
 export interface AdminCategory {
+  seller_id?: string;
   id: string;
   name: string;
   slug: string;
@@ -317,6 +351,7 @@ export const adminBrandApi = {
 };
 
 export interface AdminVehicle {
+  seller_id?: string;
   id: string;
   make: string;
   model: string;
@@ -707,6 +742,7 @@ export interface AdminProduct {
   brand_name?: string;
   category_id: string;
   category_name?: string;
+  seller_name?: string;
   grade: string;
   retail_price: number;
   wholesale_price: number;
@@ -746,8 +782,9 @@ export interface ImportProductsResult {
 }
 
 export const adminInventoryApi = {
-  getProducts: (params?: { categoryId?: string; stockStatus?: string; search?: string; page?: number; limit?: number }) => {
+  getProducts: (params?: { sellerId?: string; categoryId?: string; stockStatus?: string; search?: string; page?: number; limit?: number }) => {
     const sp = new URLSearchParams();
+    if (params?.sellerId) sp.set("sellerId", params.sellerId);
     if (params?.categoryId) sp.set("categoryId", params.categoryId);
     if (params?.stockStatus && params.stockStatus !== "ALL") sp.set("stockStatus", params.stockStatus);
     if (params?.search) sp.set("search", params.search);
@@ -827,6 +864,7 @@ export interface ProductTier {
 }
 
 export interface Coupon {
+  shop_name?: string;
   id: string;
   code: string;
   description: string;
@@ -929,7 +967,7 @@ export const adminMediaApi = {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("folder", folder);
-    const res = await fetch(`${getApiUrl()}/admin/upload`, {
+    const res = await authFetch(`${getApiUrl()}${managePath("/admin/upload")}`, {
       method: "POST",
       credentials: "include",
       body: formData,
@@ -1025,7 +1063,7 @@ export const adminPostsApi = {
   listComments: (postId: string) =>
     request<{ comments: PostComment[] }>(`/admin/posts/${postId}/comments`, { method: "GET" }),
   replyAsAdmin: (slug: string, content: string) =>
-    request<{ comment: PostComment }>(`/posts/${encodeURIComponent(slug)}/comments`, {
+    request<{ comment: PostComment }>(`/admin/posts/${encodeURIComponent(slug)}/comments`, {
       method: "POST",
       body: JSON.stringify({ content }),
     }),
@@ -1157,6 +1195,7 @@ export interface SupportMessage {
   sender_role: "USER" | "ADMIN" | "SYSTEM";
   message_type: "TEXT" | "ORDER_CARD";
   content: string;
+  image_urls?: string[];
   order_code?: string;
   order_snapshot?: SupportOrderSnapshot;
   reply_to_id?: string;
@@ -1184,10 +1223,10 @@ export const adminChatApi = {
       { method: "GET" }
     );
   },
-  sendMessage: (convId: string, content: string, replyToId?: string) =>
+  sendMessage: (convId: string, content: string, replyToId?: string, imageUrls?: string[]) =>
     request<{ message: SupportMessage }>(`/admin/chat/conversations/${convId}/messages`, {
       method: "POST",
-      body: JSON.stringify(replyToId ? { content, reply_to_id: replyToId } : { content }),
+      body: JSON.stringify({ content, reply_to_id: replyToId, image_urls: imageUrls }),
     }),
 };
 
@@ -1348,3 +1387,8 @@ export const adminQuotesApi = {
       body: JSON.stringify({ status, adminReply }),
     }),
 };
+
+export const listShops = () =>
+  request<{ sellers?: Array<{ id: string; shop_name: string }>; items?: Array<{ id: string; shop_name: string }> } | Array<{ id: string; shop_name: string }>>("/admin/sellers", { method: "GET" }).then((res) =>
+    Array.isArray(res) ? res : (res.sellers ?? res.items ?? []),
+  );

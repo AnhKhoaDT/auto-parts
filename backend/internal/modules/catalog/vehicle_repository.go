@@ -11,12 +11,12 @@ import (
 // ListVehicles returns vehicle models optionally filtered by automotive brand.
 func (r *pgRepo) ListVehicles(ctx context.Context, make string) ([]Vehicle, error) {
 	query := `
-		SELECT id, make, model, year_from, year_to, engine, fuel_type, created_at
+		SELECT id, make, model, year_from, year_to, engine, fuel_type, created_at, seller_id
 		FROM vehicles
-		WHERE ($1 = '' OR LOWER(make) = LOWER($1))
+		WHERE ($1 = '' OR LOWER(make) = LOWER($1)) AND ($2 OR seller_id IS NULL OR seller_id = $3)
 		ORDER BY make ASC, model ASC, year_from DESC
 	`
-	rows, err := r.pool.Query(ctx, query, make)
+	rows, err := r.pool.Query(ctx, query, make, seesAllShops(ctx), sellerScope(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("list vehicles: %w", err)
 	}
@@ -26,7 +26,7 @@ func (r *pgRepo) ListVehicles(ctx context.Context, make string) ([]Vehicle, erro
 	for rows.Next() {
 		var v Vehicle
 		if err := rows.Scan(
-			&v.ID, &v.Make, &v.Model, &v.YearFrom, &v.YearTo, &v.Engine, &v.FuelType, &v.CreatedAt,
+			&v.ID, &v.Make, &v.Model, &v.YearFrom, &v.YearTo, &v.Engine, &v.FuelType, &v.CreatedAt, &v.SellerID,
 		); err != nil {
 			return nil, fmt.Errorf("scan vehicle: %w", err)
 		}
@@ -38,13 +38,13 @@ func (r *pgRepo) ListVehicles(ctx context.Context, make string) ([]Vehicle, erro
 // CreateVehicle inserts a new automotive specification record.
 func (r *pgRepo) CreateVehicle(ctx context.Context, in CreateVehicleInput) (*Vehicle, error) {
 	query := `
-		INSERT INTO vehicles (make, model, year_from, year_to, engine, fuel_type, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, NOW())
+		INSERT INTO vehicles (make, model, year_from, year_to, engine, fuel_type, created_at, seller_id)
+		VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7)
 		RETURNING id, make, model, year_from, year_to, engine, fuel_type, created_at`
 
 	var v Vehicle
 	err := r.pool.QueryRow(ctx, query,
-		in.Make, in.Model, in.YearFrom, in.YearTo, in.Engine, in.FuelType,
+		in.Make, in.Model, in.YearFrom, in.YearTo, in.Engine, in.FuelType, sellerScope(ctx),
 	).Scan(&v.ID, &v.Make, &v.Model, &v.YearFrom, &v.YearTo, &v.Engine, &v.FuelType, &v.CreatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("insert vehicle: %w", err)

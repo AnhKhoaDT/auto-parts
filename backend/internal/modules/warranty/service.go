@@ -465,3 +465,8 @@ func (s *Service) AdminTransitionClaimStatus(ctx context.Context, claimID uuid.U
 	}
 	return updated, nil
 }
+
+// ShopOwnsClaim reports whether the claim belongs to an order of this shop.
+func (s *Service) ShopOwnsClaim(ctx context.Context, claimID, shop uuid.UUID) bool {
+	return s.repo.ShopOwnsClaim(ctx, claimID, shop)
+}

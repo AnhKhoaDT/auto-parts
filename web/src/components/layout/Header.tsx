@@ -26,6 +26,7 @@ import { saveActiveCarFilter } from "@/lib/carFilter";
 import VinScannerModal from "@/features/vin/VinScannerModal";
 import type { DecodedVehicle } from "@/features/vin/vinDecoder";
 import SearchAutocomplete from "@/features/search/SearchAutocomplete";
+import NotificationBell from "@/features/notifications/NotificationBell";
 
 interface HeaderProps {
   dict: ReturnType<typeof getDictionary>;
@@ -161,7 +162,7 @@ export default function Header({
     <>
       {/* 01. Top Utility Hotline Bar (Deep Charcoal) */}
       <div className="w-full bg-slate-900 text-slate-300 text-xs py-1.5 px-4 sm:px-8 xl:px-12 border-b border-slate-800">
-        <div className="mx-auto max-w-[1560px] flex flex-wrap items-center justify-between gap-2">
+        <div className="mx-auto max-w-[1560px] flex items-center justify-between gap-2">
           <div className="flex shrink-0 items-center gap-4">
             <span className="flex items-center gap-1.5 text-sky-400 font-bold hover:text-sky-300 transition">
               <Phone className="h-3.5 w-3.5" />
@@ -177,22 +178,22 @@ export default function Header({
             {user?.role === "SELLER" ? (
               <a
                 href={`${process.env.NEXT_PUBLIC_ADMIN_URL || "http://localhost:3001"}/seller/dang-nhap`}
-                className="shrink-0 font-bold text-amber-400 hover:text-amber-300 transition"
+                className="inline-flex shrink-0 items-center font-bold text-amber-400 hover:text-amber-300 transition"
               >
                 {dict.storefrontSeller.sellerCenter}
               </a>
             ) : (
               <Link
                 href="/ban-hang/dang-ky"
-                className="shrink-0 font-bold text-amber-400 hover:text-amber-300 transition"
+                className="inline-flex shrink-0 items-center font-bold text-amber-400 hover:text-amber-300 transition"
               >
                 {dict.storefrontSeller.becomeSeller}
               </Link>
             )}
-            <span className="hidden sm:inline text-slate-400">
+            <span className="hidden lg:inline whitespace-nowrap text-slate-400">
               {siteSettings?.working_hours || dict.topBar.workingHours}
             </span>
-            <span className="text-slate-300 flex min-w-0 items-center gap-1 font-medium">
+            <span className="text-slate-300 hidden sm:flex min-w-0 items-center gap-1 font-medium">
               <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
               <span className="truncate">{siteSettings?.announcement || dict.topBar.genuineGuarantee}</span>
             </span>
@@ -377,6 +378,7 @@ export default function Header({
             )}
 
             {/* Cart Trigger */}
+            {user && <NotificationBell />}
             <Link
               id="kv-header-cart-btn"
               href="/gio-hang"

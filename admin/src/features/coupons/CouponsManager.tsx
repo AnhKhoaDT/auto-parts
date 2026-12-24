@@ -58,6 +58,8 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
   };
 
   const openEdit = (c: Coupon) => {
+    // A shop voucher shows a masked code, so admin can look but not overwrite it.
+    if (c.shop_name) return toast.info(dict.shopProfile.shopCoupon);
     setEditing(c);
     setForm({
       code: c.code,
@@ -99,6 +101,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
   };
 
   const handleDelete = async (id: string) => {
+    if (coupons.find((c) => c.id === id)?.shop_name) return toast.info(dict.shopProfile.shopCoupon);
     if (!confirm(cd.deleteConfirm)) return;
     try {
       await adminCouponsApi.delete(id);
@@ -109,7 +112,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
     }
   };
 
-  const formatVnd = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + " đ";
+  const formatVnd = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + "\u00a0đ";
 
   return (
     <div className="space-y-6">
@@ -165,6 +168,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                       <span className="inline-block whitespace-nowrap font-mono font-black text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-lg">
                         {c.code}
                       </span>
+                      {c.shop_name && <span className="ml-2 inline-block text-[11px] font-bold text-amber-800">{c.shop_name}</span>}
                       <span
                         className={`inline-block whitespace-nowrap ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           c.is_active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"

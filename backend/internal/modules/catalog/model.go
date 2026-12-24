@@ -8,15 +8,17 @@ import (
 
 // Category groups parts by automotive system.
 type Category struct {
-	ID          uuid.UUID `json:"id"`
-	Name        string    `json:"name"`
-	Slug        string    `json:"slug"`
-	Code        string    `json:"code"`
-	Description *string   `json:"description,omitempty"`
-	IconName    string    `json:"icon_name"`
-	SortOrder   int       `json:"sort_order"`
-	IsActive    bool      `json:"is_active"`
-	CreatedAt   time.Time `json:"created_at"`
+	// SellerID marks a shop-private entry; nil entries are shared and managed by Admin.
+	SellerID    *uuid.UUID `json:"seller_id,omitempty"`
+	ID          uuid.UUID  `json:"id"`
+	Name        string     `json:"name"`
+	Slug        string     `json:"slug"`
+	Code        string     `json:"code"`
+	Description *string    `json:"description,omitempty"`
+	IconName    string     `json:"icon_name"`
+	SortOrder   int        `json:"sort_order"`
+	IsActive    bool       `json:"is_active"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
 // CreateCategoryInput holds payload for creating a new component category.
@@ -72,14 +74,16 @@ type UpdateBrandInput struct {
 
 // Vehicle defines a specific automobile model and engine specification.
 type Vehicle struct {
-	ID        uuid.UUID `json:"id"`
-	Make      string    `json:"make"`
-	Model     string    `json:"model"`
-	YearFrom  int       `json:"year_from"`
-	YearTo    int       `json:"year_to"`
-	Engine    string    `json:"engine"`
-	FuelType  string    `json:"fuel_type"`
-	CreatedAt time.Time `json:"created_at"`
+	// SellerID marks a shop-private entry; nil entries are shared and managed by Admin.
+	SellerID  *uuid.UUID `json:"seller_id,omitempty"`
+	ID        uuid.UUID  `json:"id"`
+	Make      string     `json:"make"`
+	Model     string     `json:"model"`
+	YearFrom  int        `json:"year_from"`
+	YearTo    int        `json:"year_to"`
+	Engine    string     `json:"engine"`
+	FuelType  string     `json:"fuel_type"`
+	CreatedAt time.Time  `json:"created_at"`
 }
 
 // CreateVehicleInput holds payload for registering an automotive model specification.
@@ -131,10 +135,14 @@ type Product struct {
 	IsActive          bool      `json:"is_active"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
+	SoldCount         int       `json:"sold_count"`
+	RatingCount       int       `json:"rating_count"`
+	RatingAvg         float64   `json:"rating_avg"`
 }
 
 // AdminProductFilter defines pagination and filters for inventory management.
 type AdminProductFilter struct {
+	SellerID    *uuid.UUID
 	CategoryID  *uuid.UUID
 	BrandID     *uuid.UUID
 	StockStatus string

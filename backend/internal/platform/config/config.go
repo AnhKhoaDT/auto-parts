@@ -106,9 +106,10 @@ func Load() (*Config, error) {
 		port = "8080"
 	}
 
+	// Fail closed: a server without ENVIRONMENT must not behave like a dev machine.
 	env := os.Getenv("ENVIRONMENT")
 	if env == "" {
-		env = "development"
+		env = "production"
 	}
 
 	redisURL := os.Getenv("REDIS_URL")

@@ -257,7 +257,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200">
         <button
           type="button"
           onClick={() => setSubTab("ACCOUNTS")}

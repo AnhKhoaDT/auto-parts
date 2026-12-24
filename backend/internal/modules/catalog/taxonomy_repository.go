@@ -12,7 +12,7 @@ func (r *pgRepo) ListCategories(ctx context.Context) ([]Category, error) {
 	query := `
 		SELECT id, name, slug, code, description, icon_name, sort_order, is_active, created_at
 		FROM categories
-		WHERE is_active = TRUE
+		WHERE is_active = TRUE AND seller_id IS NULL
 		ORDER BY sort_order ASC, name ASC
 	`
 	rows, err := r.pool.Query(ctx, query)
@@ -37,11 +37,12 @@ func (r *pgRepo) ListCategories(ctx context.Context) ([]Category, error) {
 // ListAllCategories returns all categories including inactive ones for administrative control.
 func (r *pgRepo) ListAllCategories(ctx context.Context) ([]Category, error) {
 	query := `
-		SELECT id, name, slug, code, description, icon_name, sort_order, is_active, created_at
+		SELECT id, name, slug, code, description, icon_name, sort_order, is_active, created_at, seller_id
 		FROM categories
+		WHERE $1 OR seller_id IS NULL OR seller_id = $2
 		ORDER BY sort_order ASC, name ASC
 	`
-	rows, err := r.pool.Query(ctx, query)
+	rows, err := r.pool.Query(ctx, query, seesAllShops(ctx), sellerScope(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("list all categories: %w", err)
 	}
@@ -51,7 +52,7 @@ func (r *pgRepo) ListAllCategories(ctx context.Context) ([]Category, error) {
 	for rows.Next() {
 		var c Category
 		if err := rows.Scan(
-			&c.ID, &c.Name, &c.Slug, &c.Code, &c.Description, &c.IconName, &c.SortOrder, &c.IsActive, &c.CreatedAt,
+			&c.ID, &c.Name, &c.Slug, &c.Code, &c.Description, &c.IconName, &c.SortOrder, &c.IsActive, &c.CreatedAt, &c.SellerID,
 		); err != nil {
 			return nil, fmt.Errorf("scan category: %w", err)
 		}
@@ -63,13 +64,20 @@ func (r *pgRepo) ListAllCategories(ctx context.Context) ([]Category, error) {
 // CreateCategory persists a new mechanical component category.
 func (r *pgRepo) CreateCategory(ctx context.Context, in CreateCategoryInput) (*Category, error) {
 	query := `
-		INSERT INTO categories (name, slug, code, description, icon_name, sort_order, is_active, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+		INSERT INTO categories (name, slug, code, description, icon_name, sort_order, is_active, created_at, seller_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), $8)
 		RETURNING id, name, slug, code, description, icon_name, sort_order, is_active, created_at`
+
+	// Slugs and codes stay globally unique, so a shop's own entries carry its short id.
+	shop := sellerScope(ctx)
+	if shop != nil {
+		suffix := shop.String()[:6]
+		in.Slug, in.Code = in.Slug+"-"+suffix, in.Code+"-"+suffix
+	}
 
 	var c Category
 	err := r.pool.QueryRow(ctx, query,
-		in.Name, in.Slug, in.Code, in.Description, in.IconName, in.SortOrder, in.IsActive,
+		in.Name, in.Slug, in.Code, in.Description, in.IconName, in.SortOrder, in.IsActive, shop,
 	).Scan(
 		&c.ID, &c.Name, &c.Slug, &c.Code, &c.Description, &c.IconName, &c.SortOrder, &c.IsActive, &c.CreatedAt,
 	)

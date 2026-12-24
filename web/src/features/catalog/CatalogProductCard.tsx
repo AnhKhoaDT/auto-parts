@@ -4,6 +4,8 @@ import { AlertTriangle, CheckCircle2, Minus, Plus, ShoppingBag } from "lucide-re
 import type { getDictionary } from "@/lib/i18n";
 import type { Product } from "@/lib/api";
 import { normalizeGrade, unitPrice } from "./catalogQuery";
+import ProductStats from "@/features/review/ProductStats";
+import ShopName from "./ShopName";
 
 interface Props {
   dict: ReturnType<typeof getDictionary>;
@@ -17,7 +19,7 @@ interface Props {
   onBuyNow: (p: Product) => void;
 }
 
-const formatVnd = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + " đ";
+const formatVnd = (n: number) => new Intl.NumberFormat("vi-VN").format(n) + "\u00a0đ";
 
 export default function CatalogProductCard({
   dict,
@@ -49,7 +51,7 @@ export default function CatalogProductCard({
           </Link>
         )}
         <div className="flex items-center justify-between gap-2 mb-2">
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
+          <span className="whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
             {gradeLabel}
           </span>
           <span className="text-[10px] font-mono text-slate-500 truncate">
@@ -62,6 +64,10 @@ export default function CatalogProductCard({
           </h3>
         </Link>
         <span className="text-xs text-slate-500 block mb-2 font-medium truncate">{p.brand_name}</span>
+        <div className="mb-2">
+          <ProductStats rating={p.rating_avg} count={p.rating_count} sold={p.sold_count} />
+        </div>
+        <ShopName name={p.seller_name} slug={p.seller_slug} />
         <div className="mb-3">
           {fits === true ? (
             <div className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 max-w-full">

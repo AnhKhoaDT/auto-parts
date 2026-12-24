@@ -1122,7 +1122,7 @@
       "ALL": "Tất cả",
       "CHO_THANH_TOAN": "Chờ thanh toán",
       "DANG_XU_LY": "Đang xử lý",
-      "DANG_GIAO": "Đang giao",
+      "DANG_GIAO_2H": "Đang giao",
       "HOAN_THANH": "Hoàn thành",
       "DA_HUY": "Đã hủy"
     },
@@ -1243,7 +1243,7 @@
       "productValidationError": "Vui lòng nhập tên, mã OEM, mã SKU, thương hiệu, danh mục và giá bán lớn hơn 0.",
       "transitionTo": {
         "DANG_XU_LY": "Xác nhận xử lý",
-        "DANG_GIAO": "Bàn giao vận chuyển",
+        "DANG_GIAO_2H": "Bàn giao vận chuyển",
         "HOAN_THANH": "Hoàn tất đơn",
         "DA_HUY": "Hủy đơn"
       },
@@ -1374,5 +1374,81 @@
     "successDesc": "Tài khoản và hồ sơ gian hàng của bạn đã được tạo. Vui lòng chờ Admin phê duyệt để đăng nhập vào Kênh Người Bán.",
     "emailExistsError": "Email này đã được đăng ký. Vui lòng đăng nhập để mở gian hàng.",
     "backHome": "Về trang mua hàng"
+  },
+  "inbox": {
+    "title": "Tin nhắn",
+    "support": "Hỗ trợ Admin",
+    "pickOne": "Chọn một cuộc trò chuyện để bắt đầu.",
+    "emptyThread": "Chưa có tin nhắn.",
+    "placeholder": "Nhập tin nhắn...",
+    "captionPlaceholder": "Thêm chú thích (không bắt buộc)",
+    "send": "Gửi",
+    "addImage": "Thêm ảnh",
+    "removeImage": "Bỏ ảnh",
+    "pendingImage": "Ảnh chờ gửi",
+    "openImage": "Xem ảnh lớn",
+    "imageViewer": "Xem ảnh",
+    "imageMessage": "Hình ảnh",
+    "previous": "Ảnh trước",
+    "next": "Ảnh sau",
+    "close": "Đóng",
+    "reply": "Trả lời",
+    "cancelReply": "Bỏ trả lời",
+    "loadOlder": "Xem tin cũ hơn",
+    "loadError": "Không tải được tin nhắn. Tải lại trang để thử lại.",
+    "sendError": "Chưa gửi được. Thử lại.",
+    "badImage": "Chỉ nhận ảnh JPG, PNG, WEBP, tối đa 5MB mỗi ảnh.",
+    "tooMany": "Mỗi tin gửi tối đa 10 ảnh."
+  },
+  "review": {
+    "title": "Đánh giá sản phẩm",
+    "empty": "Chưa có đánh giá nào.",
+    "sold": "Đã bán {count}",
+    "pendingTitle": "Sản phẩm chờ bạn đánh giá",
+    "yourRating": "Số sao",
+    "pickStars": "Chọn số sao trước khi gửi.",
+    "commentPlaceholder": "Nhận xét của bạn (không bắt buộc)",
+    "submit": "Gửi đánh giá",
+    "sendError": "Chưa gửi được. Thử lại.",
+    "shopReply": "Shop trả lời"
+  },
+  "alerts": {
+    "enable": "Bật thông báo",
+    "blocked": "Trình duyệt đang chặn thông báo",
+    "imageMessage": "Hình ảnh",
+    "title": "Thông báo",
+    "empty": "Chưa có thông báo nào.",
+    "markAll": "Đã đọc hết",
+    "order_new": {
+      "title": "Đơn mới {code}",
+      "message": "Giá trị {total}. Vào Đơn hàng để xử lý."
+    },
+    "order_status": {
+      "title": "Đơn {code} đổi trạng thái",
+      "message": "Trạng thái mới: {status}."
+    },
+    "review_new": {
+      "title": "Đánh giá mới {rating} sao",
+      "message": "{name}"
+    },
+    "low_stock": {
+      "title": "Sắp hết hàng",
+      "message": "{name} còn {stock}."
+    },
+    "shop_status": {
+      "title": "Gian hàng {shop}",
+      "message": "Trạng thái: {status}."
+    },
+    "statuses": {
+      "CHO_THANH_TOAN": "Chờ thanh toán",
+      "DANG_XU_LY": "Đang xử lý",
+      "DANG_GIAO_2H": "Đang giao",
+      "HOAN_THANH": "Hoàn thành",
+      "DA_HUY": "Đã huỷ",
+      "PENDING": "Chờ duyệt",
+      "APPROVED": "Đã duyệt",
+      "REJECTED": "Bị từ chối",
+      "SUSPENDED": "Tạm khoá"
+    }
   }
 }

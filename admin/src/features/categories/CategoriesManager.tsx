@@ -6,6 +6,9 @@ import { Plus, CheckCircle2, XCircle, Layers, X, Cog, Search } from "lucide-reac
 import type { getDictionary } from "@/lib/i18n";
 import { adminCategoryApi, AdminCategory } from "@/lib/api";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
+import { managingAsSeller } from "@/lib/api";
+import OwnerBadge from "@/features/shop/OwnerBadge";
+import { toast } from "@/components/ui/ToastProvider";
 
 interface CategoriesManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -55,7 +58,14 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
     setIsModalOpen(true);
   };
 
+  const lockedForShop = (entry?: { seller_id?: string }) => {
+    const locked = managingAsSeller() && !entry?.seller_id;
+    if (locked) toast.info(dict.shopProfile.sharedEntry);
+    return locked;
+  };
+
   const handleOpenEditModal = (c: AdminCategory) => {
+    if (lockedForShop(c)) return;
     setEditingCategory(c);
     setFormCode(c.code);
     setFormName(c.name);
@@ -67,6 +77,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
   };
 
   const handleToggleActive = async (c: AdminCategory) => {
+    if (lockedForShop(c)) return;
     try {
       const nextActive = !c.is_active;
       await adminCategoryApi.updateCategory(c.id, { is_active: nextActive });
@@ -79,6 +90,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
   };
 
   const handleDelete = async (id: string) => {
+    if (lockedForShop(categories.find((c) => c.id === id))) return;
     if (!window.confirm(dict.categories.deleteConfirm)) return;
     try {
       await adminCategoryApi.deleteCategory(id);
@@ -232,6 +244,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
 
                 <div>
                   <h4 className="text-xs font-bold text-slate-900 leading-snug">{c.name}</h4>
+                  <OwnerBadge sellerId={c.seller_id} />
                   {c.description && (
                     <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
                       {c.description}
@@ -288,6 +301,7 @@ export default function CategoriesManager({ dict }: CategoriesManagerProps) {
                     </td>
                     <td className="py-3.5 px-4 min-w-[200px]">
                       <div className="font-bold text-slate-900">{c.name}</div>
+                      <OwnerBadge sellerId={c.seller_id} />
                       {c.description && (
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {c.description}

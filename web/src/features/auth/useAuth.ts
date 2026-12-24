@@ -1,6 +1,6 @@
 "use client";
 import { create } from "zustand";
-import { authApi, sessionFlag, User } from "@/lib/api";
+import { authApi, SESSION_EXPIRED_EVENT, sessionFlag, User } from "@/lib/api";
 import { clearActiveCarFilter } from "@/lib/carFilter";
 interface AuthState {
   user: User | null;
@@ -44,3 +44,8 @@ export const useAuth = create<AuthState>((set) => ({
     }
   },
 }));
+
+// The API layer cannot import this store, so it reports an ended session through an event.
+if (typeof window !== "undefined") {
+  window.addEventListener(SESSION_EXPIRED_EVENT, () => useAuth.setState({ user: null, isLoading: false }));
+}

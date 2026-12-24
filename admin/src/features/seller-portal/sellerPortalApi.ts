@@ -1,4 +1,4 @@
-import { getApiUrl } from "@/lib/api";
+import { getApiUrl, authFetch } from "@/lib/api";
 
 export interface SellerProfile {
   id: string;
@@ -101,6 +101,7 @@ export interface SellerMessage {
   sender_role: string;
   message_type: string;
   content: string;
+  image_urls?: string[];
   order_code?: string;
   order_snapshot?: {
     order_code: string;
@@ -117,7 +118,7 @@ export interface RefOption {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${getApiUrl()}${path}`, {
+  const res = await authFetch(`${getApiUrl()}${path}`, {
     ...init,
     credentials: "include",
     headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
@@ -133,7 +134,7 @@ export const formatVnd = (amount: number) =>
   `${new Intl.NumberFormat("vi-VN").format(Math.round(amount))}đ`;
 
 export const sellerPortalApi = {
-  getMe: () => call<SellerProfile>("/sellers/me"),
+  getMe: () => call<SellerProfile>("/seller/me"),
   listProducts: () => call<{ items: SellerProduct[] }>("/seller/products"),
   createProduct: (body: UpsertSellerProductPayload) =>
     call<SellerProduct>("/seller/products", { method: "POST", body: JSON.stringify(body) }),
@@ -162,10 +163,10 @@ export const sellerPortalApi = {
     call<{ conversation: SellerConversation; messages: SellerMessage[] }>(
       `/seller/chat/conversations/${convId}/messages`
     ),
-  sendMessage: (convId: string, content: string) =>
+  sendMessage: (convId: string, content: string, imageUrls?: string[]) =>
     call<{ message: SellerMessage }>(`/seller/chat/conversations/${convId}/messages`, {
       method: "POST",
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, image_urls: imageUrls }),
     }),
   listBrands: () => call<{ brands?: RefOption[]; items?: RefOption[] }>("/brands"),
   listCategories: () => call<{ categories?: RefOption[]; items?: RefOption[] }>("/categories"),

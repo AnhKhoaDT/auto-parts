@@ -120,7 +120,7 @@ export default function CommunityListPage() {
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="flex flex-nowrap items-center gap-4 overflow-x-auto scroll-fade border-b border-slate-200">
+        <div className="flex flex-wrap items-center gap-4 border-b border-slate-200">
           {[
             { key: "ALL", label: dict.communityPage.allCategories },
             { key: "KY_THUAT", label: dict.communityPage.catTech },

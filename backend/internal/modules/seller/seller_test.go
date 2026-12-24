@@ -2,14 +2,17 @@ package seller
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type fakeStore struct {
-	products map[uuid.UUID]SellerProduct
-	orders   map[string]SellerOrder
+	existingHash string
+	products     map[uuid.UUID]SellerProduct
+	orders       map[string]SellerOrder
 }
 
 func (f *fakeStore) Apply(ctx context.Context, userID uuid.UUID, in ApplySellerInput) (*Seller, error) {
@@ -108,6 +111,9 @@ func (f *fakeStore) DeleteSeller(ctx context.Context, sellerID uuid.UUID) (*Sell
 	return &Seller{ID: sellerID}, nil
 }
 func (f *fakeStore) RegisterWithAccount(ctx context.Context, in RegisterSellerInput, passwordHash string) (*Seller, error) {
+	if f.existingHash != "" {
+		return nil, ErrEmailExists
+	}
 	return &Seller{ID: uuid.New(), ShopName: in.ShopName, ApprovalStatus: StatusPending}, nil
 }
 
@@ -155,3 +161,26 @@ func TestValidateOrderTransitions(t *testing.T) {
 		t.Fatal("expected HOAN_THANH -> DANG_XU_LY invalid")
 	}
 }
+
+func (f *fakeStore) ActiveCredentials(context.Context, string) (uuid.UUID, string, error) {
+	return uuid.New(), f.existingHash, nil
+}
+
+func TestRegisterWithExistingAccountNeedsItsPassword(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("Password123!"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(&fakeStore{existingHash: string(hash)}, nil)
+	in := RegisterSellerInput{FullName: "Nguyen Van A", Email: "a@example.com", Password: "wrong-password", Phone: "0901234567", ShopName: "Shop A", Address: "1 Test"}
+
+	if _, err := svc.Register(context.Background(), in); !errors.Is(err, ErrEmailExists) {
+		t.Fatalf("wrong password must not open a shop, got %v", err)
+	}
+	in.Password = "Password123!"
+	if _, err := svc.Register(context.Background(), in); err != nil {
+		t.Fatalf("owner should open a shop, got %v", err)
+	}
+}
+
+func (f *fakeStore) UpdateProfile(context.Context, uuid.UUID, ApplySellerInput) error { return nil }

@@ -149,6 +149,7 @@ type AdminOverview struct {
 
 // Coupon represents a promotional discount code managed by administrators.
 type Coupon struct {
+	ShopName       string     `json:"shop_name,omitempty"`
 	ID             uuid.UUID  `json:"id"`
 	Code           string     `json:"code"`
 	Description    string     `json:"description"`

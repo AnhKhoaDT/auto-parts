@@ -6,6 +6,7 @@ import { KeyRound, ArrowRight, ChevronLeft, CheckCircle2, AlertCircle } from "lu
 import { getDictionary } from "@/lib/i18n";
 import { authApi } from "@/lib/api";
 import { authErrorMessage } from "@/features/auth/authErrors";
+import AuthShowcase from "@/features/auth/AuthShowcase";
 
 // QuenMatKhauPage handles 2-step OTP password recovery at /quen-mat-khau.
 export default function QuenMatKhauPage() {
@@ -60,8 +61,10 @@ export default function QuenMatKhauPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 text-slate-100 antialiased">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
+    <div className="min-h-screen bg-slate-950 flex flex-col lg:grid lg:grid-cols-12 text-slate-100 antialiased">
+      <AuthShowcase />
+      <div className="flex-1 lg:col-span-7 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-md">
         <Link
           href="/dang-nhap"
           className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-sky-400 transition mb-6"
@@ -186,6 +189,7 @@ export default function QuenMatKhauPage() {
             </form>
           )}
         </div>
+      </div>
       </div>
     </div>
   );

@@ -59,6 +59,12 @@ type Service struct {
 	audit            *audit.Service
 	onOrderCreated   OrderCreatedHook
 	onOrderCancelled OrderCancelledHook
+	onStatusChanged  func(ctx context.Context, code string)
+}
+
+// SetStatusChangedHook registers a callback invoked after an admin moves an order.
+func (s *Service) SetStatusChangedHook(hook func(ctx context.Context, code string)) {
+	s.onStatusChanged = hook
 }
 
 // SetOrderCreatedHook registers a callback invoked after an order is persisted.
@@ -166,6 +172,9 @@ func (s *Service) UpdateOrderStatus(ctx context.Context, code, newStatus string)
 		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
 		_ = s.cache.Del(ctx, "catalog:home:overview")
 		_ = s.cache.FlushPattern(ctx, "etag:*")
+	}
+	if s.onStatusChanged != nil {
+		s.onStatusChanged(ctx, code)
 	}
 	if newStatus == "DA_HUY" && s.onOrderCancelled != nil {
 		go s.onOrderCancelled(ctx, orderID)

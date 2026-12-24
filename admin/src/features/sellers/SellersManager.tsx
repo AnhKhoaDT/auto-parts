@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { getApiUrl } from "@/lib/api";
+import { getApiUrl, authFetch } from "@/lib/api";
 import type { getDictionary } from "@/lib/i18n";
 import { toast } from "@/components/ui/ToastProvider";
 import SellerFeeConfigPanel from "./SellerFeeConfigPanel";
@@ -209,7 +209,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
           selectedFilter === "ALL"
             ? ""
             : `?status=${encodeURIComponent(selectedFilter)}`;
-        const res = await fetch(`${getApiUrl()}/admin/sellers${query}`, {
+        const res = await authFetch(`${getApiUrl()}/admin/sellers${query}`, {
           method: "GET",
           credentials: "include",
         });
@@ -235,7 +235,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
 
   const fetchSellerDetail = useCallback(
     async (sellerId: string): Promise<SellerDetail> => {
-      const res = await fetch(
+      const res = await authFetch(
         `${getApiUrl()}/admin/sellers/${encodeURIComponent(sellerId)}`,
         { method: "GET", credentials: "include" }
       );
@@ -294,7 +294,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
 
     setEditSaving(true);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${getApiUrl()}/admin/sellers/${encodeURIComponent(editTargetId)}`,
         {
           method: "PUT",
@@ -343,7 +343,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
     if (!deleteTarget) return;
     setDeleteLoading(true);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${getApiUrl()}/admin/sellers/${encodeURIComponent(deleteTarget.id)}`,
         { method: "DELETE", credentials: "include" }
       );
@@ -368,7 +368,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
   const handleStatusChange = async (sellerId: string, status: TargetStatus) => {
     setSavingStatusId(sellerId);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${getApiUrl()}/admin/sellers/${encodeURIComponent(sellerId)}/status`,
         {
           method: "PATCH",
@@ -407,7 +407,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
 
     setSavingRateId(seller.id);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${getApiUrl()}/admin/sellers/${encodeURIComponent(seller.id)}/commission`,
         {
           method: "PATCH",
@@ -587,7 +587,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200">
         <button
           type="button"
           onClick={() => setActiveTab("list")}
@@ -616,7 +616,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
         <SellerFeeConfigPanel dict={dict} />
       ) : (
         <>
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="flex flex-wrap items-center gap-2 pb-1">
             {filterChips.map((chip) => {
               const active = filter === chip.key;
               return (
@@ -662,7 +662,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
               </div>
             ) : (
               <>
-                <div className="hidden overflow-x-auto md:block">
+                <div className="hidden overflow-x-auto xl:block">
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       <tr>
@@ -722,7 +722,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
                   </table>
                 </div>
 
-                <div className="divide-y divide-slate-200 md:hidden">
+                <div className="divide-y divide-slate-200 xl:hidden">
                   {sellers.map((seller) => (
                     <div key={seller.id} className="space-y-3 p-4">
                       <div className="flex items-start justify-between gap-2">
@@ -754,20 +754,22 @@ export default function SellersManager({ dict }: SellersManagerProps) {
                         </span>
                       </div>
 
-                      <div className="rounded-lg bg-slate-50 px-3 py-2 text-[11px]">
-                        <span className="block font-semibold text-slate-500">
-                          {dict.sellers.colBank}
-                        </span>
-                        <span className="mt-0.5 block font-mono text-slate-800">
-                          {formatBankSummary(seller)}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-col gap-2">
-                        <span className="text-[11px] font-semibold text-slate-500">
-                          {dict.sellers.colCommission}
-                        </span>
-                        {renderCommissionEditor(seller)}
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-lg bg-slate-50 px-3 py-2 text-[11px]">
+                          <span className="block font-semibold text-slate-500">
+                            {dict.sellers.colBank}
+                          </span>
+                          <span className="mt-0.5 block font-mono text-slate-800">
+                            {formatBankSummary(seller)}
+                          </span>
+                        </div>
+  
+                        <div className="flex flex-col gap-2">
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            {dict.sellers.colCommission}
+                          </span>
+                          {renderCommissionEditor(seller)}
+                        </div>
                       </div>
 
                       <div className="pt-1">{renderActions(seller)}</div>

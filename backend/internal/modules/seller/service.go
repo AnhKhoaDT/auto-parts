@@ -2,6 +2,7 @@ package seller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"log/slog"
@@ -22,6 +23,8 @@ type NotificationMailer interface {
 type Store interface {
 	Apply(ctx context.Context, userID uuid.UUID, in ApplySellerInput) (*Seller, error)
 	GetByUserID(ctx context.Context, userID uuid.UUID) (*Seller, error)
+	ActiveCredentials(ctx context.Context, email string) (uuid.UUID, string, error)
+	UpdateProfile(ctx context.Context, sellerID uuid.UUID, in ApplySellerInput) error
 	LookupApprovedSellerID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)
 	GetPublicBySlug(ctx context.Context, shopSlug string) (*PublicShopResponse, error)
 	ListAdmin(ctx context.Context, status string) ([]Seller, error)
@@ -55,6 +58,13 @@ type Service struct {
 	audit   *audit.Service
 	mailer  NotificationMailer
 	onEvent SellerEventHook
+
+	onOrderStatus func(ctx context.Context, code string)
+}
+
+// SetOrderStatusHook registers a callback invoked after a shop moves its order.
+func (s *Service) SetOrderStatusHook(hook func(ctx context.Context, code string)) {
+	s.onOrderStatus = hook
 }
 
 // SetEventHook attaches an optional realtime notification callback.
@@ -104,6 +114,18 @@ func (s *Service) GetByUserID(ctx context.Context, userID uuid.UUID) (*Seller, e
 
 func (s *Service) LookupApprovedSellerID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
 	return s.repo.LookupApprovedSellerID(ctx, userID)
+}
+
+// ApprovalStatus reports the shop state of an account, empty when it never applied.
+func (s *Service) ApprovalStatus(ctx context.Context, userID uuid.UUID) (string, error) {
+	shop, err := s.repo.GetByUserID(ctx, userID)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return shop.ApprovalStatus, nil
 }
 
 func (s *Service) GetPublicBySlug(ctx context.Context, shopSlug string) (*PublicShopResponse, error) {
@@ -183,7 +205,11 @@ func (s *Service) GetOrderByCode(ctx context.Context, sellerID uuid.UUID, code s
 }
 
 func (s *Service) UpdateOrderStatus(ctx context.Context, sellerID uuid.UUID, code, status string) (*SellerOrder, error) {
-	return s.repo.UpdateSellerOrderStatus(ctx, sellerID, code, status)
+	updated, err := s.repo.UpdateSellerOrderStatus(ctx, sellerID, code, status)
+	if err == nil && s.onOrderStatus != nil {
+		s.onOrderStatus(ctx, code)
+	}
+	return updated, err
 }
 
 func (s *Service) UpdateCommissionRate(ctx context.Context, actorID uuid.UUID, actorEmail string, sellerID uuid.UUID, rate float64) (*Seller, error) {

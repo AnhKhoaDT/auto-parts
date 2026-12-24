@@ -19,6 +19,7 @@ import { exportToCsv } from "@/lib/exportCsv";
 import Pagination from "@/components/ui/Pagination";
 import { toast } from "@/components/ui/ToastProvider";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
+import { listShops, managingAsSeller } from "@/lib/api";
 
 interface InventoryTableProps {
   dict: ReturnType<typeof getDictionary>;
@@ -35,6 +36,8 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [shopFilter, setShopFilter] = useState("");
+  const [shops, setShops] = useState<Array<{ id: string; shop_name: string }>>([]);
   const [brandFilter, setBrandFilter] = useState("");
   const [stockFilter, setStockFilter] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -65,7 +68,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
 
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   const resolveVideoSource = (
     rawUrl: string
@@ -107,6 +110,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
     setLoadFailed(false);
     adminInventoryApi
       .getProducts({
+        sellerId: shopFilter || undefined,
         categoryId: categoryFilter || undefined,
         stockStatus: stockFilter !== "ALL" ? stockFilter : undefined,
         search: search.trim() || undefined,
@@ -129,7 +133,12 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
 
   useEffect(() => {
     loadProducts(page);
-  }, [page, categoryFilter, stockFilter]);
+  }, [page, categoryFilter, stockFilter, shopFilter]);
+
+  // Only admin can look across shops; a shop is already limited to its own stock.
+  useEffect(() => {
+    if (!managingAsSeller()) listShops().then(setShops).catch(() => {});
+  }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -313,7 +322,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
 
       {/* Filter & Search Bar */}
       <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 min-w-[320px] max-w-md">
+        <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 min-w-0 lg:min-w-[320px] max-w-md">
           <div className="flex items-center gap-2 flex-1 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
             <Search className="h-4 w-4 text-slate-400 shrink-0" />
             <input
@@ -363,6 +372,25 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
             ))}
           </select>
 
+          {shops.length > 0 && (
+            <select
+              aria-label={dict.inventory.colShop}
+              value={shopFilter}
+              onChange={(e) => {
+                setPage(1);
+                setShopFilter(e.target.value);
+              }}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 outline-hidden"
+            >
+              <option value="">{dict.inventory.allShops}</option>
+              {shops.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.shop_name}
+                </option>
+              ))}
+            </select>
+          )}
+
           <select
             value={stockFilter}
             onChange={(e) => {
@@ -388,6 +416,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 <th className="py-3 px-4">{dict.inventory.colOem}</th>
                 <th className="py-3 px-4">{dict.inventory.colName}</th>
                 <th className="py-3 px-4">{dict.inventory.colCategory}</th>
+                <th className="py-3 px-4">{dict.inventory.colShop}</th>
                 <th className="py-3 px-4">{dict.inventory.colLocation}</th>
                 <th className="py-3 px-4">{dict.inventory.colPrice}</th>
                 <th className="py-3 px-4 text-center">{dict.inventory.colStock}</th>
@@ -397,7 +426,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                  <td colSpan={8} className="py-10 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <span className="w-4 h-4 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
                       <span>{dict.auth.loading}</span>
@@ -406,7 +435,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 </tr>
               ) : loadFailed ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-rose-600">
+                  <td colSpan={8} className="py-10 text-center text-rose-600">
                     {dict.inventory.loadError}{" "}
                     <button type="button" onClick={() => loadProducts(page)} className="font-bold underline cursor-pointer">
                       {dict.analytics.refresh}
@@ -415,7 +444,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 </tr>
               ) : products.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                  <td colSpan={8} className="py-10 text-center text-slate-400">
                     {dict.inventory.empty}
                   </td>
                 </tr>
@@ -462,6 +491,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                       </div>
                     </td>
                     <td className="py-3 px-4 text-slate-600 whitespace-nowrap">{p.category_name || "—"}</td>
+                    <td className="py-3 px-4 text-slate-600">{p.seller_name || "—"}</td>
                     <td className="py-3 px-4 font-mono font-bold text-slate-700 whitespace-nowrap">
                       {p.warehouse_location}
                     </td>

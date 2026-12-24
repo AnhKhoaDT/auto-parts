@@ -408,7 +408,7 @@ function WarrantyContent() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
+                    <table data-cards className="w-full text-left text-sm">
                       <thead className="bg-slate-50 border-b border-[var(--border)] text-xs text-slate-500">
                         <tr>
                           <th className="py-3 px-4 font-semibold">{wp.colPart}</th>
@@ -430,7 +430,8 @@ function WarrantyContent() {
                                   : "bg-white border-l-transparent hover:bg-slate-50"
                               }`}
                             >
-                              <td className="py-3.5 px-4">
+                              <td data-label={wp.colPart} className="py-3.5 px-4">
+                                <div>
                                 <span
                                   className={`font-semibold block ${
                                     isCurrent ? "text-sky-900" : "text-[var(--foreground)]"
@@ -441,14 +442,15 @@ function WarrantyContent() {
                                 <span className="text-xs font-mono tabular-nums text-slate-500">
                                   {w.warranty_code} {w.oem_number ? `• ${w.oem_number}` : ""}
                                 </span>
+                                </div>
                               </td>
-                              <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
+                              <td data-label={wp.colOrder} className="py-3.5 px-4 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
                                 #{w.order_code}
                               </td>
-                              <td className="py-3.5 px-4 font-display text-base font-bold tabular-nums text-[var(--foreground)] whitespace-nowrap">
+                              <td data-label={wp.colPeriod} className="py-3.5 px-4 font-display text-base font-bold tabular-nums text-[var(--foreground)] whitespace-nowrap">
                                 {w.warranty_months} {wp.monthsSuffix}
                               </td>
-                              <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                              <td data-label={wp.colStatus} className="py-3.5 px-4 text-right whitespace-nowrap">
                                 {renderStatusBadge(w.status)}
                               </td>
                             </tr>

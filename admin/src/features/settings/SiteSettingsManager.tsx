@@ -312,7 +312,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
         <option value="value_props">{dict.siteSettings.tabValueProps}</option>
         <option value="features">{dict.siteSettings.tabFeatures}</option>
       </select>
-      <div className="hidden sm:flex overflow-x-auto scroll-fade border-b border-slate-200 gap-2">
+      <div className="hidden sm:flex flex-wrap border-b border-slate-200 gap-2">
         <button
           type="button"
           onClick={() => setActiveTab("general")}

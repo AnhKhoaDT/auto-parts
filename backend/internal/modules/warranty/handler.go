@@ -181,7 +181,7 @@ func (h *Handler) SubmitQuoteDecision(w http.ResponseWriter, r *http.Request) {
 // AdminListWarranties returns all electronic warranty stickers enriched with customer info.
 func (h *Handler) AdminListWarranties(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+	if err != nil || !(strings.EqualFold(actor.Role, "ADMIN") || shopScope(r.Context()) != nil) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
 		return
 	}
@@ -241,7 +241,7 @@ func (h *Handler) AdminDeleteWarranty(w http.ResponseWriter, r *http.Request) {
 // AdminListClaims returns all RMA tickets for admin operations.
 func (h *Handler) AdminListClaims(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+	if err != nil || !(strings.EqualFold(actor.Role, "ADMIN") || shopScope(r.Context()) != nil) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
 		return
 	}
@@ -257,7 +257,7 @@ func (h *Handler) AdminListClaims(w http.ResponseWriter, r *http.Request) {
 // AdminUpdateClaimStatus transitions an RMA ticket along the State Machine.
 func (h *Handler) AdminUpdateClaimStatus(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+	if err != nil || !(strings.EqualFold(actor.Role, "ADMIN") || shopScope(r.Context()) != nil) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
 		return
 	}
@@ -343,7 +343,7 @@ func (h *Handler) GetClaimHistory(w http.ResponseWriter, r *http.Request) {
 // AdminGetClaimHistory returns the state transition log for an RMA claim (admin view).
 func (h *Handler) AdminGetClaimHistory(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+	if err != nil || !(strings.EqualFold(actor.Role, "ADMIN") || shopScope(r.Context()) != nil) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
 		return
 	}
@@ -358,4 +358,24 @@ func (h *Handler) AdminGetClaimHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"history": history})
+}
+
+// RegisterSellerRoutes mounts the claim screens for a shop, limited to its own orders.
+func (h *Handler) RegisterSellerRoutes(r chi.Router) {
+	r.Get("/warranties", h.AdminListWarranties)
+	r.Get("/warranties/claims", h.AdminListClaims)
+	r.With(h.ownClaim).Get("/warranties/claims/{id}/history", h.AdminGetClaimHistory)
+	r.With(h.ownClaim).Patch("/warranties/claims/{id}/status", h.AdminUpdateClaimStatus)
+}
+
+func (h *Handler) ownClaim(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, err := uuid.Parse(chi.URLParam(r, "id"))
+		shop := shopScope(r.Context())
+		if err != nil || shop == nil || !h.svc.ShopOwnsClaim(r.Context(), id, *shop) {
+			httpx.Error(w, http.StatusNotFound, "ERR_NOT_FOUND", "Claim not found")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

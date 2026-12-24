@@ -3,22 +3,13 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Eye,
-  EyeOff,
-  ShieldAlert,
-  ArrowRight,
-  Loader2,
-  ChevronLeft,
-  Wrench,
-  CheckCircle2,
-  ShieldCheck,
-} from "lucide-react";
+import { Eye, EyeOff, ShieldAlert, ArrowRight, Loader2, ChevronLeft } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { authApi } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
 import { authErrorMessage } from "@/features/auth/authErrors";
 import { safeRedirect } from "@/features/auth/safeRedirect";
+import AuthShowcase from "@/features/auth/AuthShowcase";
 
 // DangNhapPage serves the primary customer and garage login experience at /dang-nhap.
 export default function DangNhapPage() {
@@ -70,81 +61,7 @@ export default function DangNhapPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col lg:grid lg:grid-cols-12 text-slate-100 antialiased">
-      {/* Left Column: Automotive Editorial Showcase (Desktop Only) */}
-      <div className="hidden lg:flex lg:col-span-5 bg-slate-900 border-r border-slate-800 p-12 flex-col justify-between relative overflow-hidden">
-        <div className="relative z-10">
-          <div className="mb-8">
-            <Link href="/" className="inline-flex items-center gap-2.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-600 text-white font-black text-base shadow-sm">
-                KV
-              </span>
-              <span className="text-xl font-black tracking-tight text-white">
-                {dict.brand.name}
-                <span className="text-sky-400">{dict.brand.extension}</span>
-              </span>
-            </Link>
-          </div>
-
-          <div className="mb-4">
-            <span className="inline-block text-[10px] font-mono font-bold tracking-widest text-sky-400 bg-sky-950/80 border border-sky-800/60 px-3 py-1 rounded-full uppercase">
-              {dict.auth.showcase.tag}
-            </span>
-          </div>
-
-          <h2 className="text-2xl xl:text-3xl font-extrabold tracking-tight text-white leading-tight mb-8">
-            {dict.auth.showcase.heading}
-          </h2>
-
-          <div className="space-y-6">
-            <div className="flex gap-4">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-sky-400 border border-slate-700">
-                <Wrench className="h-4 w-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-white mb-1">
-                  {dict.auth.showcase.feature1Title}
-                </h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {dict.auth.showcase.feature1Desc}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex gap-4">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-emerald-400 border border-slate-700">
-                <CheckCircle2 className="h-4 w-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-white mb-1">
-                  {dict.auth.showcase.feature2Title}
-                </h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {dict.auth.showcase.feature2Desc}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex gap-4">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-amber-400 border border-slate-700">
-                <ShieldCheck className="h-4 w-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-white mb-1">
-                  {dict.auth.showcase.feature3Title}
-                </h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {dict.auth.showcase.feature3Desc}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="pt-8 border-t border-slate-800 text-xs text-slate-400 flex justify-between items-center">
-          <span>{dict.brand.tagline}</span>
-          <span className="font-mono">KV Auto v1.0</span>
-        </div>
-      </div>
+      <AuthShowcase />
 
       {/* Right Column: Ergonomic Form Workspace */}
       <div className="flex-1 lg:col-span-7 flex flex-col justify-center px-4 py-8 sm:px-8 lg:px-16 xl:px-24">
@@ -289,7 +206,7 @@ export default function DangNhapPage() {
               >
                 {dict.sellerRegister.sellerLoginLink}
               </a>
-              <span className="text-slate-700">•</span>
+              <span className="hidden sm:inline text-slate-700">•</span>
               <Link
                 href="/ban-hang/dang-ky"
                 className="font-semibold text-slate-300 hover:text-white transition"

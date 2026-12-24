@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"autoparts-backend/internal/platform/authz"
+
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -19,8 +21,6 @@ import (
 
 var (
 	ErrInvalidCredentials = errors.New("invalid email or password")
-	ErrTokenExpired       = errors.New("token has expired")
-	ErrTokenRevoked       = errors.New("token has been revoked")
 	ErrInvalidToken       = errors.New("invalid token payload")
 	ErrWeakPassword       = errors.New("password must be at least 8 characters")
 	ErrInvalidOTP         = errors.New("invalid or expired OTP code")
@@ -90,11 +90,20 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*AuthTokens, 
 		return nil, fmt.Errorf("register user: %w", err)
 	}
 
-	return s.generateTokens(ctx, u)
+	return s.generateTokens(ctx, u, authz.AudienceWeb)
 }
 
-// Login verifies user credentials against bcrypt hashes and returns fresh tokens.
+// Login verifies credentials and opens a storefront session.
 func (s *Service) Login(ctx context.Context, in LoginInput) (*AuthTokens, error) {
+	u, err := s.Authenticate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return s.generateTokens(ctx, u, authz.AudienceWeb)
+}
+
+// Authenticate verifies credentials without opening a session, so portals can check access first.
+func (s *Service) Authenticate(ctx context.Context, in LoginInput) (*User, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	u, err := s.repo.GetByEmail(ctx, email)
 	if err != nil {
@@ -109,46 +118,35 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*AuthTokens, error)
 		return nil, ErrInvalidCredentials
 	}
 
-	return s.generateTokens(ctx, u)
+	return u, nil
 }
 
-// Refresh verifies an existing refresh token and performs rotation.
-func (s *Service) Refresh(ctx context.Context, rawToken string) (*AuthTokens, error) {
-	tokenHash := s.hashToken(rawToken)
-	t, err := s.repo.GetRefreshToken(ctx, tokenHash)
+// StartSession issues tokens for an already authenticated user in one portal.
+func (s *Service) StartSession(ctx context.Context, u *User, audience string) (*AuthTokens, error) {
+	return s.generateTokens(ctx, u, audience)
+}
+
+// Refresh rotates a refresh token within the portal that issued it.
+func (s *Service) Refresh(ctx context.Context, rawToken, audience string) (*AuthTokens, error) {
+	userID, err := s.repo.ConsumeRefreshToken(ctx, s.hashToken(rawToken), audience)
 	if err != nil {
+		return nil, fmt.Errorf("rotate session: %w", err)
+	}
+
+	u, err := s.repo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("load session user: %w", err)
+	}
+	if !u.IsActive {
 		return nil, ErrInvalidCredentials
 	}
 
-	if t.RevokedAt != nil {
-		return nil, ErrTokenRevoked
-	}
+	return s.generateTokens(ctx, u, audience)
+}
 
-	if time.Now().UTC().After(t.ExpiresAt) {
-		return nil, ErrTokenExpired
-	}
-
-	var (
-		u       *User
-		userErr error
-		wg      sync.WaitGroup
-	)
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		_ = s.repo.RevokeRefreshToken(ctx, t.ID)
-	}()
-	go func() {
-		defer wg.Done()
-		u, userErr = s.repo.GetByID(ctx, t.UserID)
-	}()
-	wg.Wait()
-
-	if userErr != nil || u == nil || !u.IsActive {
-		return nil, ErrUserNotFound
-	}
-
-	return s.generateTokens(ctx, u)
+// Logout revokes the refresh token so a copied one stops working.
+func (s *Service) Logout(ctx context.Context, rawToken string) error {
+	return s.repo.RevokeRefreshTokenByHash(ctx, s.hashToken(rawToken))
 }
 
 // GetUserByID loads profile data for an authenticated subject.
@@ -242,12 +240,18 @@ func (s *Service) AdminResetPassword(ctx context.Context, targetID uuid.UUID, ne
 }
 
 // generateTokens creates an access JWT and records a hashed refresh token in database.
-func (s *Service) generateTokens(ctx context.Context, u *User) (*AuthTokens, error) {
+func (s *Service) generateTokens(ctx context.Context, u *User, audience string) (*AuthTokens, error) {
+	account := *u
+	// Seller access comes from owning an approved shop, whatever the account role is.
+	if audience == authz.AudienceSeller {
+		account.Role = RoleSeller
+	}
 	accessExpiry := time.Now().UTC().Add(15 * time.Minute)
 	claims := jwt.MapClaims{
 		"sub":   u.ID.String(),
 		"email": u.Email,
-		"role":  string(u.Role),
+		"role":  string(account.Role),
+		"aud":   audience,
 		"exp":   accessExpiry.Unix(),
 	}
 
@@ -267,6 +271,7 @@ func (s *Service) generateTokens(ctx context.Context, u *User) (*AuthTokens, err
 	dbToken := &RefreshToken{
 		UserID:    u.ID,
 		TokenHash: s.hashToken(rawRefreshToken),
+		Audience:  audience,
 		ExpiresAt: refreshExpiry,
 	}
 
@@ -277,7 +282,7 @@ func (s *Service) generateTokens(ctx context.Context, u *User) (*AuthTokens, err
 	return &AuthTokens{
 		AccessToken:  signedAccess,
 		RefreshToken: rawRefreshToken,
-		User:         *u,
+		User:         account,
 		ExpiresAt:    accessExpiry,
 	}, nil
 }

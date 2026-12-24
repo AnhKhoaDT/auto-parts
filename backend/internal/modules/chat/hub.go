@@ -102,7 +102,7 @@ func (h *Hub) SubscribeSeller(sellerID uuid.UUID) (chan StreamEvent, func()) {
 	}
 }
 
-// PublishToSeller delivers a message strictly to the target user, the owning seller, and admins.
+// PublishToSeller delivers a message strictly to the customer and the owning seller.
 func (h *Hub) PublishToSeller(sellerID, userID uuid.UUID, conv *Conversation, msg *Message) {
 	if h == nil {
 		return
@@ -114,12 +114,6 @@ func (h *Hub) PublishToSeller(sellerID, userID uuid.UUID, conv *Conversation, ms
 	}
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	for ch := range h.adminSubs {
-		select {
-		case ch <- evt:
-		default:
-		}
-	}
 	for ch := range h.userSubs[userID] {
 		select {
 		case ch <- evt:
@@ -219,6 +213,27 @@ func (h *Hub) PublishRmaUpdate(userID uuid.UUID, rmaCode, status, note string) {
 		for ch := range h.userSubs[userID] {
 			select {
 			case ch <- evt:
+			default:
+			}
+		}
+	}
+}
+
+// PublishNotification tells a customer's, a shop's or the admins' open tabs to reload their bell.
+func (h *Hub) PublishNotification(userID, sellerID uuid.UUID, admin bool) {
+	if h == nil {
+		return
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	targets := []map[chan StreamEvent]struct{}{h.userSubs[userID], h.sellerSubs[sellerID]}
+	if admin {
+		targets = append(targets, h.adminSubs)
+	}
+	for _, subs := range targets {
+		for ch := range subs {
+			select {
+			case ch <- StreamEvent{Type: "notification"}:
 			default:
 			}
 		}

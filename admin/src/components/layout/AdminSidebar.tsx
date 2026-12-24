@@ -22,6 +22,7 @@ import {
   Ticket,
   FileText,
   Store,
+  Star,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { AdminUser } from "@/lib/api";
@@ -48,6 +49,8 @@ export type AdminTab =
   | "seller-products"
   | "seller-orders"
   | "seller-chat"
+  | "seller-profile"
+  | "reviews"
   | "seller-coupons";
 
 interface AdminSidebarProps {
@@ -92,10 +95,16 @@ export default function AdminSidebar({
       title: dict.sellerPortal.groupTitle,
       items: [
         { key: "seller-dashboard" as AdminTab, label: dict.sellerPortal.navDashboard, icon: BarChart3, badge: null },
-        { key: "seller-products" as AdminTab, label: dict.sellerPortal.navProducts, icon: Boxes, badge: null },
+        { key: "inventory" as AdminTab, label: dict.sellerPortal.navProducts, icon: Boxes, badge: null },
+        { key: "vehicles" as AdminTab, label: dict.shopProfile.navFitment, icon: Car, badge: null },
+        { key: "categories" as AdminTab, label: dict.shopProfile.navCategories, icon: Layers, badge: null },
         { key: "seller-orders" as AdminTab, label: dict.sellerPortal.navOrders, icon: ClipboardCheck, badge: null },
+        { key: "warranty" as AdminTab, label: dict.shopProfile.navWarranty, icon: ShieldCheck, badge: null },
         { key: "seller-chat" as AdminTab, label: dict.sellerPortal.navChat, icon: MessageCircle, badge: null },
         { key: "seller-coupons" as AdminTab, label: dict.sellerPortal.navCoupons, icon: Ticket, badge: null },
+        { key: "reviews" as AdminTab, label: dict.reviews.title, icon: Star, badge: null },
+        { key: "seller-profile" as AdminTab, label: dict.shopProfile.title, icon: Store, badge: null },
+        { key: "notifications" as AdminTab, label: dict.nav.notifications, icon: Bell, badge: null },
       ],
     },
   ];
@@ -156,6 +165,7 @@ export default function AdminSidebar({
           : []),
         ...(showSellers
           ? [
+        { key: "reviews" as AdminTab, label: dict.reviews.title, icon: Star, badge: null },
               {
                 key: "sellers" as AdminTab,
                 label: dict.sellers.navLabel,
@@ -270,7 +280,7 @@ export default function AdminSidebar({
                     : "max-w-44 opacity-100 translate-x-0"
                 }`}
               >
-                <span className="font-black text-sm tracking-wide text-white block leading-tight truncate">
+                <span className="font-black text-sm tracking-wide text-white block leading-tight">
                   {dict.brand.title}
                 </span>
                 <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block">

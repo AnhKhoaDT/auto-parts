@@ -10,7 +10,8 @@ import {
   RefreshCw,
   Send,
 } from "lucide-react";
-import { getApiUrl } from "@/lib/api";
+import { getApiUrl, openStream } from "@/lib/api";
+import { AttachButton, MessageImages, PendingImage, useChatImage } from "@/features/chat/ChatImages";
 import type { getDictionary } from "@/lib/i18n";
 import {
   formatVnd,
@@ -101,8 +102,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
   // Keep inbox and active thread synced via SSE without reconnecting on selection change.
   useEffect(() => {
     const url = `${getApiUrl()}/seller/chat/stream`;
-    const es = new EventSource(url, { withCredentials: true });
-    es.onmessage = (event) => {
+    const close = openStream(url, (event) => {
       try {
         const data = JSON.parse(event.data) as {
           type?: string;
@@ -118,8 +118,8 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
       } catch {
         // Ignore malformed SSE payloads.
       }
-    };
-    return () => es.close();
+    });
+    return close;
   }, [fetchConversations]);
 
   const handleSelectConversation = (convId: string) => {
@@ -129,15 +129,18 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
     fetchMessages(convId);
   };
 
+  const image = useChatImage("/seller/chat/upload", activeId);
+
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
     const content = draft.trim();
-    if (!activeId || !content || sending) return;
+    if (!activeId || (!content && !image.count) || sending) return;
 
     setSending(true);
     setSendError(false);
     try {
-      const res = await sellerPortalApi.sendMessage(activeId, content);
+      const res = await sellerPortalApi.sendMessage(activeId, content, await image.upload());
+      image.clear();
       const sent = res.message;
       setDraft("");
       setMessages((prev) =>
@@ -355,6 +358,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
                             {formatVnd(msg.order_snapshot.total_amount)}
                           </p>
                         )}
+                        <MessageImages urls={msg.image_urls} all={messages} />
                         {msg.content && (
                           <p className="whitespace-pre-wrap break-words leading-relaxed">
                             {msg.content}
@@ -392,8 +396,11 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
                   <span>{t.sendError}</span>
                 </div>
               )}
+              <PendingImage image={image} />
               <div className="flex items-center gap-2">
+                <AttachButton image={image} />
                 <input
+                  onPaste={image.onPaste}
                   type="text"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
@@ -404,7 +411,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
                 />
                 <button
                   type="submit"
-                  disabled={sending || !draft.trim()}
+                  disabled={sending || (!draft.trim() && !image.count)}
                   className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-bold text-slate-900 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
                   {sending ? (

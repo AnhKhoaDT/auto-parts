@@ -49,7 +49,7 @@ export default function CommunityPostDetailPage() {
   const [searchCategory, setSearchCategory] = useState("ALL");
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   useEffect(() => {
     fetchUser();
@@ -342,7 +342,7 @@ export default function CommunityPostDetailPage() {
                               <div className="flex items-center gap-2">
                                 <span className="font-bold text-slate-900">{item.authorName}</span>
                                 <span
-                                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                  className={`inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md ${
                                     item.authorRole === "ADMIN"
                                       ? "bg-sky-100 text-sky-800"
                                       : item.authorRole === "GARAGE"

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAdminAuth } from "@/features/auth/useAdminAuth";
-import { adminPostsApi, AdminPostDetail } from "@/lib/api";
+import { adminPostsApi, AdminPostDetail, signInPath } from "@/lib/api";
 import { toast } from "@/components/ui/ToastProvider";
 
 // AdminPostDetailPage renders a dedicated workspace page for inspecting an article, likers, and comments.
@@ -34,7 +34,7 @@ export default function AdminPostDetailPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   const loadDetail = () => {
     if (!postId) return;
@@ -48,9 +48,10 @@ export default function AdminPostDetailPage() {
 
   useEffect(() => {
     hydrateFromCache();
+    const signIn = signInPath();
     fetchAdmin().then((res) => {
       if (!res) {
-        window.location.replace("/dang-nhap");
+        window.location.replace(signIn);
       }
     });
   }, [hydrateFromCache, fetchAdmin]);

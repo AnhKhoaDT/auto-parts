@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -14,6 +13,8 @@ import (
 type Service struct {
 	repo *Repository
 	hub  *Hub
+
+	imagePrefix string
 }
 
 // NewService constructs a chat Service with an initialized SSE Hub.
@@ -52,12 +53,8 @@ const maxMessageRunes = 2000
 
 // SendUserMessage posts a customer or garage message and broadcasts it via SSE.
 func (s *Service) SendUserMessage(ctx context.Context, userID uuid.UUID, in SendMessageInput) (*Message, error) {
-	content := strings.TrimSpace(in.Content)
-	if content == "" {
-		return nil, fmt.Errorf("message content is required")
-	}
-	if utf8.RuneCountInString(content) > maxMessageRunes {
-		return nil, fmt.Errorf("message content must be at most %d characters", maxMessageRunes)
+	if err := s.normalize(&in); err != nil {
+		return nil, err
 	}
 	convID, err := s.repo.EnsureConversation(ctx, userID)
 	if err != nil {
@@ -67,7 +64,7 @@ func (s *Service) SendUserMessage(ctx context.Context, userID uuid.UUID, in Send
 	if in.ReplyToID != nil {
 		replyPreview = s.repo.GetReplyPreview(ctx, convID, *in.ReplyToID)
 	}
-	msg, err := s.repo.AppendMessage(ctx, convID, &userID, "USER", "TEXT", content, strings.TrimSpace(in.OrderCode), nil, in.ReplyToID, replyPreview)
+	msg, err := s.repo.AppendMessage(ctx, convID, &userID, "USER", "TEXT", in.Content, strings.TrimSpace(in.OrderCode), nil, in.ReplyToID, replyPreview, in.ImageURLs)
 	if err != nil {
 		return nil, err
 	}
@@ -94,12 +91,12 @@ func (s *Service) SendOrderCardToSeller(ctx context.Context, userID, sellerID uu
 	if err != nil {
 		return err
 	}
-	msg, err := s.repo.AppendMessage(ctx, convID, &userID, "SYSTEM", "ORDER_CARD", snap.OrderCode, snap.OrderCode, &snap, nil, "")
+	msg, err := s.repo.AppendMessage(ctx, convID, &userID, "SYSTEM", "ORDER_CARD", snap.OrderCode, snap.OrderCode, &snap, nil, "", nil)
 	if err != nil {
 		return err
 	}
 	if conv, cErr := s.repo.GetConversationByID(ctx, convID); cErr == nil {
-		if sellerID != uuid.Nil {
+		if conv.SellerID != nil {
 			s.hub.PublishToSeller(sellerID, userID, conv, msg)
 		} else {
 			s.hub.Publish(userID, conv, msg)
@@ -147,9 +144,8 @@ func (s *Service) GetUserConversationMessages(ctx context.Context, userID, convI
 
 // SendUserConversationMessage posts a customer message strictly inside a thread owned by userID.
 func (s *Service) SendUserConversationMessage(ctx context.Context, userID, convID uuid.UUID, in SendMessageInput) (*Message, error) {
-	content := strings.TrimSpace(in.Content)
-	if content == "" || utf8.RuneCountInString(content) > maxMessageRunes {
-		return nil, fmt.Errorf("invalid message content")
+	if err := s.normalize(&in); err != nil {
+		return nil, err
 	}
 	conv, err := s.repo.GetConversationByID(ctx, convID)
 	if err != nil {
@@ -162,7 +158,7 @@ func (s *Service) SendUserConversationMessage(ctx context.Context, userID, convI
 	if in.ReplyToID != nil {
 		replyPreview = s.repo.GetReplyPreview(ctx, convID, *in.ReplyToID)
 	}
-	msg, err := s.repo.AppendMessage(ctx, convID, &userID, "USER", "TEXT", content, strings.TrimSpace(in.OrderCode), nil, in.ReplyToID, replyPreview)
+	msg, err := s.repo.AppendMessage(ctx, convID, &userID, "USER", "TEXT", in.Content, strings.TrimSpace(in.OrderCode), nil, in.ReplyToID, replyPreview, in.ImageURLs)
 	if err != nil {
 		return nil, err
 	}
@@ -203,9 +199,8 @@ func (s *Service) GetSellerConversationMessages(ctx context.Context, sellerID, c
 
 // SendSellerMessage posts a reply from an approved seller inside their own conversation.
 func (s *Service) SendSellerMessage(ctx context.Context, actorID, sellerID, convID uuid.UUID, in SendMessageInput) (*Message, error) {
-	content := strings.TrimSpace(in.Content)
-	if content == "" || utf8.RuneCountInString(content) > maxMessageRunes {
-		return nil, fmt.Errorf("invalid message content")
+	if err := s.normalize(&in); err != nil {
+		return nil, err
 	}
 	conv, err := s.repo.GetConversationByID(ctx, convID)
 	if err != nil {
@@ -218,7 +213,7 @@ func (s *Service) SendSellerMessage(ctx context.Context, actorID, sellerID, conv
 	if in.ReplyToID != nil {
 		replyPreview = s.repo.GetReplyPreview(ctx, convID, *in.ReplyToID)
 	}
-	msg, err := s.repo.AppendMessage(ctx, convID, &actorID, "SELLER", "TEXT", content, strings.TrimSpace(in.OrderCode), nil, in.ReplyToID, replyPreview)
+	msg, err := s.repo.AppendMessage(ctx, convID, &actorID, "SELLER", "TEXT", in.Content, strings.TrimSpace(in.OrderCode), nil, in.ReplyToID, replyPreview, in.ImageURLs)
 	if err != nil {
 		return nil, err
 	}
@@ -235,14 +230,15 @@ func (s *Service) ListAdminConversations(ctx context.Context, filter, search str
 
 // GetAdminMessages returns paginated recent messages for a conversation and resets admin unread count.
 func (s *Service) GetAdminMessages(ctx context.Context, convID uuid.UUID, before *time.Time, limit int) (*Conversation, []Message, bool, error) {
+	conv, err := s.supportThread(ctx, convID)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	if before == nil {
 		if err := s.repo.MarkReadByAdmin(ctx, convID); err != nil {
 			return nil, nil, false, err
 		}
-	}
-	conv, err := s.repo.GetConversationByID(ctx, convID)
-	if err != nil {
-		return nil, nil, false, err
+		conv.UnreadAdminCount = 0
 	}
 	msgs, hasMore, err := s.repo.ListMessages(ctx, convID, before, limit)
 	if err != nil {
@@ -253,18 +249,17 @@ func (s *Service) GetAdminMessages(ctx context.Context, convID uuid.UUID, before
 
 // SendAdminMessage posts an Admin reply and broadcasts it via SSE.
 func (s *Service) SendAdminMessage(ctx context.Context, adminID, convID uuid.UUID, in SendMessageInput) (*Message, error) {
-	content := strings.TrimSpace(in.Content)
-	if content == "" {
-		return nil, fmt.Errorf("message content is required")
+	if err := s.normalize(&in); err != nil {
+		return nil, err
 	}
-	if utf8.RuneCountInString(content) > maxMessageRunes {
-		return nil, fmt.Errorf("message content must be at most %d characters", maxMessageRunes)
+	if _, err := s.supportThread(ctx, convID); err != nil {
+		return nil, err
 	}
 	var replyPreview string
 	if in.ReplyToID != nil {
 		replyPreview = s.repo.GetReplyPreview(ctx, convID, *in.ReplyToID)
 	}
-	msg, err := s.repo.AppendMessage(ctx, convID, &adminID, "ADMIN", "TEXT", content, strings.TrimSpace(in.OrderCode), nil, in.ReplyToID, replyPreview)
+	msg, err := s.repo.AppendMessage(ctx, convID, &adminID, "ADMIN", "TEXT", in.Content, strings.TrimSpace(in.OrderCode), nil, in.ReplyToID, replyPreview, in.ImageURLs)
 	if err != nil {
 		return nil, err
 	}
@@ -272,4 +267,16 @@ func (s *Service) SendAdminMessage(ctx context.Context, adminID, convID uuid.UUI
 		s.hub.Publish(conv.UserID, conv, msg)
 	}
 	return msg, nil
+}
+
+// supportThread loads a conversation only if it is an Admin support one; shop chats stay private.
+func (s *Service) supportThread(ctx context.Context, convID uuid.UUID) (*Conversation, error) {
+	conv, err := s.repo.GetConversationByID(ctx, convID)
+	if err != nil {
+		return nil, err
+	}
+	if conv.ConversationType != "ADMIN" {
+		return nil, fmt.Errorf("forbidden")
+	}
+	return conv, nil
 }

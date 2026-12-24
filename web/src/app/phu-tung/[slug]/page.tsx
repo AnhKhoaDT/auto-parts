@@ -14,7 +14,6 @@ import {
   Truck,
   QrCode,
   ShoppingCart,
-  Phone,
   AlertTriangle,
   PackageCheck,
   Info,
@@ -39,6 +38,8 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import PartTierComparison from "@/features/catalog/PartTierComparison";
+import ProductStats from "@/features/review/ProductStats";
+import ProductReviews from "@/features/review/ProductReviews";
 
 export default function ProductDetailPage() {
   const dict = getDictionary("vi");
@@ -228,7 +229,7 @@ export default function ProductDetailPage() {
   };
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   const resolveVideoSource = (
     rawUrl: string
@@ -522,6 +523,9 @@ export default function ProductDetailPage() {
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 leading-tight mb-1">
                 {product.name}
               </h1>
+              <div className="mb-2">
+                <ProductStats rating={product.rating_avg} count={product.rating_count} sold={product.sold_count} />
+              </div>
               <p className="text-xs text-slate-500 mb-4">
                 {product.brand_name}
                 {product.brand_country && ` · ${pd.madeIn.replace("{country}", product.brand_country)}`}
@@ -575,15 +579,17 @@ export default function ProductDetailPage() {
                       )}
                     </div>
                   </div>
-                  <div>
-                    <span className="block text-xs font-bold text-slate-500 mb-0.5">
-                      {pd.wholesalePrice}
-                      <span className="text-amber-700 ml-1">({pd.wholesalePriceNote})</span>
-                    </span>
-                    <span className="text-lg font-black text-amber-700">
-                      {formatVnd(activeWholesalePrice)}
-                    </span>
-                  </div>
+                  {FEATURE_FLAGS.b2bWholesale && (
+                    <div>
+                      <span className="block text-xs font-bold text-slate-500 mb-0.5">
+                        {pd.wholesalePrice}
+                        <span className="text-amber-700 ml-1">({pd.wholesalePriceNote})</span>
+                      </span>
+                      <span className="text-lg font-black text-amber-700">
+                        {formatVnd(activeWholesalePrice)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -655,14 +661,6 @@ export default function ProductDetailPage() {
                   <span>{pd.orderNow}</span>
                 </button>
 
-                <a
-                  href="tel:0973333217"
-                  className="sm:w-auto w-full min-h-[48px] px-4 flex items-center justify-center gap-2 rounded-xl border-2 border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-sm font-black transition"
-                >
-                  <Phone className="h-4 w-4" />
-                  <span className="hidden sm:inline">{pd.contactConsult}</span>
-                  <span className="sm:hidden">{pd.hotlineShort}</span>
-                </a>
               </div>
 
               {product.seller_name && product.seller_slug && (
@@ -696,8 +694,8 @@ export default function ProductDetailPage() {
                         onClick={async () => {
                           if (!product.seller_id) return;
                           try {
-                            await multiChatApi.openSellerConversation(product.seller_id);
-                            window.dispatchEvent(new Event("open-support-chat"));
+                            const { conversation } = await multiChatApi.openSellerConversation(product.seller_id);
+                            router.push(`/tin-nhan?c=${conversation.id}`);
                           } catch {
                             toast.info(dict.sellerCoupons.chatLoginHint);
                           }
@@ -791,7 +789,7 @@ export default function ProductDetailPage() {
               {pd.compatTableTitle}
             </h2>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table data-cards className="w-full text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200">
                     <th className="px-3 py-2.5 text-left text-[10px] font-black uppercase tracking-wider text-slate-500">{pd.compatTableMake}</th>
@@ -808,14 +806,14 @@ export default function ProductDetailPage() {
                     return (
                       <tr key={`${c.vehicle_id}`}
                         className={`transition ${isMycar ? "bg-sky-50 font-bold" : "hover:bg-slate-50"}`}>
-                        <td className="px-3 py-2.5 text-slate-900">
+                        <td data-label={pd.compatTableMake} className="px-3 py-2.5 text-slate-900">
                           {isMycar && <span className="inline-block w-2 h-2 rounded-full bg-sky-600 mr-1.5 align-middle" />}
                           {c.make}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-900">{c.model}</td>
-                        <td className="px-3 py-2.5 text-slate-700">{c.year_from}–{c.year_to}</td>
-                        <td className="px-3 py-2.5 text-slate-700">{c.engine}</td>
-                        <td className="px-3 py-2.5">
+                        <td data-label={pd.compatTableModel} className="px-3 py-2.5 text-slate-900">{c.model}</td>
+                        <td data-label={pd.compatTableYear} className="px-3 py-2.5 text-slate-700">{c.year_from}–{c.year_to}</td>
+                        <td data-label={pd.compatTableEngine} className="px-3 py-2.5 text-slate-700">{c.engine}</td>
+                        <td data-label={pd.compatTablePosition} className="px-3 py-2.5">
                           <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold">
                             {positionLabel(c.position)}
                           </span>
@@ -898,6 +896,7 @@ export default function ProductDetailPage() {
             </div>
           </div>
         )}
+        <ProductReviews productId={product.id} />
       </main>
 
       <Footer dict={dict} />

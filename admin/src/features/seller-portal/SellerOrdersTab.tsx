@@ -21,7 +21,7 @@ const STATUS_FILTERS = [
   "ALL",
   "CHO_THANH_TOAN",
   "DANG_XU_LY",
-  "DANG_GIAO",
+  "DANG_GIAO_2H",
   "HOAN_THANH",
   "DA_HUY",
 ] as const;
@@ -31,7 +31,7 @@ type StatusFilter = (typeof STATUS_FILTERS)[number];
 const STATUS_BADGE_STYLES: Record<string, string> = {
   CHO_THANH_TOAN: "bg-amber-50 text-amber-800 border-amber-200",
   DANG_XU_LY: "bg-sky-50 text-sky-800 border-sky-200",
-  DANG_GIAO: "bg-slate-100 text-slate-800 border-slate-300",
+  DANG_GIAO_2H: "bg-slate-100 text-slate-800 border-slate-300",
   HOAN_THANH: "bg-emerald-50 text-emerald-800 border-emerald-200",
   DA_HUY: "bg-rose-50 text-rose-700 border-rose-200",
 };
@@ -53,7 +53,7 @@ function getStatusLabel(status: string, dict: Dict): string {
       return chatStatuses.CHO_THANH_TOAN;
     case "DANG_XU_LY":
       return chatStatuses.DANG_XU_LY;
-    case "DANG_GIAO":
+    case "DANG_GIAO_2H":
       return chatStatuses.DANG_GIAO_2H;
     case "HOAN_THANH":
       return chatStatuses.HOAN_THANH;
@@ -74,11 +74,11 @@ function getTransitions(status: string, dict: Dict): OrderAction[] {
   }
   if (status === "DANG_XU_LY") {
     return [
-      { nextStatus: "DANG_GIAO", label: od.btnShip, primary: true, icon: "ship" },
+      { nextStatus: "DANG_GIAO_2H", label: od.btnShip, primary: true, icon: "ship" },
       { nextStatus: "DA_HUY", label: od.btnCancel, primary: false, icon: "cancel" },
     ];
   }
-  if (status === "DANG_GIAO") {
+  if (status === "DANG_GIAO_2H") {
     return [
       { nextStatus: "HOAN_THANH", label: od.btnComplete, primary: true, icon: "complete" },
       { nextStatus: "DA_HUY", label: od.btnCancel, primary: false, icon: "cancel" },
@@ -211,7 +211,7 @@ export default function SellerOrdersTab({ dict }: { dict: Dict }) {
         </button>
       </div>
 
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap items-center gap-2 pb-1">
         {STATUS_FILTERS.map((filter) => {
           const active = statusFilter === filter;
           return (

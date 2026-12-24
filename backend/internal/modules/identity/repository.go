@@ -25,8 +25,8 @@ type Repository interface {
 	GetByEmail(ctx context.Context, email string) (*User, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*User, error)
 	CreateRefreshToken(ctx context.Context, t *RefreshToken) error
-	GetRefreshToken(ctx context.Context, tokenHash string) (*RefreshToken, error)
-	RevokeRefreshToken(ctx context.Context, id uuid.UUID) error
+	ConsumeRefreshToken(ctx context.Context, tokenHash, audience string) (uuid.UUID, error)
+	RevokeRefreshTokenByHash(ctx context.Context, tokenHash string) error
 	ListUsers(ctx context.Context, role, status, search string, page, limit int) (*PaginatedUsers, error)
 	AdminUpdateUser(ctx context.Context, id uuid.UUID, in AdminUpdateUserInput) (*User, error)
 	UpdatePasswordHash(ctx context.Context, id uuid.UUID, hash string) error
@@ -113,47 +113,42 @@ func (r *pgRepo) GetByID(ctx context.Context, id uuid.UUID) (*User, error) {
 // CreateRefreshToken records a session token hash into database.
 func (r *pgRepo) CreateRefreshToken(ctx context.Context, t *RefreshToken) error {
 	query := `
-		INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at, audience)
+		VALUES ($1, $2, $3, $4, $5, $6)
 	`
 	if t.ID == uuid.Nil {
 		t.ID = uuid.New()
 	}
 	t.CreatedAt = time.Now().UTC()
 
-	_, err := r.pool.Exec(ctx, query, t.ID, t.UserID, t.TokenHash, t.ExpiresAt, t.CreatedAt)
+	_, err := r.pool.Exec(ctx, query, t.ID, t.UserID, t.TokenHash, t.ExpiresAt, t.CreatedAt, t.Audience)
 	if err != nil {
 		return fmt.Errorf("create refresh token: %w", err)
 	}
 	return nil
 }
 
-// GetRefreshToken fetches unrevoked token record by matching hash.
-func (r *pgRepo) GetRefreshToken(ctx context.Context, tokenHash string) (*RefreshToken, error) {
+// ConsumeRefreshToken revokes a live token of this portal in one statement, so it rotates only once.
+func (r *pgRepo) ConsumeRefreshToken(ctx context.Context, tokenHash, audience string) (uuid.UUID, error) {
 	query := `
-		SELECT id, user_id, token_hash, expires_at, revoked_at, created_at
-		FROM refresh_tokens
-		WHERE token_hash = $1
+		UPDATE refresh_tokens SET revoked_at = $1
+		WHERE token_hash = $2 AND audience = $3 AND revoked_at IS NULL AND expires_at > $1
+		RETURNING user_id
 	`
-	var t RefreshToken
-	err := r.pool.QueryRow(ctx, query, tokenHash).Scan(
-		&t.ID, &t.UserID, &t.TokenHash, &t.ExpiresAt, &t.RevokedAt, &t.CreatedAt,
-	)
-	if err != nil {
+	var userID uuid.UUID
+	if err := r.pool.QueryRow(ctx, query, time.Now().UTC(), tokenHash, audience).Scan(&userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrTokenNotFound
+			return uuid.Nil, ErrTokenNotFound
 		}
-		return nil, fmt.Errorf("get refresh token: %w", err)
+		return uuid.Nil, fmt.Errorf("consume refresh token: %w", err)
 	}
-	return &t, nil
+	return userID, nil
 }
 
-// RevokeRefreshToken invalidates an active session token.
-func (r *pgRepo) RevokeRefreshToken(ctx context.Context, id uuid.UUID) error {
-	now := time.Now().UTC()
-	query := `UPDATE refresh_tokens SET revoked_at = $1 WHERE id = $2`
-	_, err := r.pool.Exec(ctx, query, now, id)
-	if err != nil {
+// RevokeRefreshTokenByHash ends the session holding this token, if it is still live.
+func (r *pgRepo) RevokeRefreshTokenByHash(ctx context.Context, tokenHash string) error {
+	query := `UPDATE refresh_tokens SET revoked_at = $1 WHERE token_hash = $2 AND revoked_at IS NULL`
+	if _, err := r.pool.Exec(ctx, query, time.Now().UTC(), tokenHash); err != nil {
 		return fmt.Errorf("revoke refresh token: %w", err)
 	}
 	return nil
@@ -251,7 +246,12 @@ func (r *pgRepo) AdminUpdateUser(ctx context.Context, id uuid.UUID, in AdminUpda
 		s := string(*in.Role)
 		roleStr = &s
 	}
+	// Locking an account also revokes its sessions.
 	query := `
+		WITH revoked AS (
+			UPDATE refresh_tokens SET revoked_at = $6
+			WHERE user_id = $1 AND revoked_at IS NULL AND $5::boolean IS FALSE
+		)
 		UPDATE users
 		SET full_name  = COALESCE($2, full_name),
 		    phone      = COALESCE($3, phone),
@@ -274,9 +274,15 @@ func (r *pgRepo) AdminUpdateUser(ctx context.Context, id uuid.UUID, in AdminUpda
 	return &u, nil
 }
 
-// UpdatePasswordHash replaces a user's bcrypt password hash.
+// UpdatePasswordHash replaces the bcrypt hash and revokes every session of the user.
 func (r *pgRepo) UpdatePasswordHash(ctx context.Context, id uuid.UUID, hash string) error {
-	tag, err := r.pool.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1`, id, hash, time.Now().UTC())
+	query := `
+		WITH revoked AS (
+			UPDATE refresh_tokens SET revoked_at = $3 WHERE user_id = $1 AND revoked_at IS NULL
+		)
+		UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1
+	`
+	tag, err := r.pool.Exec(ctx, query, id, hash, time.Now().UTC())
 	if err != nil {
 		return fmt.Errorf("update password hash: %w", err)
 	}

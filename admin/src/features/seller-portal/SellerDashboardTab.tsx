@@ -175,8 +175,8 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
         </a>
       </header>
 
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-900 bg-slate-900 p-5 text-white lg:col-span-5">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
+        <div className="rounded-xl border border-slate-900 bg-slate-900 p-5 text-white sm:col-span-2 lg:col-span-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-slate-300">
               {t.dashboard.kpiRevenue}

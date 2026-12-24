@@ -1,11 +1,11 @@
-import { getApiUrl } from "@/lib/api";
+import { getApiUrl, authFetch } from "@/lib/api";
 
 export type SellerApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
 export type SellerProductGrade = "GENUINE" | "OEM" | "AFTERMARKET_PREMIUM";
 export type SellerOrderStatus =
   | "CHO_THANH_TOAN"
   | "DANG_XU_LY"
-  | "DANG_GIAO"
+  | "DANG_GIAO_2H"
   | "HOAN_THANH"
   | "DA_HUY";
 
@@ -60,6 +60,9 @@ export interface ApplySellerPayload {
 }
 
 export interface SellerProduct {
+  sold_count?: number;
+  rating_count?: number;
+  rating_avg?: number;
   id: string;
   seller_id: string;
   oem_number: string;
@@ -128,7 +131,7 @@ export class SellerApiError extends Error {
 }
 
 async function sellerRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${getApiUrl()}${endpoint}`, {
+  const response = await authFetch(`${getApiUrl()}${endpoint}`, {
     ...options,
     credentials: "include",
     headers: {
@@ -144,17 +147,6 @@ async function sellerRequest<T>(endpoint: string, options: RequestInit = {}): Pr
     throw new SellerApiError(response.status, code, message);
   }
   return data as T;
-}
-
-export function applySeller(payload: ApplySellerPayload): Promise<Seller> {
-  return sellerRequest<Seller>("/sellers/apply", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function getMySeller(): Promise<Seller> {
-  return sellerRequest<Seller>("/sellers/me", { method: "GET", cache: "no-store" });
 }
 
 export function getPublicShop(slug: string): Promise<PublicShopResponse> {

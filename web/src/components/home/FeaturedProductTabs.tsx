@@ -6,6 +6,9 @@ import { Check, CheckCircle2, PackageCheck, Zap } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { Product as ApiProduct } from "@/lib/api";
 import type { CartItem } from "@/features/cart/useCart";
+import ProductStats from "@/features/review/ProductStats";
+import ShopName from "@/features/catalog/ShopName";
+import { FEATURE_FLAGS } from "@/lib/featureFlags";
 
 export interface DisplayProduct {
   id: string;
@@ -58,7 +61,7 @@ export default function FeaturedProductTabs({
   }));
 
   const formatVnd = (amount: number) => {
-    return new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    return new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
   };
 
   const filtered = displayList.filter((p) => {
@@ -79,7 +82,7 @@ export default function FeaturedProductTabs({
         </div>
 
         {/* Product Filter Underline Tabs */}
-        <div className="flex gap-5 border-b border-slate-200 max-w-full overflow-x-auto overflow-y-hidden scroll-fade">
+        <div className="flex flex-wrap gap-5 border-b border-slate-200 max-w-full">
           <button
             type="button"
             onClick={() => setActiveTab("COMPATIBLE")}
@@ -102,17 +105,19 @@ export default function FeaturedProductTabs({
           >
             {dict.featured.tabMaintenance}
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("WHOLESALE")}
-            className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 transition ${
-              activeTab === "WHOLESALE"
-                ? "border-sky-600 text-sky-700"
-                : "border-transparent text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            {dict.featured.tabWholesale}
-          </button>
+          {FEATURE_FLAGS.b2bWholesale && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("WHOLESALE")}
+              className={`min-h-[44px] shrink-0 px-1 py-2 text-xs font-bold border-b-2 transition ${
+                activeTab === "WHOLESALE"
+                  ? "border-sky-600 text-sky-700"
+                  : "border-transparent text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              {dict.featured.tabWholesale}
+            </button>
+          )}
         </div>
       </div>
 
@@ -136,7 +141,7 @@ export default function FeaturedProductTabs({
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                  className={`whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md ${
                     p.grade === "GENUINE"
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                       : p.grade === "OEM"
@@ -177,6 +182,10 @@ export default function FeaturedProductTabs({
               <span className="text-xs text-slate-500 block mb-2 font-medium">
                 {p.brand}
               </span>
+              <div className="mb-2">
+                <ProductStats rating={p.raw?.rating_avg} count={p.raw?.rating_count} sold={p.raw?.sold_count} />
+              </div>
+              <ShopName name={p.raw?.seller_name} slug={p.raw?.seller_slug} />
 
               <div className="text-[11px] text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-100 mb-3 space-y-1">
                 <div className="flex items-center gap-1.5 text-emerald-700 font-semibold">

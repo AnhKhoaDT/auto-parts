@@ -37,7 +37,7 @@ interface OrdersHistoryTabProps {
 // OrdersHistoryTab renders past order transactions with QR warranty certificate links.
 export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps) {
   const formatVND = (amount: number) => {
-    return new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    return new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
   };
 
   return (

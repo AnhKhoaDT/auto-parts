@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { adminAuthApi, AdminUser, ApiError } from "@/lib/api";
+import { adminAuthApi, AdminUser, ApiError, Portal } from "@/lib/api";
 
 const getCachedAdmin = (): AdminUser | null => {
   if (typeof window === "undefined") return null;
@@ -13,6 +13,8 @@ const getCachedAdmin = (): AdminUser | null => {
   }
 };
 
+const portalOf = (user: AdminUser | null): Portal => (user?.role === "SELLER" ? "seller" : "admin");
+
 interface AdminAuthState {
   admin: AdminUser | null;
   isLoading: boolean;
@@ -23,7 +25,7 @@ interface AdminAuthState {
 }
 
 // useAdminAuth keeps initial state identical across SSR and client to prevent hydration mismatches.
-export const useAdminAuth = create<AdminAuthState>((set) => ({
+export const useAdminAuth = create<AdminAuthState>((set, get) => ({
   admin: null,
   isLoading: true,
 
@@ -52,7 +54,7 @@ export const useAdminAuth = create<AdminAuthState>((set) => ({
       return null;
     }
     try {
-      const res = await adminAuthApi.getMe();
+      const res = await adminAuthApi.getMe(portalOf(getCachedAdmin()));
       if (res.user.role === "ADMIN" || res.user.role === "SELLER") {
         if (typeof window !== "undefined") {
           localStorage.setItem("kv_admin_user", JSON.stringify(res.user));
@@ -84,7 +86,7 @@ export const useAdminAuth = create<AdminAuthState>((set) => ({
 
   logout: async () => {
     try {
-      await adminAuthApi.logout();
+      await adminAuthApi.logout(portalOf(get().admin));
     } finally {
       if (typeof window !== "undefined") {
         localStorage.removeItem("kv_admin_user");

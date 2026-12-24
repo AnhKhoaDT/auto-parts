@@ -129,7 +129,7 @@ export default function DateRangeFilter({
           ))}
         </select>
       </label>
-      <div className="hidden sm:flex flex-nowrap max-w-full overflow-x-auto scroll-fade items-center bg-white border border-slate-200 rounded-lg p-0.5 text-xs">
+      <div className="hidden sm:flex flex-wrap max-w-full items-center bg-white border border-slate-200 rounded-lg p-0.5 text-xs">
         <Calendar className="h-3.5 w-3.5 text-slate-400 mx-2 shrink-0" />
         {presets.map((p) => (
           <button

@@ -37,9 +37,9 @@
     "viewStorefront": "Xem Storefront"
   },
   "auth": {
-    "loginTitle": "Đăng Nhập Quản Trị Hệ Thống",
-    "loginSubtitle": "Khu vực giới hạn dành riêng cho Ban Quản trị và Nhân viên Kỹ thuật.",
-    "emailLabel": "Email Quản trị",
+    "loginTitle": "Đăng nhập quản trị",
+    "loginSubtitle": "Chỉ dành cho ban quản trị và nhân viên.",
+    "emailLabel": "Email",
     "emailPlaceholder": "admin@phutungotokv.vn",
     "passwordLabel": "Mật khẩu",
     "passwordPlaceholder": "Nhập mật khẩu quản trị",
@@ -51,7 +51,11 @@
       "invalidCredentials": "Email hoặc mật khẩu không chính xác",
       "unauthorizedRole": "Tài khoản của bạn không có quyền truy cập trang quản trị",
       "networkError": "Không thể kết nối đến máy chủ, vui lòng thử lại"
-    }
+    },
+    "showPassword": "Hiện mật khẩu",
+    "hidePassword": "Ẩn mật khẩu",
+    "portalName": "Quản trị hệ thống",
+    "sellerPortalName": "Kênh Người Bán"
   },
   "metrics": {
     "totalProducts": "Tổng SKU Phụ Tùng",
@@ -378,7 +382,9 @@
     "stockDecrease": "Giảm 1 tồn kho",
     "stockIncrease": "Tăng 1 tồn kho",
     "editBtn": "Sửa phụ tùng",
-    "deleteBtn": "Xóa phụ tùng"
+    "deleteBtn": "Xóa phụ tùng",
+    "colShop": "Gian Hàng",
+    "allShops": "Mọi gian hàng"
   },
   "analytics": {
     "title": "Báo Cáo Hiệu Quả Hoạt Động & Chuỗi Cung Ứng",
@@ -1168,18 +1174,22 @@
     "backToStorefront": "Về trang mua hàng",
     "sellerAuth": {
       "title": "Kênh Người Bán",
-      "subtitle": "Đăng nhập để quản lý gian hàng, đơn hàng, tin nhắn và mã giảm giá.",
+      "subtitle": "Quản lý sản phẩm, đơn hàng và tin nhắn của gian hàng.",
       "emailLabel": "Email đăng nhập",
       "passwordLabel": "Mật khẩu",
-      "submitBtn": "Đăng nhập Kênh Người Bán",
+      "submitBtn": "Đăng nhập",
       "submitting": "Đang đăng nhập...",
-      "pendingError": "Hồ sơ gian hàng đang chờ Admin phê duyệt hoặc tài khoản chưa đăng ký làm người bán.",
+      "pendingError": "Hồ sơ gian hàng đang chờ duyệt. Bạn đăng nhập được sau khi quản trị viên phê duyệt.",
       "invalidError": "Email hoặc mật khẩu không đúng.",
       "networkError": "Không thể kết nối máy chủ. Vui lòng thử lại.",
       "noShopPrompt": "Chưa có gian hàng?",
-      "registerLink": "Đăng ký mở gian hàng ngay",
+      "registerLink": "Đăng ký bán hàng",
       "backToStore": "Về trang mua hàng",
-      "adminSwitchLink": "Đăng nhập Quản trị (Admin)"
+      "adminSwitchLink": "Đăng nhập Quản trị (Admin)",
+      "rejectedError": "Hồ sơ gian hàng chưa được duyệt. Liên hệ bộ phận hỗ trợ để biết lý do.",
+      "suspendedError": "Gian hàng đang tạm khoá. Liên hệ bộ phận hỗ trợ để mở lại.",
+      "noShopError": "Tài khoản này chưa đăng ký gian hàng.",
+      "tooManyError": "Bạn thử quá nhiều lần. Đợi một phút rồi thử lại."
     },
     "loading": "Đang tải dữ liệu...",
     "error": "Không thể tải dữ liệu gian hàng.",
@@ -1278,6 +1288,143 @@
       "confirmDelete": "Bạn chắc chắn muốn xóa mã giảm giá này?",
       "savedOk": "Đã lưu mã giảm giá.",
       "deletedOk": "Đã xóa mã giảm giá."
+    },
+    "sellerRegister": {
+      "title": "Đăng ký bán hàng",
+      "stepAccount": "Tài khoản",
+      "stepShop": "Gian hàng",
+      "stepBank": "Nhận tiền",
+      "existingHint": "Đã mua hàng tại KV? Dùng luôn email và mật khẩu cũ.",
+      "fullName": "Họ và tên",
+      "phone": "Số điện thoại",
+      "passwordHint": "Ít nhất 8 ký tự",
+      "shopName": "Tên gian hàng",
+      "address": "Địa chỉ kho hoặc cửa hàng",
+      "province": "Tỉnh / Thành phố",
+      "description": "Mô tả gian hàng",
+      "optional": "không bắt buộc",
+      "bankHint": "Có thể bỏ trống và bổ sung sau với quản trị viên.",
+      "bank": "Ngân hàng",
+      "bankPlaceholder": "Chọn ngân hàng",
+      "bankAccountNumber": "Số tài khoản",
+      "bankAccountName": "Tên chủ tài khoản",
+      "supportsCod": "Nhận thanh toán khi giao hàng (COD)",
+      "next": "Tiếp tục",
+      "back": "Quay lại",
+      "submit": "Gửi hồ sơ",
+      "submitting": "Đang gửi...",
+      "hasShop": "Đã có gian hàng?",
+      "loginLink": "Đăng nhập",
+      "doneTitle": "Đã gửi hồ sơ",
+      "doneBody": "Quản trị viên sẽ duyệt gian hàng. Sau đó bạn đăng nhập bằng email và mật khẩu vừa nhập.",
+      "emailExistsError": "Email này đã có tài khoản. Nhập đúng mật khẩu của tài khoản đó.",
+      "alreadyAppliedError": "Tài khoản này đã gửi hồ sơ. Đăng nhập để xem trạng thái.",
+      "invalidError": "Thông tin chưa hợp lệ. Kiểm tra lại các ô đã nhập.",
+      "tooManyError": "Bạn thử quá nhiều lần. Đợi một phút rồi thử lại.",
+      "networkError": "Không kết nối được máy chủ. Thử lại sau."
+    },
+    "showcase": {
+      "heading": "Mở gian hàng phụ tùng trên KV",
+      "feature1Title": "Quản lý sản phẩm",
+      "feature1Desc": "Đăng sản phẩm kèm mã OEM, SKU, giá và tồn kho.",
+      "feature2Title": "Xử lý đơn và trả lời khách",
+      "feature2Desc": "Cập nhật trạng thái đơn và nhắn tin với người mua ngay trong Kênh Người Bán.",
+      "feature3Title": "Mã giảm giá riêng",
+      "feature3Desc": "Tự tạo mã giảm giá áp dụng cho sản phẩm của gian hàng."
+    },
+    "tabTitle": "KV Kênh Người Bán"
+  },
+  "chatImage": {
+    "addImage": "Thêm ảnh",
+    "removeImage": "Bỏ ảnh",
+    "pendingImage": "Ảnh chờ gửi",
+    "openImage": "Xem ảnh lớn",
+    "imageViewer": "Xem ảnh",
+    "previous": "Ảnh trước",
+    "next": "Ảnh sau",
+    "close": "Đóng",
+    "badImage": "Chỉ nhận ảnh JPG, PNG, WEBP, tối đa 5MB mỗi ảnh.",
+    "tooMany": "Mỗi tin gửi tối đa 10 ảnh."
+  },
+  "alerts": {
+    "enable": "Bật thông báo",
+    "blocked": "Trình duyệt đang chặn thông báo",
+    "imageMessage": "Hình ảnh",
+    "title": "Thông báo",
+    "empty": "Chưa có thông báo nào.",
+    "markAll": "Đã đọc hết",
+    "order_new": {
+      "title": "Đơn mới {code}",
+      "message": "Giá trị {total}. Vào Đơn hàng để xử lý."
+    },
+    "order_status": {
+      "title": "Đơn {code} đổi trạng thái",
+      "message": "Trạng thái mới: {status}."
+    },
+    "review_new": {
+      "title": "Đánh giá mới {rating} sao",
+      "message": "{name}"
+    },
+    "low_stock": {
+      "title": "Sắp hết hàng",
+      "message": "{name} còn {stock}."
+    },
+    "shop_status": {
+      "title": "Gian hàng {shop}",
+      "message": "Trạng thái: {status}."
+    },
+    "statuses": {
+      "CHO_THANH_TOAN": "Chờ thanh toán",
+      "DANG_XU_LY": "Đang xử lý",
+      "DANG_GIAO_2H": "Đang giao",
+      "HOAN_THANH": "Hoàn thành",
+      "DA_HUY": "Đã huỷ",
+      "PENDING": "Chờ duyệt",
+      "APPROVED": "Đã duyệt",
+      "REJECTED": "Bị từ chối",
+      "SUSPENDED": "Tạm khoá"
+    },
+    "sellerPage": {
+      "title": "Thông báo của gian hàng",
+      "subtitle": "Đơn hàng, đánh giá, tồn kho và trạng thái gian hàng của bạn."
+    }
+  },
+  "reviews": {
+    "title": "Đánh giá",
+    "empty": "Chưa có đánh giá nào.",
+    "reply": "Trả lời",
+    "replyPlaceholder": "Câu trả lời của shop",
+    "shopReply": "Shop trả lời",
+    "hide": "Ẩn đánh giá",
+    "show": "Hiện lại",
+    "saved": "Đã lưu.",
+    "error": "Không thực hiện được. Thử lại."
+  },
+  "shopProfile": {
+    "title": "Hồ sơ gian hàng",
+    "save": "Lưu hồ sơ",
+    "saved": "Đã lưu hồ sơ.",
+    "error": "Chưa lưu được. Kiểm tra lại thông tin.",
+    "changeLogo": "Đổi logo",
+    "navFitment": "Xe lắp vừa",
+    "navCategories": "Danh mục",
+    "navWarranty": "Bảo hành",
+    "shared": "Chung",
+    "mine": "Của shop",
+    "shopOwned": "Riêng của shop",
+    "sharedEntry": "Mục này do sàn quản lý.",
+    "shopCoupon": "Mã của shop, chỉ shop được sửa.",
+    "fields": {
+      "shop_name": "Tên gian hàng",
+      "phone": "Số điện thoại",
+      "address": "Địa chỉ",
+      "province": "Tỉnh / Thành phố",
+      "description": "Mô tả",
+      "bank_code": "Mã ngân hàng",
+      "bank_name": "Tên ngân hàng",
+      "bank_account_number": "Số tài khoản",
+      "bank_account_name": "Chủ tài khoản",
+      "supports_cod": "Nhận thanh toán khi giao hàng (COD)"
     }
   }
 }

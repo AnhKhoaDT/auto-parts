@@ -119,7 +119,7 @@ export default function SearchAutocomplete({
   };
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   return (
     <div

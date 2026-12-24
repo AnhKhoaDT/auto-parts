@@ -17,6 +17,7 @@ var (
 
 // Service defines domain use cases for catalog browsing and garage management.
 type Service interface {
+	Owns(ctx context.Context, kind string, id, shop uuid.UUID) bool
 	GetCategories(ctx context.Context) ([]Category, error)
 	GetAdminCategories(ctx context.Context) ([]Category, error)
 	CreateCategory(ctx context.Context, in CreateCategoryInput) (*Category, error)
@@ -122,14 +123,14 @@ func (s *service) GetCategories(ctx context.Context) ([]Category, error) {
 
 // GetAdminCategories returns all component categories for management.
 func (s *service) GetAdminCategories(ctx context.Context) ([]Category, error) {
-	if s.cache != nil {
+	if s.cache != nil && isPublic(ctx) {
 		var categories []Category
 		if ok, _ := s.cache.GetJSON(ctx, "catalog:categories:all", &categories); ok {
 			return categories, nil
 		}
 	}
 	res, err := s.repo.ListAllCategories(ctx)
-	if err == nil && s.cache != nil {
+	if err == nil && s.cache != nil && isPublic(ctx) {
 		_ = s.cache.SetJSON(ctx, "catalog:categories:all", res, 12*time.Hour)
 	}
 	return res, err
@@ -246,14 +247,14 @@ func (s *service) DeleteBrand(ctx context.Context, id uuid.UUID) error {
 func (s *service) GetVehicles(ctx context.Context, make string) ([]Vehicle, error) {
 	trimmed := strings.TrimSpace(make)
 	cacheKey := fmt.Sprintf("catalog:vehicles:make:%s", strings.ToLower(trimmed))
-	if s.cache != nil {
+	if s.cache != nil && isPublic(ctx) {
 		var vehicles []Vehicle
 		if ok, _ := s.cache.GetJSON(ctx, cacheKey, &vehicles); ok {
 			return vehicles, nil
 		}
 	}
 	res, err := s.repo.ListVehicles(ctx, trimmed)
-	if err == nil && s.cache != nil {
+	if err == nil && s.cache != nil && isPublic(ctx) {
 		_ = s.cache.SetJSON(ctx, cacheKey, res, 24*time.Hour)
 	}
 	return res, err
@@ -312,6 +313,9 @@ func (s *service) GetAdminProducts(ctx context.Context, filter AdminProductFilte
 
 // CreateProduct validates and creates a new spare part SKU in PostgreSQL.
 func (s *service) CreateProduct(ctx context.Context, in CreateProductInput) (*Product, error) {
+	if !s.mayUse(ctx, "category", in.CategoryID) {
+		return nil, ErrNotFound
+	}
 	if err := validateCreateProduct(&in); err != nil {
 		return nil, err
 	}
@@ -325,6 +329,9 @@ func (s *service) CreateProduct(ctx context.Context, in CreateProductInput) (*Pr
 
 // UpdateProduct modifies product attributes, cleans up replaced R2 media, and invalidates cache.
 func (s *service) UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProductInput) (*Product, error) {
+	if in.CategoryID != nil && !s.mayUse(ctx, "category", *in.CategoryID) {
+		return nil, ErrNotFound
+	}
 	if err := validateUpdateProduct(&in); err != nil {
 		return nil, err
 	}
@@ -427,6 +434,9 @@ func (s *service) GetFitmentMatrix(ctx context.Context, search string, page, lim
 
 // UpsertCompatibility links a vehicle specification to a spare part.
 func (s *service) UpsertCompatibility(ctx context.Context, productID uuid.UUID, in UpsertCompatibilityInput) error {
+	if !s.mayUse(ctx, "vehicle", in.VehicleID) {
+		return ErrNotFound
+	}
 	err := s.repo.UpsertCompatibility(ctx, productID, in)
 	if err == nil && s.cache != nil {
 		_ = s.cache.FlushPattern(ctx, "catalog:product:*")

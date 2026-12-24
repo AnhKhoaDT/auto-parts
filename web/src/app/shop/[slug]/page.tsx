@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   BadgeCheck,
   Loader2,
@@ -20,9 +20,11 @@ import { getPublicShop, SellerApiError, type PublicShopResponse } from "@/lib/se
 import { toast } from "@/components/ui/ToastProvider";
 import SellerShell from "@/features/seller/SellerShell";
 import { formatVnd } from "@/features/seller/sellerFormat";
+import ProductStats from "@/features/review/ProductStats";
 
 // PublicShopPage displays a seller's public storefront header and active product catalog.
 export default function PublicShopPage() {
+  const router = useRouter();
   const dict = getDictionary("vi");
   const t = dict.seller;
   const s = t.shop;
@@ -74,8 +76,8 @@ export default function PublicShopPage() {
     if (!seller || openingChat) return;
     setOpeningChat(true);
     try {
-      await multiChatApi.openSellerConversation(seller.id);
-      window.dispatchEvent(new Event("open-support-chat"));
+      const { conversation } = await multiChatApi.openSellerConversation(seller.id);
+      router.push(`/tin-nhan?c=${conversation.id}`);
     } catch {
       toast.info(dict.sellerCoupons.chatLoginHint);
     } finally {
@@ -229,6 +231,9 @@ export default function PublicShopPage() {
                           {item.name}
                         </Link>
                       </h3>
+                      <div className="mt-1">
+                        <ProductStats rating={item.rating_avg} count={item.rating_count} sold={item.sold_count} />
+                      </div>
 
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                         <span className="inline-flex items-center gap-1">

@@ -243,8 +243,9 @@ func (r *Repository) listProductsScoped(ctx context.Context, sellerID uuid.UUID,
 	query := `
 		SELECT id, seller_id, oem_number, sku, name, slug, brand_id, category_id,
 			grade, retail_price, stock_quantity, warranty_months,
-			COALESCE(image_url, ''), COALESCE(description, ''), is_active, created_at, updated_at
-		FROM products WHERE seller_id = $1`
+			COALESCE(image_url, ''), COALESCE(description, ''), is_active, created_at, updated_at,
+			st.sold_count, st.rating_count, st.rating_avg
+		FROM products JOIN product_stats st ON st.product_id = products.id WHERE seller_id = $1`
 	if activeOnly {
 		query += ` AND is_active = TRUE`
 	}
@@ -264,6 +265,7 @@ func (r *Repository) listProductsScoped(ctx context.Context, sellerID uuid.UUID,
 			&p.BrandID, &p.CategoryID, &p.Grade, &p.RetailPrice,
 			&p.StockQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description,
 			&p.IsActive, &p.CreatedAt, &p.UpdatedAt,
+			&p.SoldCount, &p.RatingCount, &p.RatingAvg,
 		); err != nil {
 			return nil, fmt.Errorf("scan seller product: %w", err)
 		}

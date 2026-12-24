@@ -171,7 +171,7 @@ export default function OrdersTable({
             </option>
           ))}
         </select>
-        <div className="hidden sm:flex flex-nowrap items-center gap-x-4 overflow-x-auto scroll-fade border-b border-slate-200">
+        <div className="hidden sm:flex flex-wrap items-center gap-x-4 border-b border-slate-200">
           {statusTabs.map((st) => (
             <button
               key={st.key}

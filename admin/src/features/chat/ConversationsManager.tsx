@@ -21,7 +21,9 @@ import {
   getApiUrl,
   SupportConversation,
   SupportMessage,
+  openStream,
 } from "@/lib/api";
+import { AttachButton, MessageImages, PendingImage, Thumbs, useChatImage } from "@/features/chat/ChatImages";
 import { toast } from "@/components/ui/ToastProvider";
 
 interface ConversationsManagerProps {
@@ -76,12 +78,12 @@ export default function ConversationsManager({
   }, [conversations]);
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   const getReplyLabel = (m: SupportMessage) =>
     m.message_type === "ORDER_CARD" && m.order_snapshot
       ? `#${m.order_snapshot.order_code}`
-      : m.content;
+      : m.content || "📷";
 
   const scrollToBottomInstant = () => {
     const el = listRef.current;
@@ -228,8 +230,7 @@ export default function ConversationsManager({
   }, [selectedId]);
 
   useEffect(() => {
-    const es = new EventSource(`${getApiUrl()}/admin/chat/stream`, { withCredentials: true });
-    es.onmessage = (event) => {
+    const close = openStream(`${getApiUrl()}/admin/chat/stream`, (event) => {
       try {
         const data = JSON.parse(event.data);
 
@@ -279,8 +280,8 @@ export default function ConversationsManager({
       } catch {
         // Ignore malformed SSE event
       }
-    };
-    return () => es.close();
+    });
+    return close;
   }, []);
 
   const handleScroll = () => {
@@ -301,16 +302,20 @@ export default function ConversationsManager({
     loadConversations();
   };
 
+  const image = useChatImage("/admin/chat/upload", selectedId);
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedId || !replyText.trim() || sending) return;
+    if (!selectedId || (!replyText.trim() && !image.count) || sending) return;
     setSending(true);
     try {
       const res = await adminChatApi.sendMessage(
         selectedId,
         replyText.trim(),
-        replyTo?.id
+        replyTo?.id,
+        await image.upload()
       );
+      image.clear();
       const cached = cacheRef.current[selectedId];
       if (cached && !cached.messages.some((m) => m.id === res.message.id)) {
         cacheRef.current[selectedId] = {
@@ -618,9 +623,11 @@ export default function ConversationsManager({
                                   : "bg-slate-50 border-sky-600 text-slate-500"
                               }`}
                             >
+                              <Thumbs urls={messages.find((q) => q.id === m.reply_to_id)?.image_urls} />
                               {m.reply_preview}
                             </div>
                           )}
+                          <MessageImages urls={m.image_urls} all={messages} />
                           <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">{m.content}</p>
                           <p
                             className={`text-[10px] mt-1 tabular-nums ${
@@ -670,6 +677,7 @@ export default function ConversationsManager({
                     <span className="font-semibold text-slate-700 shrink-0">
                       {dict.chat.replyingTo}:
                     </span>
+                    <Thumbs urls={replyTo.image_urls} />
                     <span className="text-slate-500 truncate">{getReplyLabel(replyTo)}</span>
                   </div>
                   <button
@@ -683,12 +691,16 @@ export default function ConversationsManager({
                 </div>
               )}
 
+              <PendingImage image={image} />
+
               <form
                 onSubmit={handleSend}
                 className="p-3 border-t border-slate-200 bg-white flex items-center gap-2"
               >
+                <AttachButton image={image} />
                 <input
                   type="text"
+                  onPaste={image.onPaste}
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
                   placeholder={dict.chat.replyPlaceholder}
@@ -696,7 +708,7 @@ export default function ConversationsManager({
                 />
                 <button
                   type="submit"
-                  disabled={!replyText.trim() || sending}
+                  disabled={(!replyText.trim() && !image.count) || sending}
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition"
                 >
                   <Send className="h-3.5 w-3.5" />

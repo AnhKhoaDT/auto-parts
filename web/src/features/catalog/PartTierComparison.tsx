@@ -27,7 +27,7 @@ export default function PartTierComparison({
   const tiers: ProductTier[] = product.tiers ?? [];
   if (tiers.length === 0) return null;
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   return (
     <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
@@ -61,7 +61,7 @@ export default function PartTierComparison({
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span
-                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                    className={`whitespace-nowrap text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
                       tier.is_recommended
                         ? "bg-sky-600 text-white"
                         : tier.tier_key === "GENUINE"
@@ -72,7 +72,7 @@ export default function PartTierComparison({
                     {tier.badge}
                   </span>
                   {isSelected && (
-                    <span className="text-[10px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-full">
+                    <span className="whitespace-nowrap text-[10px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-full">
                       {pdict.tierCurrent}
                     </span>
                   )}

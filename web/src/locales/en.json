@@ -1111,7 +1111,7 @@
       "ALL": "All",
       "CHO_THANH_TOAN": "Awaiting payment",
       "DANG_XU_LY": "Processing",
-      "DANG_GIAO": "Shipping",
+      "DANG_GIAO_2H": "Shipping",
       "HOAN_THANH": "Completed",
       "DA_HUY": "Cancelled"
     },
@@ -1232,7 +1232,7 @@
       "productValidationError": "Please enter name, OEM, SKU, brand, category, and a price greater than 0.",
       "transitionTo": {
         "DANG_XU_LY": "Process order",
-        "DANG_GIAO": "Mark shipping",
+        "DANG_GIAO_2H": "Mark shipping",
         "HOAN_THANH": "Complete",
         "DA_HUY": "Cancel"
       },
@@ -1363,5 +1363,81 @@
     "successDesc": "Your account and shop application have been created. Please wait for admin approval before signing in to Seller Center.",
     "emailExistsError": "This email is already registered. Please sign in to apply.",
     "backHome": "Back to storefront"
+  },
+  "inbox": {
+    "title": "Messages",
+    "support": "Admin support",
+    "pickOne": "Choose a conversation to start.",
+    "emptyThread": "No messages yet.",
+    "placeholder": "Type a message...",
+    "captionPlaceholder": "Add a caption (optional)",
+    "send": "Send",
+    "addImage": "Add image",
+    "removeImage": "Remove image",
+    "pendingImage": "Image to send",
+    "openImage": "View full image",
+    "imageViewer": "Image viewer",
+    "imageMessage": "Image",
+    "previous": "Previous image",
+    "next": "Next image",
+    "close": "Close",
+    "reply": "Reply",
+    "cancelReply": "Cancel reply",
+    "loadOlder": "Load older messages",
+    "loadError": "Could not load messages. Reload the page to try again.",
+    "sendError": "Not sent. Try again.",
+    "badImage": "Only JPG, PNG or WEBP images, up to 5MB each.",
+    "tooMany": "Up to 10 images per message."
+  },
+  "review": {
+    "title": "Product reviews",
+    "empty": "No reviews yet.",
+    "sold": "{count} sold",
+    "pendingTitle": "Products waiting for your review",
+    "yourRating": "Rating",
+    "pickStars": "Pick a rating first.",
+    "commentPlaceholder": "Your comment (optional)",
+    "submit": "Send review",
+    "sendError": "Not sent. Try again.",
+    "shopReply": "Shop reply"
+  },
+  "alerts": {
+    "enable": "Turn on notifications",
+    "blocked": "Notifications are blocked in this browser",
+    "imageMessage": "Image",
+    "title": "Notifications",
+    "empty": "No notifications yet.",
+    "markAll": "Mark all read",
+    "order_new": {
+      "title": "New order {code}",
+      "message": "Worth {total}. Open Orders to process it."
+    },
+    "order_status": {
+      "title": "Order {code} changed",
+      "message": "New status: {status}."
+    },
+    "review_new": {
+      "title": "New {rating}-star review",
+      "message": "{name}"
+    },
+    "low_stock": {
+      "title": "Low stock",
+      "message": "{name}: {stock} left."
+    },
+    "shop_status": {
+      "title": "Shop {shop}",
+      "message": "Status: {status}."
+    },
+    "statuses": {
+      "CHO_THANH_TOAN": "Awaiting payment",
+      "DANG_XU_LY": "Processing",
+      "DANG_GIAO_2H": "Shipping",
+      "HOAN_THANH": "Completed",
+      "DA_HUY": "Cancelled",
+      "PENDING": "Pending",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "SUSPENDED": "Suspended"
+    }
   }
 }

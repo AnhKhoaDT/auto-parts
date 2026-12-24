@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 	"time"
+	"unicode/utf8"
 
 	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/platform/authz"
@@ -17,7 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 // Handler serves public community reading endpoints and authenticated commenting/admin management.
@@ -55,6 +55,7 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 		admin.Put("/posts/{id}", h.AdminUpdatePost)
 		admin.Delete("/posts/{id}", h.AdminDeletePost)
 		admin.Get("/posts/{id}/comments", h.AdminListComments)
+		admin.Post("/posts/{slug}/comments", h.CreateComment)
 		admin.Patch("/comments/{id}/toggle-hide", h.AdminToggleHideComment)
 		admin.Delete("/comments/{id}", h.AdminDeleteComment)
 	})

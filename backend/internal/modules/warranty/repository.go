@@ -1,6 +1,7 @@
 package warranty
 
 import (
+	"autoparts-backend/internal/platform/authz"
 	"context"
 	"errors"
 	"fmt"
@@ -322,7 +323,8 @@ func (r *Repository) ListAllClaims(ctx context.Context, statusFilter, search str
 		SELECT ` + claimSelectCols + `
 		FROM warranty_claims c
 		JOIN warranties w ON w.id = c.warranty_id
-		WHERE ($1 = '' OR c.status = $1)
+		WHERE ($3::uuid IS NULL OR w.order_id IN (SELECT id FROM orders WHERE seller_id = $3))
+		  AND ($1 = '' OR c.status = $1)
 		  AND (
 			$2 = ''
 			OR c.rma_code ILIKE '%' || $2 || '%'
@@ -334,7 +336,7 @@ func (r *Repository) ListAllClaims(ctx context.Context, statusFilter, search str
 		ORDER BY c.created_at DESC
 		LIMIT 200
 	`
-	rows, err := r.pool.Query(ctx, query, strings.TrimSpace(statusFilter), strings.TrimSpace(search))
+	rows, err := r.pool.Query(ctx, query, strings.TrimSpace(statusFilter), strings.TrimSpace(search), shopScope(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("list all claims: %w", err)
 	}
@@ -467,7 +469,8 @@ func (r *Repository) ListAllWarrantiesAdmin(ctx context.Context, statusFilter, s
 			COALESCE(u.phone, '')     AS customer_phone
 		FROM warranties w
 		LEFT JOIN users u ON u.id = w.user_id
-		WHERE ($1 = '' OR (
+		WHERE ($3::uuid IS NULL OR w.order_id IN (SELECT id FROM orders WHERE seller_id = $3))
+		  AND ($1 = '' OR (
 			CASE WHEN w.status = 'ACTIVE' AND w.expires_at IS NOT NULL AND w.expires_at < NOW() THEN 'EXPIRED' ELSE w.status END
 		) = $1)
 		  AND ($2 = ''
@@ -482,7 +485,7 @@ func (r *Repository) ListAllWarrantiesAdmin(ctx context.Context, statusFilter, s
 		ORDER BY w.created_at DESC
 		LIMIT 200
 	`
-	rows, err := r.pool.Query(ctx, query, strings.TrimSpace(statusFilter), strings.TrimSpace(search))
+	rows, err := r.pool.Query(ctx, query, strings.TrimSpace(statusFilter), strings.TrimSpace(search), shopScope(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("list admin warranties: %w", err)
 	}
@@ -611,4 +614,22 @@ func (r *Repository) ResubmitClaim(ctx context.Context, rmaCode string, userID u
 		_ = r.AppendClaimHistory(ctx, id, ClaimPendingApproval, "Người dùng chỉnh sửa và gửi lại", "USER")
 	}
 	return claim, err
+}
+
+// shopScope is the shop a Seller Center request is limited to, nil for admin.
+func shopScope(ctx context.Context) *uuid.UUID {
+	id, err := authz.GetSellerID(ctx)
+	if err != nil {
+		return nil
+	}
+	return &id
+}
+
+// ShopOwnsClaim reports whether the claim belongs to an order of this shop.
+func (r *Repository) ShopOwnsClaim(ctx context.Context, claimID, shop uuid.UUID) bool {
+	var ok bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM warranty_claims c JOIN warranties w ON w.id = c.warranty_id
+		JOIN orders o ON o.id = w.order_id WHERE c.id = $1 AND o.seller_id = $2)`, claimID, shop).Scan(&ok)
+	return err == nil && ok
 }

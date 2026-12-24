@@ -54,21 +54,26 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 // RegisterSellerPortalRoutes registers seller-scoped product and order endpoints.
 func (h *Handler) RegisterSellerPortalRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler, uploadHandler http.HandlerFunc) {
 	r.Route("/seller", func(sr chi.Router) {
-		sr.Use(authMiddleware, authz.RequireRole("SELLER", "ADMIN"), authz.RequireApprovedSeller(h.service.LookupApprovedSellerID))
-		sr.Get("/products", h.ListProducts)
-		sr.Post("/products", h.CreateProduct)
-		sr.Put("/products/{id}", h.UpdateProduct)
-		sr.Delete("/products/{id}", h.DeleteProduct)
-		sr.Get("/orders", h.ListOrders)
-		sr.Get("/orders/{code}", h.GetOrder)
-		sr.Patch("/orders/{code}/status", h.UpdateOrderStatus)
-		sr.Get("/coupons", h.ListCoupons)
-		sr.Post("/coupons", h.CreateCoupon)
-		sr.Put("/coupons/{id}", h.UpdateCoupon)
-		sr.Delete("/coupons/{id}", h.DeleteCoupon)
-		if uploadHandler != nil {
-			sr.Post("/upload", uploadHandler)
-		}
+		sr.Use(authMiddleware)
+		sr.Get("/me", h.GetMe)
+		sr.Group(func(shop chi.Router) {
+			shop.Use(authz.RequireApprovedSeller(h.service.LookupApprovedSellerID))
+			shop.Put("/profile", h.UpdateProfile)
+			shop.Get("/products", h.ListProducts)
+			shop.Post("/products", h.CreateProduct)
+			shop.Put("/products/{id}", h.UpdateProduct)
+			shop.Delete("/products/{id}", h.DeleteProduct)
+			shop.Get("/orders", h.ListOrders)
+			shop.Get("/orders/{code}", h.GetOrder)
+			shop.Patch("/orders/{code}/status", h.UpdateOrderStatus)
+			shop.Get("/coupons", h.ListCoupons)
+			shop.Post("/coupons", h.CreateCoupon)
+			shop.Put("/coupons/{id}", h.UpdateCoupon)
+			shop.Delete("/coupons/{id}", h.DeleteCoupon)
+			if uploadHandler != nil {
+				shop.Post("/upload", uploadHandler)
+			}
+		})
 	})
 }
 

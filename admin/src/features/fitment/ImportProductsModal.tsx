@@ -207,14 +207,14 @@ export default function ImportProductsModal({
                 : "border-slate-300 bg-slate-50 hover:border-sky-400 hover:bg-slate-100/70"
             }`}
           >
-            <div className="space-y-0.5">
+            <div className="min-w-0 space-y-0.5">
               <p className="text-xs font-bold text-slate-800">
                 {isDragging ? fd.importDropActive : fileName || fd.importChooseFileLabel}
               </p>
               <p className="text-[11px] text-slate-500">{fd.importFormatNote}</p>
             </div>
             <div
-              className="flex items-center gap-2"
+              className="flex flex-wrap items-center gap-2"
               onClick={(e) => e.stopPropagation()}
             >
               <button

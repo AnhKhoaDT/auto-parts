@@ -125,7 +125,7 @@ export default function CartPage() {
   const totalAmount = subtotal + shippingFee;
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   // Count items incompatible with active garage car
   const incompatibleItems = items.filter(
@@ -330,7 +330,7 @@ export default function CartPage() {
                         <div className="flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-1.5">
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                            className={`whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md ${
                               item.grade === "OEM_GENUINE"
                                 ? "bg-sky-50 text-sky-700 border border-sky-200"
                                 : item.grade === "GENUINE"

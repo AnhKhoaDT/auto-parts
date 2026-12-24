@@ -1204,11 +1204,13 @@ func (r *Repository) ValidateCoupon(ctx context.Context, code string, subtotal i
 
 // ListCoupons returns all coupons (or only active/available ones when activeOnly is true).
 func (r *Repository) ListCoupons(ctx context.Context, activeOnly bool) ([]Coupon, error) {
+	// Shop codes are masked so a leaked admin screen cannot be used to spend a shop's voucher.
 	query := `
-		SELECT id, code, description, discount_type, discount_value, max_discount, min_order_amount,
-		       usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at
+		SELECT id, CASE WHEN seller_id IS NULL THEN code ELSE LEFT(code, 2) || '****' END, description, discount_type, discount_value, max_discount, min_order_amount,
+		       usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at,
+		       COALESCE((SELECT shop_name FROM sellers s WHERE s.id = coupons.seller_id), '')
 		FROM coupons
-		WHERE seller_id IS NULL
+		WHERE ($1 = FALSE OR seller_id IS NULL)
 		  AND ($1 = FALSE OR (is_active = TRUE AND (expires_at IS NULL OR expires_at > NOW()) AND (usage_limit = 0 OR used_count < usage_limit)))
 		ORDER BY created_at DESC
 	`
@@ -1224,7 +1226,7 @@ func (r *Repository) ListCoupons(ctx context.Context, activeOnly bool) ([]Coupon
 		if err := rows.Scan(
 			&c.ID, &c.Code, &c.Description, &c.DiscountType, &c.DiscountValue, &c.MaxDiscount,
 			&c.MinOrderAmount, &c.UsageLimit, &c.UsedCount, &c.StartsAt, &c.ExpiresAt,
-			&c.IsActive, &c.CreatedAt, &c.UpdatedAt,
+			&c.IsActive, &c.CreatedAt, &c.UpdatedAt, &c.ShopName,
 		); err != nil {
 			return nil, fmt.Errorf("scan coupon: %w", err)
 		}
@@ -1265,7 +1267,7 @@ func (r *Repository) UpdateCoupon(ctx context.Context, id uuid.UUID, in UpsertCo
 			code = $2, description = $3, discount_type = $4, discount_value = $5,
 			max_discount = $6, min_order_amount = $7, usage_limit = $8,
 			starts_at = $9, expires_at = $10, is_active = $11, updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND seller_id IS NULL
 		RETURNING id, code, description, discount_type, discount_value, max_discount, min_order_amount,
 		          usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at
 	`

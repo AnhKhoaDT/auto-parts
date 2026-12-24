@@ -381,7 +381,7 @@ func (h *Handler) GetMaintenanceMilestones(w http.ResponseWriter, r *http.Reques
 // CreateMaintenanceMilestone handles admin creation of car line service specifications.
 func (h *Handler) CreateMaintenanceMilestone(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can configure maintenance milestones")
 		return
 	}
@@ -477,7 +477,7 @@ func (h *Handler) GetBanners(w http.ResponseWriter, r *http.Request) {
 // AdminListBanners retrieves all marketing banners for administrative control.
 func (h *Handler) AdminListBanners(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage banners")
 		return
 	}
@@ -493,7 +493,7 @@ func (h *Handler) AdminListBanners(w http.ResponseWriter, r *http.Request) {
 // AdminCreateBanner creates a new promotional banner.
 func (h *Handler) AdminCreateBanner(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage banners")
 		return
 	}
@@ -516,7 +516,7 @@ func (h *Handler) AdminCreateBanner(w http.ResponseWriter, r *http.Request) {
 // AdminUpdateBanner modifies existing banner parameters.
 func (h *Handler) AdminUpdateBanner(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage banners")
 		return
 	}
@@ -546,7 +546,7 @@ func (h *Handler) AdminUpdateBanner(w http.ResponseWriter, r *http.Request) {
 // AdminDeleteBanner deletes a promotional banner.
 func (h *Handler) AdminDeleteBanner(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage banners")
 		return
 	}
@@ -569,7 +569,7 @@ func (h *Handler) AdminDeleteBanner(w http.ResponseWriter, r *http.Request) {
 // AdminListCategories returns all component categories for management.
 func (h *Handler) AdminListCategories(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage categories")
 		return
 	}
@@ -585,7 +585,7 @@ func (h *Handler) AdminListCategories(w http.ResponseWriter, r *http.Request) {
 // AdminCreateCategory handles creating a new automotive category.
 func (h *Handler) AdminCreateCategory(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage categories")
 		return
 	}
@@ -608,7 +608,7 @@ func (h *Handler) AdminCreateCategory(w http.ResponseWriter, r *http.Request) {
 // AdminUpdateCategory modifies existing component category properties.
 func (h *Handler) AdminUpdateCategory(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage categories")
 		return
 	}
@@ -638,7 +638,7 @@ func (h *Handler) AdminUpdateCategory(w http.ResponseWriter, r *http.Request) {
 // AdminDeleteCategory removes a component category.
 func (h *Handler) AdminDeleteCategory(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage categories")
 		return
 	}
@@ -661,7 +661,7 @@ func (h *Handler) AdminDeleteCategory(w http.ResponseWriter, r *http.Request) {
 // AdminListBrands returns all automotive brands for administration.
 func (h *Handler) AdminListBrands(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage brands")
 		return
 	}
@@ -677,7 +677,7 @@ func (h *Handler) AdminListBrands(w http.ResponseWriter, r *http.Request) {
 // AdminCreateBrand creates a new brand or OEM manufacturer.
 func (h *Handler) AdminCreateBrand(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage brands")
 		return
 	}
@@ -700,7 +700,7 @@ func (h *Handler) AdminCreateBrand(w http.ResponseWriter, r *http.Request) {
 // AdminUpdateBrand modifies an existing automotive brand.
 func (h *Handler) AdminUpdateBrand(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage brands")
 		return
 	}
@@ -730,7 +730,7 @@ func (h *Handler) AdminUpdateBrand(w http.ResponseWriter, r *http.Request) {
 // AdminDeleteBrand removes an automotive brand.
 func (h *Handler) AdminDeleteBrand(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage brands")
 		return
 	}
@@ -753,7 +753,7 @@ func (h *Handler) AdminDeleteBrand(w http.ResponseWriter, r *http.Request) {
 // AdminListVehicles returns vehicle specifications.
 func (h *Handler) AdminListVehicles(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage vehicles")
 		return
 	}
@@ -770,7 +770,7 @@ func (h *Handler) AdminListVehicles(w http.ResponseWriter, r *http.Request) {
 // AdminCreateVehicle inserts a new automobile model specification.
 func (h *Handler) AdminCreateVehicle(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage vehicles")
 		return
 	}
@@ -793,7 +793,7 @@ func (h *Handler) AdminCreateVehicle(w http.ResponseWriter, r *http.Request) {
 // AdminUpdateVehicle modifies an existing automotive specification.
 func (h *Handler) AdminUpdateVehicle(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage vehicles")
 		return
 	}
@@ -823,7 +823,7 @@ func (h *Handler) AdminUpdateVehicle(w http.ResponseWriter, r *http.Request) {
 // AdminDeleteVehicle removes an automotive model specification.
 func (h *Handler) AdminDeleteVehicle(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage vehicles")
 		return
 	}
@@ -856,7 +856,7 @@ func (h *Handler) GetSiteSettings(w http.ResponseWriter, r *http.Request) {
 // AdminGetSiteSettings returns website CMS settings for administrator inspection.
 func (h *Handler) AdminGetSiteSettings(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can view site settings")
 		return
 	}
@@ -872,7 +872,7 @@ func (h *Handler) AdminGetSiteSettings(w http.ResponseWriter, r *http.Request) {
 // AdminUpdateSiteSettings persists updated CMS configurations.
 func (h *Handler) AdminUpdateSiteSettings(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can modify site settings")
 		return
 	}
@@ -909,7 +909,7 @@ func (h *Handler) GetHomeOverview(w http.ResponseWriter, r *http.Request) {
 // AdminListProducts returns paginated (50/page) products with shelf metadata.
 func (h *Handler) AdminListProducts(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage inventory")
 		return
 	}
@@ -928,7 +928,12 @@ func (h *Handler) AdminListProducts(w http.ResponseWriter, r *http.Request) {
 			brandID = &parsed
 		}
 	}
+	var shopID *uuid.UUID
+	if parsed, err := uuid.Parse(q.Get("sellerId")); err == nil {
+		shopID = &parsed
+	}
 	res, err := h.service.GetAdminProducts(r.Context(), AdminProductFilter{
+		SellerID:    shopID,
 		CategoryID:  catID,
 		BrandID:     brandID,
 		StockStatus: q.Get("stockStatus"),
@@ -946,7 +951,7 @@ func (h *Handler) AdminListProducts(w http.ResponseWriter, r *http.Request) {
 // AdminCreateProduct creates a new spare part SKU.
 func (h *Handler) AdminCreateProduct(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can create products")
 		return
 	}
@@ -967,7 +972,7 @@ func (h *Handler) AdminCreateProduct(w http.ResponseWriter, r *http.Request) {
 // AdminImportProducts bulk-upserts spare parts parsed from a CSV/Excel file.
 func (h *Handler) AdminImportProducts(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can import products")
 		return
 	}
@@ -990,7 +995,7 @@ func (h *Handler) AdminImportProducts(w http.ResponseWriter, r *http.Request) {
 // AdminUpdateProduct updates an existing spare part SKU.
 func (h *Handler) AdminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can update products")
 		return
 	}
@@ -1016,7 +1021,7 @@ func (h *Handler) AdminUpdateProduct(w http.ResponseWriter, r *http.Request) {
 // AdminAdjustProductStock updates stock quantity and shelf bin location.
 func (h *Handler) AdminAdjustProductStock(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can adjust inventory")
 		return
 	}
@@ -1045,7 +1050,7 @@ func (h *Handler) AdminAdjustProductStock(w http.ResponseWriter, r *http.Request
 // AdminDeleteProduct deletes a product SKU from inventory.
 func (h *Handler) AdminDeleteProduct(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can delete products")
 		return
 	}
@@ -1069,7 +1074,7 @@ func (h *Handler) AdminDeleteProduct(w http.ResponseWriter, r *http.Request) {
 // AdminListProductTiers returns all quality/price tiers for a product.
 func (h *Handler) AdminListProductTiers(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage product tiers")
 		return
 	}
@@ -1089,7 +1094,7 @@ func (h *Handler) AdminListProductTiers(w http.ResponseWriter, r *http.Request) 
 // AdminCreateProductTier creates a new quality/price tier for a product.
 func (h *Handler) AdminCreateProductTier(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage product tiers")
 		return
 	}
@@ -1114,7 +1119,7 @@ func (h *Handler) AdminCreateProductTier(w http.ResponseWriter, r *http.Request)
 // AdminUpdateProductTier updates an existing product tier.
 func (h *Handler) AdminUpdateProductTier(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage product tiers")
 		return
 	}
@@ -1139,7 +1144,7 @@ func (h *Handler) AdminUpdateProductTier(w http.ResponseWriter, r *http.Request)
 // AdminDeleteProductTier removes a product tier.
 func (h *Handler) AdminDeleteProductTier(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage product tiers")
 		return
 	}
@@ -1158,7 +1163,7 @@ func (h *Handler) AdminDeleteProductTier(w http.ResponseWriter, r *http.Request)
 // AdminListFitment returns paginated fitment matrix with batch-loaded compatibilities.
 func (h *Handler) AdminListFitment(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage fitment")
 		return
 	}
@@ -1176,7 +1181,7 @@ func (h *Handler) AdminListFitment(w http.ResponseWriter, r *http.Request) {
 // AdminUpsertCompatibility links a vehicle model to a product.
 func (h *Handler) AdminUpsertCompatibility(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage fitment")
 		return
 	}
@@ -1201,7 +1206,7 @@ func (h *Handler) AdminUpsertCompatibility(w http.ResponseWriter, r *http.Reques
 // AdminDeleteCompatibility unlinks a vehicle model from a product.
 func (h *Handler) AdminDeleteCompatibility(w http.ResponseWriter, r *http.Request) {
 	actor, err := authz.GetActor(r.Context())
-	if err != nil || actor.Role != "ADMIN" {
+	if err != nil || !canManage(r, actor.Role) {
 		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can manage fitment")
 		return
 	}

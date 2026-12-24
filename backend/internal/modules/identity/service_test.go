@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"autoparts-backend/internal/platform/authz"
+
 	"github.com/google/uuid"
 )
 
@@ -58,21 +60,20 @@ func (m *mockRepo) CreateRefreshToken(_ context.Context, t *RefreshToken) error 
 	return nil
 }
 
-func (m *mockRepo) GetRefreshToken(_ context.Context, tokenHash string) (*RefreshToken, error) {
+func (m *mockRepo) ConsumeRefreshToken(_ context.Context, tokenHash, audience string) (uuid.UUID, error) {
 	t, ok := m.tokens[tokenHash]
-	if !ok {
-		return nil, ErrTokenNotFound
+	if !ok || t.Audience != audience || t.RevokedAt != nil || time.Now().UTC().After(t.ExpiresAt) {
+		return uuid.Nil, ErrTokenNotFound
 	}
-	cp := *t
-	return &cp, nil
+	now := time.Now().UTC()
+	t.RevokedAt = &now
+	return t.UserID, nil
 }
 
-func (m *mockRepo) RevokeRefreshToken(_ context.Context, id uuid.UUID) error {
-	now := time.Now().UTC()
-	for _, t := range m.tokens {
-		if t.ID == id {
-			t.RevokedAt = &now
-		}
+func (m *mockRepo) RevokeRefreshTokenByHash(_ context.Context, tokenHash string) error {
+	if t, ok := m.tokens[tokenHash]; ok {
+		now := time.Now().UTC()
+		t.RevokedAt = &now
 	}
 	return nil
 }
@@ -210,5 +211,36 @@ func TestAdminUpdateUserGuardsSelfLockAndDemote(t *testing.T) {
 	}
 	if _, err := svc.AdminUpdateUser(ctx, adminID, adminID, AdminUpdateUserInput{Role: &demote}); err == nil {
 		t.Fatal("expected error when admin attempts to demote own role")
+	}
+}
+
+func TestRefreshTokenStaysInItsPortalAndDiesOnLogout(t *testing.T) {
+	ctx := context.Background()
+	svc := NewService(newMockRepo(), "test-jwt-secret", "test-refresh-secret")
+	tokens, err := svc.Register(ctx, RegisterInput{Email: "a@example.com", Password: "Password123!", FullName: "Nguyen Van A"})
+	if err != nil {
+		t.Fatalf("Register failed: %v", err)
+	}
+
+	if _, err := svc.Refresh(ctx, tokens.RefreshToken, authz.AudienceAdmin); err == nil {
+		t.Fatal("web token must not open an admin session")
+	}
+	rotated, err := svc.Refresh(ctx, tokens.RefreshToken, authz.AudienceWeb)
+	if err != nil {
+		t.Fatalf("Refresh failed: %v", err)
+	}
+	if _, err := svc.Refresh(ctx, tokens.RefreshToken, authz.AudienceWeb); err == nil {
+		t.Fatal("a rotated token must not work twice")
+	}
+	if err := svc.Logout(ctx, rotated.RefreshToken); err != nil {
+		t.Fatalf("Logout failed: %v", err)
+	}
+	if _, err := svc.Refresh(ctx, rotated.RefreshToken, authz.AudienceWeb); err == nil {
+		t.Fatal("token must not work after logout")
+	}
+
+	seller, err := svc.StartSession(ctx, &User{ID: rotated.User.ID, Role: RoleGarage}, authz.AudienceSeller)
+	if err != nil || seller.User.Role != RoleSeller {
+		t.Fatalf("seller session must carry the SELLER role, got %v err=%v", seller, err)
 	}
 }

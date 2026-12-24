@@ -98,8 +98,8 @@ func isValidApprovalStatus(status string) bool {
 func isValidOrderStatusTransition(from, to string) bool {
 	allowed := map[string]map[string]bool{
 		"CHO_THANH_TOAN": {"DANG_XU_LY": true, "DA_HUY": true},
-		"DANG_XU_LY":     {"DANG_GIAO": true, "DA_HUY": true},
-		"DANG_GIAO":      {"HOAN_THANH": true, "DA_HUY": true},
+		"DANG_XU_LY":     {"DANG_GIAO_2H": true, "DA_HUY": true},
+		"DANG_GIAO_2H":   {"HOAN_THANH": true, "DA_HUY": true},
 	}
 	return allowed[strings.ToUpper(from)][strings.ToUpper(to)]
 }

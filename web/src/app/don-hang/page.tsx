@@ -21,6 +21,7 @@ import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import OrderStatusTracker from "@/features/orders/OrderStatusTracker";
 import AuthRequiredModal from "@/features/auth/AuthRequiredModal";
 import type { UserOrder } from "@/features/garage/OrdersHistoryTab";
+import PendingReviews from "@/features/review/PendingReviews";
 
 type OrderStatusFilter =
   | "ALL"
@@ -76,7 +77,7 @@ export default function OrdersPage() {
   }, [user, authLoading, reloadTick]);
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   const filteredOrders =
     statusFilter === "ALL"
@@ -136,6 +137,8 @@ export default function OrdersPage() {
             <ChevronRight className="h-3.5 w-3.5" />
             <span className="font-semibold text-slate-900">{od.breadcrumbOrders}</span>
           </div>
+
+          <PendingReviews />
 
           {/* Page Header */}
           <div className="border-b border-slate-200 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">

@@ -190,14 +190,14 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
           >
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200">
+                <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200">
                   <Car className="h-3 w-3" />
                   <span>
                     {m.make === "ALL" ? mt.generalStandard : `${m.make} ${m.model}`}
                   </span>
                 </span>
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                  className={`whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md ${
                     m.is_major
                       ? "bg-rose-50 text-rose-800 border border-rose-200"
                       : "bg-sky-50 text-sky-800 border border-sky-200"
@@ -296,7 +296,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">{mt.fieldKm}</label>
                   <input
@@ -310,7 +310,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
                   />
                 </div>
 
-                <div className="flex items-center pt-6">
+                <div className="flex items-center sm:pt-6">
                   <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
                     <input
                       type="checkbox"

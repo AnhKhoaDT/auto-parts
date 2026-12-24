@@ -359,7 +359,7 @@ export default function QuotesManager({ dict }: QuotesManagerProps) {
             className="w-full text-xs outline-none bg-transparent text-slate-900 placeholder-slate-400"
           />
         </div>
-        <div className="flex items-center gap-2 border-b border-slate-200">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200">
           {STATUS_FILTERS.map((sf) => (
             <button
               key={sf}

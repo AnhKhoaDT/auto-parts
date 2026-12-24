@@ -90,6 +90,9 @@ type SellerProduct struct {
 	IsActive       bool      `json:"is_active"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
+	SoldCount      int       `json:"sold_count"`
+	RatingCount    int       `json:"rating_count"`
+	RatingAvg      float64   `json:"rating_avg"`
 }
 
 // UpsertSellerProductInput defines seller product creation/update payload.

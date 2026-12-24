@@ -7,6 +7,8 @@ import type { getDictionary } from "@/lib/i18n";
 import { adminVehicleApi, AdminVehicle } from "@/lib/api";
 import { toast } from "@/components/ui/ToastProvider";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
+import { managingAsSeller } from "@/lib/api";
+import OwnerBadge from "@/features/shop/OwnerBadge";
 
 interface VehiclesManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -57,7 +59,14 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
     setIsModalOpen(true);
   };
 
+  const lockedForShop = (entry?: { seller_id?: string }) => {
+    const locked = managingAsSeller() && !entry?.seller_id;
+    if (locked) toast.info(dict.shopProfile.sharedEntry);
+    return locked;
+  };
+
   const handleOpenEditModal = (v: AdminVehicle) => {
+    if (lockedForShop(v)) return;
     setEditingVehicle(v);
     setFormMake(v.make);
     setFormModel(v.model);
@@ -69,6 +78,7 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
   };
 
   const handleDelete = async (id: string) => {
+    if (lockedForShop(vehicles.find((v) => v.id === id))) return;
     if (!window.confirm(dict.vehicleManager.deleteConfirm)) return;
     try {
       await adminVehicleApi.deleteVehicle(id);
@@ -205,10 +215,11 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
               <div key={v.id} className="p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-md text-xs">
+                    <span className="whitespace-nowrap font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-md text-xs">
                       {v.make}
                     </span>
                     <span className="font-black text-slate-900 text-sm">{v.model}</span>
+                    <OwnerBadge sellerId={v.seller_id} />
                   </div>
                   <div className="flex items-center justify-end">
                     <RowActionMenu
@@ -267,12 +278,12 @@ export default function VehiclesManager({ dict }: VehiclesManagerProps) {
                 filteredVehicles.map((v) => (
                   <tr key={v.id} className="hover:bg-slate-50/60 transition">
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-md text-[11px]">
+                      <span className="whitespace-nowrap font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-md text-[11px]">
                         {v.make}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">
-                      {v.model}
+                      {v.model} <OwnerBadge sellerId={v.seller_id} />
                     </td>
                     <td className="py-3.5 px-4 font-mono font-bold text-slate-600 whitespace-nowrap">
                       {v.year_from} - {v.year_to}
