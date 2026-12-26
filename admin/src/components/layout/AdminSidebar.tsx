@@ -1,7 +1,5 @@
 "use client";
 
-import { useB2B } from "@/features/settings/useB2B";
-import { FEATURE_FLAGS } from "@/lib/featureFlags";
 import {
   Car,
   Boxes,
@@ -90,10 +88,8 @@ export default function AdminSidebar({
   onCloseMobile,
   featureFlags,
 }: AdminSidebarProps) {
-  const b2bAvailable = useB2B();
-  const showQuotes = b2bAvailable && featureFlags?.b2b_fast_quote !== false;
-  const showB2b = b2bAvailable && featureFlags?.b2b_garage !== false;
-  const showSellers = FEATURE_FLAGS.sellerMarketplace;
+  const showB2b = featureFlags?.b2b_garage === true;
+  const showQuotes = showB2b && featureFlags?.b2b_fast_quote !== false;
   const isSeller = admin.role === "SELLER";
   const sellerNavGroups = [
     {
@@ -173,8 +169,6 @@ export default function AdminSidebar({
               },
             ]
           : []),
-        ...(showSellers
-          ? [
         { key: "reviews" as AdminTab, label: dict.reviews.title, icon: Star, badge: null },
               {
                 key: "sellers" as AdminTab,
@@ -182,8 +176,6 @@ export default function AdminSidebar({
                 icon: Store,
                 badge: null,
               },
-            ]
-          : []),
       ],
     },
     {

@@ -26,6 +26,7 @@ import DateRangeFilter, {
   matchesDateRange,
 } from "@/components/ui/DateRangeFilter";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
+import { useB2B } from "@/features/settings/useB2B";
 
 export interface AdminNotification {
   id: string;
@@ -57,6 +58,7 @@ export default function NotificationsManager({
   onDeleteAll,
   onNavigateTab,
 }: NotificationsManagerProps) {
+  const b2b = useB2B();
   const [filterStatus, setFilterStatus] = useState<"all" | "unread" | "read">("all");
   const [filterType, setFilterType] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -228,7 +230,7 @@ export default function NotificationsManager({
               { id: "all", label: dict.notifications.filterAll },
               { id: "order", label: dict.notifications.typeOrder },
               { id: "inventory", label: dict.notifications.typeInventory },
-              { id: "b2b", label: dict.notifications.typeB2b },
+              ...(b2b ? [{ id: "b2b", label: dict.notifications.typeB2b }] : []),
               { id: "maintenance", label: dict.notifications.typeMaintenance },
               { id: "system", label: dict.notifications.typeSystem },
             ].map((type) => (

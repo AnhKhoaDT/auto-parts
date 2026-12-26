@@ -94,10 +94,8 @@ func main() {
 	catalogSvc := catalog.NewService(catalogRepo, redisClient)
 	catalogHandler := catalog.NewHandler(catalogSvc, auditSvc)
 	catalogHandler.SetSMSAvailable(sms != nil)
-	catalogHandler.SetB2BAvailable(cfg.EnableB2BWholesale)
 
 	orderRepo := order.NewRepository(pool)
-	orderRepo.SetB2BWholesaleEnabled(cfg.EnableB2BWholesale)
 	orderSvc := order.NewService(orderRepo, redisClient, auditSvc)
 	orderSvc.StartExpirySweeper(ctx)
 	orderHandler := order.NewHandler(orderSvc)
@@ -199,7 +197,10 @@ func main() {
 		llmClient = aisearch.NewGeminiClient(cfg.GeminiAPIKey, cfg.AIModel)
 	}
 	aiSearchRepo := aisearch.NewRepository(pool)
-	aiSearchSvc := aisearch.NewService(cfg.EnableAISearch, aiSearchRepo, llmClient, redisClient, cfg.DailyAIBudgetUSD)
+	aiSearchSvc := aisearch.NewService(func(ctx context.Context) bool {
+		settings, err := catalogSvc.GetSiteSettings(ctx)
+		return err == nil && settings.FeatureFlags["ai_search"]
+	}, aiSearchRepo, llmClient, redisClient, cfg.DailyAIBudgetUSD)
 	aiSearchHandler := aisearch.NewHandler(aiSearchSvc)
 
 	orderSvc.SetOrderCreatedHook(func(ctx context.Context, userID uuid.UUID, o *order.Order) {
@@ -244,6 +245,17 @@ func main() {
 	})
 	identitySvc.SetAccountDeletion(accountDeletion(pool))
 	sellerSvc.SetConsentRecorder(identitySvc.RecordConsent)
+
+	// Routes are always mounted and each request reads the admin switch, so no restart is needed.
+	feature := func(key string) func(http.Handler) http.Handler {
+		return httpx.RequireFeature(func(ctx context.Context) (bool, error) {
+			settings, err := catalogSvc.GetSiteSettings(ctx)
+			if err != nil {
+				return false, err
+			}
+			return settings.FeatureFlags[key], nil
+		})
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -296,34 +308,28 @@ func main() {
 		api.With(authMiddleware, httpx.RateLimit(10, time.Minute)).Post("/warranties/upload", mediaHandler.UploadCustomerProof)
 		quoteHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		aiSearchHandler.RegisterRoutes(api, optionalAuth)
-		if cfg.EnableSellerMarketplace {
-			identityHandler.SetShopStatus(sellerSvc.ApprovalStatus)
-			api.Route("/seller/auth", func(sa chi.Router) {
-				identityHandler.RegisterSellerAuthRoutes(sa, authMiddleware)
-			})
-			sellerHandler.RegisterPublicRoutes(api, authMiddleware)
-			verificationHandler.RegisterOwnerRoutes(api, authMiddleware)
-			auditHandler.RegisterOwnRoute(api, "/seller/activity", authMiddleware)
-			sellerHandler.RegisterSellerPortalRoutes(api, authMiddleware, mediaHandler.UploadSellerMedia)
-			// The admin screens, reused by the Seller Center and limited to the signed-in shop.
-			api.Route("/seller/manage", func(manage chi.Router) {
-				manage.Use(authMiddleware, authz.RequireApprovedSeller(sellerSvc.LookupApprovedSellerID))
-				catalogHandler.RegisterSellerRoutes(manage)
-				warrantyHandler.RegisterSellerRoutes(manage)
-				review.NewHandler(reviewSvc, auditSvc).RegisterSellerRoutes(manage)
-				communityHandler.RegisterSellerRoutes(manage)
-				manage.Post("/upload", mediaHandler.UploadSellerMedia)
-			})
-			if cfg.EnableMultiPartyChat {
-				chatHandler.RegisterSellerRoutes(api, authMiddleware, sellerSvc.LookupApprovedSellerID)
-			}
-		}
-		if cfg.EnableB2BWholesale {
-			api.Group(func(b2bUser chi.Router) {
-				b2bUser.Use(authMiddleware)
-				b2bHandler.RegisterCustomerRoutes(b2bUser)
-			})
-		}
+		identityHandler.SetShopStatus(sellerSvc.ApprovalStatus)
+		api.Route("/seller/auth", func(sa chi.Router) {
+			identityHandler.RegisterSellerAuthRoutes(sa, authMiddleware)
+		})
+		sellerHandler.RegisterPublicRoutes(api, authMiddleware)
+		verificationHandler.RegisterOwnerRoutes(api, authMiddleware)
+		auditHandler.RegisterOwnRoute(api, "/seller/activity", authMiddleware)
+		sellerHandler.RegisterSellerPortalRoutes(api, authMiddleware, mediaHandler.UploadSellerMedia)
+		// The admin screens, reused by the Seller Center and limited to the signed-in shop.
+		api.Route("/seller/manage", func(manage chi.Router) {
+			manage.Use(authMiddleware, authz.RequireApprovedSeller(sellerSvc.LookupApprovedSellerID))
+			catalogHandler.RegisterSellerRoutes(manage)
+			warrantyHandler.RegisterSellerRoutes(manage)
+			review.NewHandler(reviewSvc, auditSvc).RegisterSellerRoutes(manage)
+			communityHandler.RegisterSellerRoutes(manage)
+			manage.Post("/upload", mediaHandler.UploadSellerMedia)
+		})
+		chatHandler.RegisterSellerRoutes(api, authMiddleware, sellerSvc.LookupApprovedSellerID)
+		api.Group(func(b2bUser chi.Router) {
+			b2bUser.Use(feature("b2b_garage"), authMiddleware)
+			b2bHandler.RegisterCustomerRoutes(b2bUser)
+		})
 		api.Route("/auth", func(auth chi.Router) {
 			identityHandler.RegisterRoutes(auth, authMiddleware)
 			auditHandler.RegisterOwnRoute(auth, "/activity", authMiddleware)
@@ -343,12 +349,10 @@ func main() {
 			sellerHandler.RegisterAdminRoutes(admin, authMiddleware)
 			verificationHandler.RegisterAdminRoutes(admin, authMiddleware)
 			review.NewHandler(reviewSvc, auditSvc).RegisterAdminRoutes(admin, authMiddleware)
-			if cfg.EnableB2BWholesale {
-				admin.Group(func(b2bGroup chi.Router) {
-					b2bGroup.Use(authMiddleware)
-					b2bHandler.RegisterRoutes(b2bGroup)
-				})
-			}
+			admin.Group(func(b2bGroup chi.Router) {
+				b2bGroup.Use(feature("b2b_garage"), authMiddleware)
+				b2bHandler.RegisterRoutes(b2bGroup)
+			})
 		})
 	})
 

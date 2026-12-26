@@ -175,7 +175,8 @@
           "h": "Công nợ Gara",
           "p": [
             "Chỉ dành cho tài khoản Gara đối tác được cấp hạn mức."
-          ]
+          ],
+          "b2b": true
         },
         {
           "h": "Thẻ ngân hàng",
@@ -440,7 +441,8 @@
             "Email: {support_email}"
           ]
         }
-      ]
+      ],
+      "b2b": true
     },
     "tuyen-dung": {
       "title": "Tuyển dụng",

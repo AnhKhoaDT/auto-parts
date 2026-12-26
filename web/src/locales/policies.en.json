@@ -175,7 +175,8 @@
           "h": "Garage credit",
           "p": [
             "Only for approved garage accounts with a credit limit."
-          ]
+          ],
+          "b2b": true
         },
         {
           "h": "Bank cards",
@@ -439,7 +440,8 @@
             "Email: {support_email}"
           ]
         }
-      ]
+      ],
+      "b2b": true
     },
     "tuyen-dung": {
       "title": "Careers",

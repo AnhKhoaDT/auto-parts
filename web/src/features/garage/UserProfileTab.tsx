@@ -6,6 +6,7 @@ import type { getDictionary } from "@/lib/i18n";
 import { accountApi, type User } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
 import AccountSecurity, { accountError } from "@/features/auth/AccountSecurity";
+import { useFeature } from "@/features/settings/useFeature";
 
 interface UserProfileTabProps {
   dict: ReturnType<typeof getDictionary>;
@@ -14,6 +15,7 @@ interface UserProfileTabProps {
 
 // UserProfileTab renders member contact information and wholesale tier level.
 export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
+  const b2b = useFeature("b2b_garage");
   const [address, setAddress] = useState("");
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [fullName, setFullName] = useState(user?.full_name || "");
@@ -120,7 +122,7 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
                 <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
                 <span className="text-slate-900">{dict.hoSoPage.roleAdmin} - {dict.hoSoPage.roleAdminDesc}</span>
               </>
-            ) : user?.role === "GARAGE" ? (
+            ) : user?.role === "GARAGE" && b2b ? (
               <>
                 <Building2 className="h-4 w-4 text-amber-600 shrink-0" />
                 <span className="text-amber-800">{dict.hoSoPage.roleGarage} - {dict.hoSoPage.roleGarageDesc}</span>

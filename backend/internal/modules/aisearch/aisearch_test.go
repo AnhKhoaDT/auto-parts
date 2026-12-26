@@ -88,7 +88,7 @@ func TestPromptInjectionAndFabricatedIDs(t *testing.T) {
 		},
 		usage: LLMUsage{PromptTokens: 100, OutputTokens: 30, CostUSD: 0.001},
 	}
-	svc := NewService(true, store, llm, nil, 1.0)
+	svc := NewService(alwaysOn, store, llm, nil, 1.0)
 	resp, err := svc.Search(context.Background(), SearchRequest{Query: "má phanh Vios"}, nil, "ip:test", "hash")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -107,7 +107,7 @@ func TestDailyBudgetCircuitBreakerFallsBack(t *testing.T) {
 		rec:   &LLMRecommendation{Summary: "ok"},
 		usage: LLMUsage{CostUSD: 0.05},
 	}
-	svc := NewService(true, store, llm, nil, 0.02)
+	svc := NewService(alwaysOn, store, llm, nil, 0.02)
 	_, _ = svc.Search(context.Background(), SearchRequest{Query: "lọc gió"}, nil, "ip:a", "h1")
 	resp, err := svc.Search(context.Background(), SearchRequest{Query: "lọc gió"}, nil, "ip:b", "h2")
 	if err != nil {
@@ -117,3 +117,5 @@ func TestDailyBudgetCircuitBreakerFallsBack(t *testing.T) {
 		t.Fatalf("expected budget fallback, got mode=%s notice=%s", resp.Mode, resp.Notice)
 	}
 }
+
+func alwaysOn(context.Context) bool { return true }

@@ -19,6 +19,7 @@ import RevenueChart from "./RevenueChart";
 import { CategoryDetailTable, CategoryShareList } from "./CategoryBreakdown";
 import OrderDrawer, { paymentLabel, statusLabel } from "./OrderDrawer";
 import { resolveRangeSpan, spanLength, toChartPoints, vietnamToday } from "./chartMath";
+import { useB2B } from "@/features/settings/useB2B";
 
 interface AnalyticsViewProps {
   dict: ReturnType<typeof getDictionary>;
@@ -39,6 +40,7 @@ function statusTone(status: string): string {
 
 // AnalyticsView renders the revenue chart, category shares and KPIs from /admin/overview.
 export default function AnalyticsView({ dict, initialOverview, onNavigateToOrders }: AnalyticsViewProps) {
+  const b2b = useB2B();
   const a = dict.analytics;
   const [loaded, setLoaded] = useState<{ days: number; data: AdminOverview } | null>(
     initialOverview ? { days: DEFAULT_DAYS, data: initialOverview } : null
@@ -133,7 +135,7 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
           </button>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className={`grid grid-cols-2 gap-4 ${b2b ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
         <div className={`${kpiCard} col-span-2`}>
           <div className="mb-2 flex items-center justify-between">
             <span className={kpiLabel}>{a.revenueTotal}</span>
@@ -146,16 +148,18 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
             {overview ? `${overview.completedOrdersCount} ${a.activeOrdersSuffix}` : NO_VALUE} · {a.revenueTotalNote}
           </span>
         </div>
-        <div className={kpiCard}>
-          <div className="mb-2 flex items-center justify-between">
-            <span className={kpiLabel}>{a.revenueB2B}</span>
-            <Building2 className="h-4 w-4 text-sky-600" />
+        {b2b && (
+          <div className={kpiCard}>
+            <div className="mb-2 flex items-center justify-between">
+              <span className={kpiLabel}>{a.revenueB2B}</span>
+              <Building2 className="h-4 w-4 text-sky-600" />
+            </div>
+            <div data-testid="kpi-b2b" className="text-2xl font-bold tracking-tight text-slate-900">
+              {percent(overview?.revenueB2BPercent)}
+            </div>
+            <span className="mt-1 block text-[11px] font-medium text-slate-500">{a.b2bShareNotice}</span>
           </div>
-          <div data-testid="kpi-b2b" className="text-2xl font-bold tracking-tight text-slate-900">
-            {percent(overview?.revenueB2BPercent)}
-          </div>
-          <span className="mt-1 block text-[11px] font-medium text-slate-500">{a.b2bShareNotice}</span>
-        </div>
+        )}
         <div className={kpiCard}>
           <div className="mb-2 flex items-center justify-between">
             <span className={kpiLabel}>{a.onTimeRate}</span>

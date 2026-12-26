@@ -1,6 +1,6 @@
 "use client";
 
-import { useB2B } from "@/features/settings/useB2B";
+import { useFeature } from "@/features/settings/useFeature";
 import { shippingTotal } from "@/lib/shipping.mjs";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -55,7 +55,7 @@ export default function CartPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
 
-  const b2b = useB2B();
+  const b2b = useFeature("b2b_garage");
 
   useEffect(() => {
     fetchUser();

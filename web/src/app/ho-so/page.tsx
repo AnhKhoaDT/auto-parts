@@ -27,6 +27,7 @@ import MaintenanceBookTab from "@/features/garage/MaintenanceBookTab";
 import QuoteHistoryTab from "@/features/garage/QuoteHistoryTab";
 import ActivityTab from "@/features/garage/ActivityTab";
 import AuthRequiredModal from "@/features/auth/AuthRequiredModal";
+import { useFeature } from "@/features/settings/useFeature";
 
 type TabKey = "garage" | "profile" | "orders" | "maintenance" | "quotes" | "activity";
 
@@ -41,6 +42,7 @@ export default function HoSoPage() {
 }
 
 function HoSoContent() {
+  const b2b = useFeature("b2b_garage");
   const dict = getDictionary("vi");
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -60,7 +62,7 @@ function HoSoContent() {
     catalogApi
       .getSettings()
       .then((res) => {
-        if (res?.settings?.b2b_available !== true || res.settings.feature_flags?.b2b_fast_quote === false) {
+        if (res?.settings?.feature_flags?.b2b_garage !== true || res.settings.feature_flags.b2b_fast_quote === false) {
           setFastQuoteEnabled(false);
           setActiveTab((prev) => (prev === "quotes" ? "garage" : prev));
         }
@@ -316,14 +318,14 @@ function HoSoContent() {
                     className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap ${
                       user?.role === "ADMIN"
                         ? "bg-slate-900 text-white border-slate-700"
-                        : user?.role === "GARAGE"
+                        : user?.role === "GARAGE" && b2b
                         ? "bg-amber-100 text-amber-900 border-amber-200"
                         : "bg-sky-100 text-sky-800 border-sky-200"
                     }`}
                   >
                     {user?.role === "ADMIN"
                       ? dict.hoSoPage.roleAdmin
-                      : user?.role === "GARAGE"
+                      : user?.role === "GARAGE" && b2b
                       ? dict.hoSoPage.roleGarage
                       : dict.hoSoPage.roleCustomer}
                   </span>
