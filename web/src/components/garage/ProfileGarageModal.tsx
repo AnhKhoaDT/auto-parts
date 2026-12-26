@@ -5,6 +5,7 @@ import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { Car, X, Plus, LogOut } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { User } from "@/lib/api";
+import { useFeature } from "@/features/settings/useFeature";
 
 export interface GarageCar {
   id: string;
@@ -38,6 +39,7 @@ export default function ProfileGarageModal({
   onSelectGarageCar,
   onAddCar,
 }: ProfileGarageModalProps) {
+  const b2b = useFeature("b2b_garage");
   const [showAddCarForm, setShowAddCarForm] = useState(false);
   const [newCarMake, setNewCarMake] = useState("");
   const [newCarModel, setNewCarModel] = useState("");
@@ -91,7 +93,7 @@ export default function ProfileGarageModal({
             <div className="flex justify-between">
               <span className="text-slate-500">{dict.profileModal.role}:</span>
               <span className="font-bold text-sky-700">
-                {user.role === "GARAGE"
+                {user.role === "GARAGE" && b2b
                   ? dict.profileModal.roleGarage
                   : dict.profileModal.roleCustomer}
               </span>

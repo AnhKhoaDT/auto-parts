@@ -60,7 +60,9 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
     { title: dict.footer.shippingPolicy, url: "/chinh-sach/giao-hang" },
   ];
   const forumOpen = settings?.feature_flags?.forum === true;
-  const visible = (link: { url: string }) => forumOpen || !link.url.startsWith("/goc-ky-thuat");
+  const b2bOpen = settings?.feature_flags?.b2b_garage === true;
+  const visible = (link: { url: string }) =>
+    (forumOpen || !link.url.startsWith("/goc-ky-thuat")) && (b2bOpen || link.url !== "/chinh-sach/gara-doi-tac");
   const customerLinks = (
     settings?.customer_support_links && settings.customer_support_links.length > 0
       ? settings.customer_support_links

@@ -1,6 +1,6 @@
 "use client";
 
-import { useB2B } from "@/features/settings/useB2B";
+import { useFeature } from "@/features/settings/useFeature";
 import { useEffect, useState } from "react";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import Link from "next/link";
@@ -27,7 +27,6 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { multiChatApi } from "@/lib/multiChatApi";
-import { FEATURE_FLAGS } from "@/lib/featureFlags";
 import { toast } from "@/components/ui/ToastProvider";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
@@ -51,7 +50,7 @@ export default function ProductDetailPage() {
   const slug = typeof params.slug === "string" ? params.slug : Array.isArray(params.slug) ? params.slug[0] : "";
 
   const { user, fetchUser, logout, isLoading } = useAuth();
-  const b2b = useB2B();
+  const b2b = useFeature("b2b_garage");
   const { addToCart, updateQuantity, items, cartCount } = useCart();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [related, setRelated] = useState<Product[]>([]);
@@ -688,7 +687,7 @@ export default function ProductDetailPage() {
                     >
                       {dict.storefrontSeller.viewShop}
                     </Link>
-                    {FEATURE_FLAGS.multiPartyChat && product.seller_id && (
+                    {product.seller_id && (
                       <button
                         type="button"
                         onClick={async () => {

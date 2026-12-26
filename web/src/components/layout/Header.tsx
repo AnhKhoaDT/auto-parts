@@ -315,7 +315,7 @@ export default function Header({
                       aria-label={user.full_name}
                       className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/80 py-1 px-2 sm:px-2.5 min-h-[44px] min-w-[44px] justify-center sm:min-h-0 sm:min-w-0 rounded-xl border border-slate-200 transition shrink-0"
                     >
-                      {user.role === "GARAGE" ? (
+                      {user.role === "GARAGE" && siteSettings?.feature_flags?.b2b_garage === true ? (
                         <Building2 className="h-4 w-4 text-amber-600 shrink-0" />
                       ) : user.role === "ADMIN" ? (
                         <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
@@ -411,7 +411,7 @@ export default function Header({
       >
         <MegaCategoryNav
           dict={dict}
-          showFastQuote={siteSettings?.b2b_available === true && siteSettings.feature_flags?.b2b_fast_quote !== false}
+          showFastQuote={siteSettings?.feature_flags?.b2b_garage === true && siteSettings.feature_flags.b2b_fast_quote !== false}
           showForum={siteSettings?.feature_flags?.forum === true}
         />
       </Suspense>

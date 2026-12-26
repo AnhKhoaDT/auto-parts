@@ -23,7 +23,7 @@ type Store interface {
 
 // Service orchestrates Hybrid AI Smart Search with Redis catalog cache and DB fallback.
 type Service struct {
-	enabled bool
+	enabled func(context.Context) bool
 	store   Store
 	llm     LLMClient
 	redis   *platformredis.Client
@@ -31,7 +31,7 @@ type Service struct {
 }
 
 // NewService constructs an aisearch Service.
-func NewService(enabled bool, store Store, llm LLMClient, r *platformredis.Client, dailyBudgetUSD float64) *Service {
+func NewService(enabled func(context.Context) bool, store Store, llm LLMClient, r *platformredis.Client, dailyBudgetUSD float64) *Service {
 	return &Service{
 		enabled: enabled,
 		store:   store,
@@ -47,7 +47,7 @@ func (s *Service) Search(ctx context.Context, req SearchRequest, userID *uuid.UU
 		return &SearchResponse{Mode: "fallback", Products: []ResultProduct{}}, nil
 	}
 
-	if !s.enabled || s.llm == nil {
+	if !s.enabled(ctx) || s.llm == nil {
 		return s.fallback(ctx, query, "ERR_AI_DISABLED")
 	}
 
