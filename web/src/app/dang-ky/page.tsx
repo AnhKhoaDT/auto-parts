@@ -24,6 +24,7 @@ export default function DangKyPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const [redirectParam, setRedirectParam] = useState("");
 
   useEffect(() => {
@@ -44,6 +45,10 @@ export default function DangKyPage() {
       setErrorMsg(invalid);
       return;
     }
+    if (!accepted) {
+      setErrorMsg(dict.account.consentRequired);
+      return;
+    }
 
     setLoading(true);
 
@@ -54,6 +59,7 @@ export default function DangKyPage() {
         full_name: fullName.trim(),
         phone: phone.replace(/\s/g, "") || undefined,
         role: "CUSTOMER",
+        accept_terms: accepted,
       });
       setUser(res.user);
       const redirectUrl =
@@ -199,6 +205,16 @@ export default function DangKyPage() {
                 </button>
               </div>
             </div>
+
+            <label className="flex min-h-[44px] items-start gap-3 text-xs leading-relaxed text-slate-300">
+              <input type="checkbox" required checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" />
+              <span>
+                {dict.account.consentPrefix}{" "}
+                <Link href="/chinh-sach/dieu-khoan" target="_blank" className="font-bold text-sky-400 underline">{dict.account.consentTerms}</Link>{" "}
+                {dict.account.consentAnd}{" "}
+                <Link href="/chinh-sach/bao-mat" target="_blank" className="font-bold text-sky-400 underline">{dict.account.consentPrivacy}</Link>
+              </span>
+            </label>
 
             {/* Mobile Thumb-Zone Submit Button */}
             <button

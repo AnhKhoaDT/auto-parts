@@ -87,7 +87,6 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
   const avgDailyRevenue = points.length > 0 ? Math.round(totalRangeRevenue / points.length) : 0;
   const peakIndex = points.reduce((best, p, i, arr) => (p.revenue > arr[best].revenue ? i : best), 0);
   const peak = points.length > 0 && points[peakIndex].revenue > 0 ? points[peakIndex] : null;
-  const activeOrders = overview ? overview.pendingOrdersCount + overview.dispatchingOrdersCount + overview.completedOrdersCount : 0;
   const recent = (overview?.recentOrders ?? []).slice(0, RECENT_LIMIT);
   const shares = overview?.categoryShares ?? [];
 
@@ -144,7 +143,7 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
             {overview ? formatVnd(overview.totalRevenue) : NO_VALUE}
           </div>
           <span data-testid="kpi-revenue-orders" className="mt-1 block text-[11px] font-medium text-slate-500">
-            {overview ? `${activeOrders} ${a.activeOrdersSuffix}` : NO_VALUE} · {a.revenueTotalNote}
+            {overview ? `${overview.completedOrdersCount} ${a.activeOrdersSuffix}` : NO_VALUE} · {a.revenueTotalNote}
           </span>
         </div>
         <div className={kpiCard}>

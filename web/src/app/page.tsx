@@ -231,6 +231,7 @@ export default function HomePage() {
                   {
                     id: targetId,
                     slug: src?.slug ?? p.slug,
+                    seller_id: src?.seller_id,
                     oem_number: src?.oem_number ?? p.oem,
                     name: displayName,
                     brand_name: src?.brand_name ?? p.brand,

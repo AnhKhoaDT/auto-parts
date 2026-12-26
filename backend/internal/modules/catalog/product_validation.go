@@ -38,6 +38,23 @@ func checkMoney(field string, v int64) error {
 	return nil
 }
 
+func negative(v *int) bool { return v != nil && *v < 0 }
+
+// validateImportRow returns an error code and message, or two empty strings for a usable row.
+func validateImportRow(row ImportProductRow) (string, string) {
+	switch {
+	case strings.TrimSpace(row.SKU) == "" || strings.TrimSpace(row.OEMNumber) == "" || strings.TrimSpace(row.Name) == "":
+		return "MISSING_FIELDS", "missing sku, oem_number, or name"
+	case row.RetailPrice <= 0 || row.RetailPrice > maxMoney || row.WholesalePrice < 0 || row.WholesalePrice > row.RetailPrice:
+		return "INVALID_PRICE", "retail price must be above zero and not below wholesale price"
+	case negative(row.StockQuantity) || (row.StockQuantity != nil && *row.StockQuantity > 10_000_000):
+		return "INVALID_STOCK", "stock quantity is not valid"
+	case negative(row.WarrantyMonths) || (row.WarrantyMonths != nil && *row.WarrantyMonths > 120):
+		return "INVALID_WARRANTY", "warranty months must be 0-120"
+	}
+	return "", ""
+}
+
 func validateCreateProduct(in *CreateProductInput) error {
 	in.Name, in.OEMNumber, in.SKU = strings.TrimSpace(in.Name), strings.TrimSpace(in.OEMNumber), strings.TrimSpace(in.SKU)
 	in.Grade, in.WarehouseLocation = strings.TrimSpace(in.Grade), strings.TrimSpace(in.WarehouseLocation)
@@ -53,11 +70,27 @@ func validateCreateProduct(in *CreateProductInput) error {
 	if in.WholesalePrice > in.RetailPrice {
 		return invalidProduct("wholesale_price must not exceed retail_price")
 	}
-	if in.StockQuantity < 0 || in.MinStockThreshold < 0 || in.WarrantyMonths < 0 || in.WarrantyMonths > 120 {
+	if in.StockQuantity < 0 || negative(in.MinStockThreshold) || negative(in.WarrantyMonths) || (in.WarrantyMonths != nil && *in.WarrantyMonths > 120) {
 		return invalidProduct("stock, threshold and warranty months must be non-negative (warranty up to 120)")
 	}
 	if utf8.RuneCountInString(in.Grade) > 50 || utf8.RuneCountInString(in.WarehouseLocation) > 100 {
 		return invalidProduct("grade or warehouse_location is too long")
+	}
+	return nil
+}
+
+// validateTier keeps a tier from pricing or stocking a line below zero at checkout.
+func validateTier(in UpsertProductTierInput) error {
+	for _, err := range []error{checkMoney("retail_price", in.RetailPrice), checkMoney("wholesale_price", in.WholesalePrice), checkMoney("original_price", in.OriginalPrice)} {
+		if err != nil {
+			return err
+		}
+	}
+	if in.RetailPrice == 0 || in.WholesalePrice > in.RetailPrice {
+		return invalidProduct("retail_price must be above zero and not below wholesale_price")
+	}
+	if in.StockQuantity < 0 || in.StockQuantity > 10_000_000 || in.WarrantyMonths < 0 || in.WarrantyMonths > 120 {
+		return invalidProduct("stock and warranty months must be non-negative (warranty up to 120)")
 	}
 	return nil
 }

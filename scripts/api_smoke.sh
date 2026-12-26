@@ -34,11 +34,12 @@ check 409 "register duplicate" "${J[@]}" -d '{"email":"lananh.nguyen88@gmail.com
 
 PID=$(curl -s "$BASE/products?limit=1" | python3 -c 'import json,sys;print(json.load(sys.stdin)["products"][0]["id"])')
 order() { printf '{"customerName":"%s","phone":"%s","address":"12 Lê Lợi, Q.1, TP.HCM","paymentMethod":"%s","items":%s}' "$1" "$2" "$3" "$4"; }
-check 400 "order bad phone" "${J[@]}" -d "$(order 'Nguyễn Văn A' abc COD "[{\"product_id\":\"$PID\",\"quantity\":1}]")" "$BASE/orders"
-check 400 "order bad payment" "${J[@]}" -d "$(order 'Nguyễn Văn A' 0901234567 BITCOIN "[{\"product_id\":\"$PID\",\"quantity\":1}]")" "$BASE/orders"
-check 400 "order zero quantity" "${J[@]}" -d "$(order 'Nguyễn Văn A' 0901234567 COD "[{\"product_id\":\"$PID\",\"quantity\":0}]")" "$BASE/orders"
-check 400 "order unknown item" "${J[@]}" -d "$(order 'Nguyễn Văn A' 0901234567 COD '[{"name":"ghost","quantity":1}]')" "$BASE/orders"
-check 409 "order over stock" "${J[@]}" -d "$(order 'Nguyễn Văn A' 0901234567 COD "[{\"product_id\":\"$PID\",\"quantity\":999}]")" "$BASE/orders"
+check 401 "order without sign-in" "${J[@]}" -d "{}" "$BASE/orders"
+check 400 "order bad phone" -b "$JAR_CUST" "${J[@]}" -d "$(order 'Nguyễn Văn A' abc COD "[{\"product_id\":\"$PID\",\"quantity\":1}]")" "$BASE/orders"
+check 400 "order bad payment" -b "$JAR_CUST" "${J[@]}" -d "$(order 'Nguyễn Văn A' 0901234567 BITCOIN "[{\"product_id\":\"$PID\",\"quantity\":1}]")" "$BASE/orders"
+check 400 "order zero quantity" -b "$JAR_CUST" "${J[@]}" -d "$(order 'Nguyễn Văn A' 0901234567 COD "[{\"product_id\":\"$PID\",\"quantity\":0}]")" "$BASE/orders"
+check 400 "order unknown item" -b "$JAR_CUST" "${J[@]}" -d "$(order 'Nguyễn Văn A' 0901234567 COD '[{"name":"ghost","quantity":1}]')" "$BASE/orders"
+check 409 "order over stock" -b "$JAR_CUST" "${J[@]}" -d "$(order 'Nguyễn Văn A' 0901234567 COD "[{\"product_id\":\"$PID\",\"quantity\":999}]")" "$BASE/orders"
 
 BR=b0000000-0000-0000-0000-000000000003; CT=c0000000-0000-0000-0000-000000000001
 prod() { printf '{"oem_number":"ZZ-SMOKE","sku":"%s","name":"Sản phẩm kiểm thử","brand_id":"%s","category_id":"%s","retail_price":%s,"wholesale_price":%s,"stock_quantity":5}' "$1" "$BR" "$CT" "$2" "$3"; }

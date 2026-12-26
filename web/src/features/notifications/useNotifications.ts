@@ -16,7 +16,7 @@ export interface AlertItem {
 
 interface Stored {
   id: string;
-  type: "order_status" | "shop_status";
+  type: "order_status" | "shop_status" | "quote_reply";
   data: Record<string, string>;
   is_read: boolean;
   created_at: string;

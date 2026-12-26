@@ -46,7 +46,7 @@ type change struct {
 	IsHidden bool   `json:"is_hidden"`
 }
 
-func (h *Handler) edit(w http.ResponseWriter, r *http.Request, apply func(uuid.UUID, change) error) {
+func (h *Handler) edit(w http.ResponseWriter, r *http.Request, action string, apply func(uuid.UUID, change) error) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	var in change
 	if err != nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in) != nil {
@@ -62,6 +62,7 @@ func (h *Handler) edit(w http.ResponseWriter, r *http.Request, apply func(uuid.U
 	case err != nil:
 		fail(w, err)
 	default:
+		h.audit.Record(r, action, "REVIEW", id.String())
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	}
 }
@@ -72,9 +73,9 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NOT_APPROVED", "Approved seller required")
 		return
 	}
-	h.edit(w, r, func(id uuid.UUID, in change) error { return h.svc.Reply(r.Context(), id, shop, in.Reply) })
+	h.edit(w, r, "REVIEW_REPLY", func(id uuid.UUID, in change) error { return h.svc.Reply(r.Context(), id, shop, in.Reply) })
 }
 
 func (h *Handler) moderate(w http.ResponseWriter, r *http.Request) {
-	h.edit(w, r, func(id uuid.UUID, in change) error { return h.svc.SetHidden(r.Context(), id, in.IsHidden) })
+	h.edit(w, r, "REVIEW_MODERATE", func(id uuid.UUID, in change) error { return h.svc.SetHidden(r.Context(), id, in.IsHidden) })
 }

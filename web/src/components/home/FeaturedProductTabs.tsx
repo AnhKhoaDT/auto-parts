@@ -8,7 +8,7 @@ import type { Product as ApiProduct } from "@/lib/api";
 import type { CartItem } from "@/features/cart/useCart";
 import ProductStats from "@/features/review/ProductStats";
 import ShopName from "@/features/catalog/ShopName";
-import { FEATURE_FLAGS } from "@/lib/featureFlags";
+import { useB2B } from "@/features/settings/useB2B";
 
 export interface DisplayProduct {
   id: string;
@@ -43,6 +43,7 @@ export default function FeaturedProductTabs({
   cartItems,
   isLoading = false,
 }: FeaturedProductTabsProps) {
+  const b2b = useB2B();
   const [activeTab, setActiveTab] = useState<"COMPATIBLE" | "MAINTENANCE" | "WHOLESALE">("COMPATIBLE");
 
   const displayList: DisplayProduct[] = (apiProducts ?? []).map((p, idx) => ({
@@ -105,7 +106,7 @@ export default function FeaturedProductTabs({
           >
             {dict.featured.tabMaintenance}
           </button>
-          {FEATURE_FLAGS.b2bWholesale && (
+          {b2b && (
             <button
               type="button"
               onClick={() => setActiveTab("WHOLESALE")}

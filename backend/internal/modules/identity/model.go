@@ -29,6 +29,8 @@ type User struct {
 	PartnerStatus *string   `json:"partner_status,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	TermsVersion  string    `json:"-"`
+	Activated     bool      `json:"activated"`
 }
 
 // RefreshToken tracks active sessions and prevents token replay.
@@ -49,6 +51,8 @@ type RegisterInput struct {
 	FullName string  `json:"full_name"`
 	Phone    *string `json:"phone,omitempty"`
 	Role     *Role   `json:"role,omitempty"`
+	// AcceptTerms is the unticked-by-default consent to the terms and privacy policy.
+	AcceptTerms bool `json:"accept_terms"`
 }
 
 // LoginInput holds user credentials for authentication.

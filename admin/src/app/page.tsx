@@ -19,6 +19,8 @@ import BrandsManager from "@/features/brands/BrandsManager";
 import InventoryTable from "@/features/inventory/InventoryTable";
 import ReviewsManager from "@/features/reviews/ReviewsManager";
 import ShopProfile from "@/features/shop/ShopProfile";
+import ShopVerification from "@/features/compliance/ShopCompliance";
+import SellerPostsTab from "@/features/community/SellerPostsTab";
 import GaragesTable from "@/features/b2b/GaragesTable";
 import SellersManager from "@/features/sellers/SellersManager";
 import UsersManager from "@/features/users/UsersManager";
@@ -31,10 +33,15 @@ import AuditLogsView from "@/features/audit/AuditLogsView";
 import WarrantyClaimsManager from "@/features/warranty/WarrantyClaimsManager";
 import CouponsManager from "@/features/coupons/CouponsManager";
 import SiteSettingsManager from "@/features/settings/SiteSettingsManager";
+import PhoneVerifyDialog from "@/features/auth/PhoneVerifyDialog";
+import ChangePasswordForm from "@/features/auth/ChangePasswordForm";
+import ActivityHistory from "@/features/audit/ActivityHistory";
 import SellerDashboardTab from "@/features/seller-portal/SellerDashboardTab";
+import FeeStatements from "@/features/sellers/FeeStatements";
 import SellerOrdersTab from "@/features/seller-portal/SellerOrdersTab";
 import SellerChatTab from "@/features/seller-portal/SellerChatTab";
 import SellerCouponsTab from "@/features/seller-portal/SellerCouponsTab";
+import { sellerPortalApi } from "@/features/seller-portal/sellerPortalApi";
 import NotificationsManager, { AdminNotification } from "@/features/notifications/NotificationsManager";
 import { notificationsApi, showBrowserNotification } from "@/features/notifications/notificationsApi";
 import { toast } from "@/components/ui/ToastProvider";
@@ -62,7 +69,7 @@ export default function AdminDashboard() {
 }
 
 const SELLER_TABS = [
-  "seller-dashboard", "seller-products", "seller-orders", "seller-chat", "seller-coupons", "seller-profile",
+  "seller-dashboard", "seller-products", "seller-orders", "seller-chat", "seller-coupons", "seller-profile", "seller-posts", "seller-activity",
 ] as const;
 
 // Admin screens a shop also gets, limited to its own data by the API.
@@ -100,6 +107,7 @@ function DashboardContent() {
   const [ordersPage, setOrdersPage] = useState<number>(1);
   const [ordersTotal, setOrdersTotal] = useState<number>(0);
   const [ordersTotalPages, setOrdersTotalPages] = useState<number>(1);
+  const [smsAvailable, setSmsAvailable] = useState(false);
   const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({});
 
   // Set during render so child screens already call the right routes when they first load.
@@ -107,11 +115,21 @@ function DashboardContent() {
 
   useEffect(() => {
     if (!admin) return;
+    // Sellers read the public settings; the admin route is closed to them.
+    if (admin.role === "SELLER")
+      fetch(`${getApiUrl()}/settings`)
+        .then((res) => res.json())
+        .then((res) => {
+          setFeatureFlags(res?.settings?.feature_flags ?? {});
+          setSmsAvailable(res?.settings?.sms_available === true);
+        })
+        .catch(() => {});
     if (admin.role === "ADMIN") adminSettingsApi
       .getSettings()
       .then((res) => {
         if (res?.settings?.feature_flags) {
           setFeatureFlags(res.settings.feature_flags);
+          setSmsAvailable(res.settings.sms_available === true);
         }
       })
       .catch(() => {});
@@ -146,6 +164,13 @@ function DashboardContent() {
       .catch(() => {});
   }, [admin, orders]);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  useEffect(() => {
+    if (admin?.role !== "SELLER") return;
+    sellerPortalApi
+      .orderSummary()
+      .then((res) => setPendingOrdersCount(res.pending))
+      .catch(() => {});
+  }, [admin, activeTab, notifications]);
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
   const activeTabRef = useRef<AdminTab>(activeTab);
 
@@ -618,13 +643,21 @@ function DashboardContent() {
 
           {(activeTab === "inventory" || activeTab === "seller-products") && <InventoryTable dict={dict} />}
           {activeTab === "reviews" && <ReviewsManager />}
-          {activeTab === "seller-profile" && <ShopProfile />}
+          {activeTab === "seller-profile" && (
+            <>
+              <ShopProfile />
+              <ShopVerification />
+              <ChangePasswordForm />
+            </>
+          )}
+          {activeTab === "seller-posts" && featureFlags.forum === true && <SellerPostsTab />}
+          {activeTab === "seller-activity" && <ActivityHistory dict={dict} />}
 
           {activeTab === "b2b" && <GaragesTable dict={dict} />}
 
           {activeTab === "sellers" && <SellersManager dict={dict} />}
 
-          {activeTab === "users" && <UsersManager dict={dict} />}
+          {activeTab === "users" && <UsersManager dict={dict} smsAvailable={smsAvailable} />}
           {activeTab === "quotes" && <QuotesManager dict={dict} />}
 
           {activeTab === "chat" && (
@@ -661,13 +694,22 @@ function DashboardContent() {
             />
           )}
 
-          {activeTab === "seller-dashboard" && <SellerDashboardTab dict={dict} />}
+          {activeTab === "seller-dashboard" && (
+            <div className="space-y-4">
+              <SellerDashboardTab dict={dict} />
+              <FeeStatements />
+            </div>
+          )}
           
           {activeTab === "seller-orders" && <SellerOrdersTab dict={dict} />}
           {activeTab === "seller-chat" && <SellerChatTab dict={dict} />}
           {activeTab === "seller-coupons" && <SellerCouponsTab dict={dict} />}
         </main>
       </div>
+
+      {admin.role === "SELLER" && smsAvailable && featureFlags.sms_activation === true && admin.activated === false && (
+        <PhoneVerifyDialog onSignOut={handleLogout} onVerified={() => void fetchAdmin()} />
+      )}
 
       <PackingSlipModal
         dict={dict}

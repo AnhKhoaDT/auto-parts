@@ -1,6 +1,7 @@
 package order
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -30,12 +31,11 @@ func NewHandler(svc *Service) *Handler {
 // RegisterRoutes wires public and customer order endpoints into router.
 func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler, optionalAuth ...func(http.Handler) http.Handler) {
 	orderLimiter := httpx.RateLimit(20, time.Minute)
+	lookupLimiter := httpx.RateLimit(30, time.Minute)
 	if len(optionalAuth) > 0 && optionalAuth[0] != nil {
-		r.With(orderLimiter, optionalAuth[0]).Post("/orders", h.CreateOrder)
-		r.With(optionalAuth[0]).Get("/orders/{code}", h.GetOrderByCode)
+		r.With(lookupLimiter, optionalAuth[0]).Get("/orders/{code}", h.GetOrderByCode)
 	} else {
-		r.With(orderLimiter).Post("/orders", h.CreateOrder)
-		r.Get("/orders/{code}", h.GetOrderByCode)
+		r.With(lookupLimiter).Get("/orders/{code}", h.GetOrderByCode)
 	}
 	r.With(httpx.RateLimit(30, time.Minute)).Post("/orders/validate-coupon", h.ValidateCoupon)
 	r.Get("/coupons", h.GetActiveCoupons)
@@ -44,6 +44,9 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 	r.Group(func(cr chi.Router) {
 		cr.Use(authMiddleware)
 		cr.Get("/orders/my", h.ListUserOrders)
+		cr.With(orderLimiter).Post("/orders", h.CreateOrder)
+		cr.With(orderLimiter).Post("/orders/{code}/transferred", h.ReportTransfer)
+		cr.With(orderLimiter).Post("/orders/{code}/cancel", h.CancelMyOrder)
 	})
 }
 
@@ -165,37 +168,96 @@ func (h *Handler) GetOrderByCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Mask PII when public lookup is not authenticated as the order owner or Admin.
+	// Anyone but the buyer or an admin sees progress only.
 	actor, actorErr := authz.GetActor(r.Context())
 	isOwner := actorErr == nil && actor.ID != uuid.Nil && order.UserID != nil && *order.UserID == actor.ID
 	isAdmin := actorErr == nil && strings.EqualFold(actor.Role, "ADMIN")
 	if !isOwner && !isAdmin {
-		masked := *order
-		masked.CustomerName = maskName(order.CustomerName)
-		masked.Phone = maskPhone(order.Phone)
-		masked.Address = "***"
-		masked.VATInfo = nil
-		httpx.JSON(w, http.StatusOK, map[string]any{"order": &masked})
+		items := make([]map[string]any, 0, len(order.Items))
+		for _, it := range order.Items {
+			items = append(items, map[string]any{"name": it.ProductName, "quantity": it.Quantity})
+		}
+		httpx.JSON(w, http.StatusOK, map[string]any{"order": map[string]any{
+			"orderCode": order.OrderCode, "status": order.Status, "createdAt": order.CreatedAt, "items": items,
+		}})
 		return
 	}
 
 	httpx.JSON(w, http.StatusOK, map[string]any{"order": order})
 }
 
-func maskPhone(s string) string {
-	clean := strings.TrimSpace(s)
-	if len(clean) <= 5 {
-		return "***"
+// ReportTransfer records that the buyer says the bank transfer was sent.
+func (h *Handler) ReportTransfer(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
 	}
-	return clean[:3] + strings.Repeat("*", len(clean)-6) + clean[len(clean)-3:]
+	if err := h.svc.ReportTransfer(r.Context(), chi.URLParam(r, "code"), actor.ID); err != nil {
+		writeTransitionError(w, err)
+		return
+	}
+	h.svc.audit.Record(r, "ORDER_TRANSFER_REPORTED", "ORDER", chi.URLParam(r, "code"))
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-func maskName(s string) string {
-	runes := []rune(strings.TrimSpace(s))
-	if len(runes) <= 2 {
-		return "***"
+// CancelMyOrder lets the buyer cancel an order that is still unpaid.
+func (h *Handler) CancelMyOrder(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		return
 	}
-	return string(runes[:2]) + "***"
+	code := chi.URLParam(r, "code")
+	if err := h.svc.Transition(r.Context(), Transition{Code: code, Status: "DA_HUY", Actor: "USER", Note: "CANCELLED_BY_BUYER", BuyerID: &actor.ID}); err != nil {
+		writeTransitionError(w, err)
+		return
+	}
+	h.svc.audit.Record(r, "ORDER_CANCEL", "ORDER", code)
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func writeTransitionError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrInvalidStatus):
+		httpx.Error(w, http.StatusBadRequest, "INVALID_STATUS", err.Error())
+	case errors.Is(err, ErrInvalidTransition):
+		httpx.Error(w, http.StatusConflict, "INVALID_TRANSITION", err.Error())
+	case errors.Is(err, ErrOrderNotFound):
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+	default:
+		slog.Error("order status change failed", "error", err)
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update status")
+	}
+}
+
+func (h *Handler) orderBuyer(ctx context.Context, code string) *uuid.UUID {
+	o, err := h.svc.GetOrderByCode(ctx, code)
+	if err != nil {
+		slog.Warn("audit order buyer", "code", code, "error", err)
+		return nil
+	}
+	return o.UserID
+}
+
+// logAdmin records an admin change to an order or coupon.
+func (h *Handler) logAdmin(r *http.Request, action, entity, id string, metadata map[string]any, buyer ...*uuid.UUID) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || h.svc.audit == nil {
+		return
+	}
+	var subject *uuid.UUID
+	if len(buyer) > 0 {
+		subject = buyer[0]
+	} else if entity == "ORDER" {
+		subject = h.orderBuyer(r.Context(), id)
+	}
+	h.svc.audit.Log(audit.CreateLogInput{
+		ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
+		Action: action, EntityType: entity, EntityID: id, Description: action + " " + id,
+		Metadata: metadata, IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		SubjectUserID: subject,
+	})
 }
 
 // AdminGetOverview returns summary counters and recent orders for dashboard.
@@ -287,36 +349,25 @@ func (h *Handler) AdminUpdateOrderStatus(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if err := h.svc.UpdateOrderStatus(r.Context(), code, input.Status); err != nil {
-		if errors.Is(err, ErrInvalidStatus) {
-			httpx.Error(w, http.StatusBadRequest, "INVALID_STATUS", err.Error())
-			return
-		}
-		if errors.Is(err, ErrInvalidTransition) {
-			httpx.Error(w, http.StatusConflict, "INVALID_TRANSITION", err.Error())
-			return
-		}
-		if errors.Is(err, ErrOrderNotFound) {
-			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error())
-			return
-		}
-		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update status")
+	if err := h.svc.Transition(r.Context(), Transition{Code: code, Status: input.Status, Actor: "ADMIN", Note: strings.TrimSpace(input.Reason)}); err != nil {
+		writeTransitionError(w, err)
 		return
 	}
 
 	httpx.JSON(w, http.StatusOK, map[string]any{"status": "updated", "orderCode": code, "newStatus": input.Status})
 	if h.svc.audit != nil {
 		h.svc.audit.Log(audit.CreateLogInput{
-			ActorID:     &actor.ID,
-			ActorEmail:  actor.Email,
-			ActorRole:   actor.Role,
-			Action:      "ORDER_STATUS_UPDATE",
-			EntityType:  "ORDER",
-			EntityID:    code,
-			Description: "Updated order " + code + " status to " + input.Status,
-			Metadata:    map[string]any{"newStatus": input.Status},
-			IPAddress:   r.RemoteAddr,
-			Status:      "SUCCESS",
+			ActorID:       &actor.ID,
+			ActorEmail:    actor.Email,
+			ActorRole:     actor.Role,
+			Action:        "ORDER_STATUS_UPDATE",
+			EntityType:    "ORDER",
+			EntityID:      code,
+			Description:   "Updated order " + code + " status to " + input.Status,
+			Metadata:      map[string]any{"newStatus": input.Status, "reason": input.Reason},
+			SubjectUserID: h.orderBuyer(r.Context(), code),
+			IPAddress:     r.RemoteAddr,
+			Status:        "SUCCESS",
 		})
 	}
 }
@@ -371,6 +422,7 @@ func (h *Handler) AdminCreateOrder(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		return
 	}
+	h.logAdmin(r, "ORDER_CREATE_MANUAL", "ORDER", o.OrderCode, map[string]any{"totalAmount": o.TotalAmount})
 	httpx.JSON(w, http.StatusCreated, map[string]any{"order": o})
 }
 
@@ -400,6 +452,7 @@ func (h *Handler) AdminUpdateOrder(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update order")
 		return
 	}
+	h.logAdmin(r, "ORDER_DETAILS_UPDATE", "ORDER", code, nil)
 	httpx.JSON(w, http.StatusOK, map[string]any{"order": o})
 }
 
@@ -411,6 +464,7 @@ func (h *Handler) AdminDeleteOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := chi.URLParam(r, "code")
+	buyer := h.orderBuyer(r.Context(), code)
 	if err := h.svc.DeleteCancelledOrder(r.Context(), code); err != nil {
 		if errors.Is(err, ErrOrderNotFound) {
 			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", err.Error())
@@ -423,6 +477,7 @@ func (h *Handler) AdminDeleteOrder(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not delete order")
 		return
 	}
+	h.logAdmin(r, "ORDER_DELETE", "ORDER", code, nil, buyer)
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
@@ -458,6 +513,7 @@ func (h *Handler) AdminCreateCoupon(w http.ResponseWriter, r *http.Request) {
 		writeCouponError(w, err, "Failed to create coupon")
 		return
 	}
+	h.logAdmin(r, "COUPON_CREATE", "COUPON", coupon.Code, map[string]any{"type": coupon.DiscountType, "value": coupon.DiscountValue})
 	httpx.JSON(w, http.StatusCreated, map[string]any{"coupon": coupon})
 }
 
@@ -483,6 +539,7 @@ func (h *Handler) AdminUpdateCoupon(w http.ResponseWriter, r *http.Request) {
 		writeCouponError(w, err, "Failed to update coupon")
 		return
 	}
+	h.logAdmin(r, "COUPON_UPDATE", "COUPON", coupon.Code, map[string]any{"type": coupon.DiscountType, "value": coupon.DiscountValue, "active": coupon.IsActive})
 	httpx.JSON(w, http.StatusOK, map[string]any{"coupon": coupon})
 }
 
@@ -502,6 +559,7 @@ func (h *Handler) AdminDeleteCoupon(w http.ResponseWriter, r *http.Request) {
 		writeCouponError(w, err, "Failed to delete coupon")
 		return
 	}
+	h.logAdmin(r, "COUPON_DELETE", "COUPON", id.String(), nil)
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 

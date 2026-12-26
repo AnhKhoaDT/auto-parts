@@ -45,12 +45,34 @@ func SetRedisClient(client RedisClient) {
 
 // InvalidateCache flushes all distributed ETag cache keys on Redis.
 func InvalidateCache() {
+	flushCache("etag:*")
+}
+
+// invalidationPattern limits what a write flushes: anonymous ones only clear their own resource.
+func invalidationPattern(r *http.Request) string {
+	rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/")
+	resource, _, _ := strings.Cut(rest, "/")
+	switch {
+	case !ok:
+		return "etag:*"
+	case strings.Contains(r.URL.Path, "/auth/"), strings.HasSuffix(r.URL.Path, "/validate-coupon"),
+		resource == "search", resource == "quotes" && !hasCredentials(r):
+		return ""
+	case hasCredentials(r):
+		return "etag:*"
+	case resource == "comments":
+		resource = "posts"
+	}
+	return "etag:/api/v1/" + resource + "*"
+}
+
+func flushCache(pattern string) {
 	redisClientMu.RLock()
 	client := activeRedis
 	redisClientMu.RUnlock()
 
 	if client != nil {
-		_ = client.FlushPattern(context.Background(), "etag:*")
+		_ = client.FlushPattern(context.Background(), pattern)
 	}
 }
 
@@ -140,8 +162,8 @@ func ETag(next http.Handler) http.Handler {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			tracker := &statusTracker{ResponseWriter: w, statusCode: http.StatusOK}
 			next.ServeHTTP(tracker, r)
-			if tracker.statusCode < 400 {
-				InvalidateCache()
+			if pattern := invalidationPattern(r); tracker.statusCode < 400 && pattern != "" {
+				flushCache(pattern)
 			}
 			return
 		}

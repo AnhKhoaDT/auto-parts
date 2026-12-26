@@ -81,6 +81,11 @@ export default function SellerLoginPage() {
         <FormAlert message={errorMsg} />
         <Field label={t.emailLabel} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         <PasswordField label={t.passwordLabel} required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <div className="text-right text-sm">
+          <Link href="/seller/quen-mat-khau" className={`${linkClass} inline-flex min-h-[44px] items-center`}>
+            {dict.sellerPortal.sellerReset.forgot}
+          </Link>
+        </div>
         <SubmitButton busy={loading}>{loading ? t.submitting : t.submitBtn}</SubmitButton>
       </form>
     </AuthShell>

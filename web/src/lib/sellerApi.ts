@@ -43,6 +43,9 @@ export interface PublicSeller {
   supports_cod: boolean;
   is_platform_owned: boolean;
   created_at: string;
+  verified?: boolean;
+  legal_name?: string;
+  legal_address?: string;
 }
 
 export interface ApplySellerPayload {

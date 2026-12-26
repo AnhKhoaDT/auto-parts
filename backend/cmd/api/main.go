@@ -29,6 +29,7 @@ import (
 	"autoparts-backend/internal/platform/db"
 	"autoparts-backend/internal/platform/httpx"
 	"autoparts-backend/internal/platform/mailer"
+	"autoparts-backend/internal/platform/otpsms"
 	platformredis "autoparts-backend/internal/platform/redis"
 	"autoparts-backend/internal/platform/storage"
 
@@ -80,12 +81,20 @@ func main() {
 	identityRepo := identity.NewRepository(pool)
 	identitySvc := identity.NewService(identityRepo, cfg.JWTSecret, cfg.RefreshSecret)
 	identityHandler := identity.NewHandler(identitySvc, cfg.Environment, auditSvc)
+	sms := otpsms.New(cfg.ESMS)
+	if sms != nil {
+		identitySvc.SetSMS(sms)
+	} else {
+		slog.Warn("eSMS is not configured; phone activation stays hidden and off")
+	}
 	smtpMailer := mailer.NewSMTPMailer(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPFrom)
 	identityHandler.SetMailer(smtpMailer)
 
 	catalogRepo := catalog.NewRepository(pool)
 	catalogSvc := catalog.NewService(catalogRepo, redisClient)
 	catalogHandler := catalog.NewHandler(catalogSvc, auditSvc)
+	catalogHandler.SetSMSAvailable(sms != nil)
+	catalogHandler.SetB2BAvailable(cfg.EnableB2BWholesale)
 
 	orderRepo := order.NewRepository(pool)
 	orderRepo.SetB2BWholesaleEnabled(cfg.EnableB2BWholesale)
@@ -115,12 +124,12 @@ func main() {
 
 	quoteRepo := quote.NewRepository(pool)
 	quoteSvc := quote.NewService(quoteRepo, r2Client, cloudinaryClient)
-	quoteHandler := quote.NewHandler(quoteSvc)
+	quoteHandler := quote.NewHandler(quoteSvc, auditSvc)
 
 	var notifySvc *notify.Service
 	sellerRepo := seller.NewRepository(pool)
 	sellerSvc := seller.NewService(sellerRepo, auditSvc)
-	sellerSvc.SetMailer(smtpMailer)
+	sellerSvc.SetMailer(smtpMailer, cfg.SellerPortalURL)
 	sellerSvc.SetEventHook(func(ctx context.Context, eventType string, s *seller.Seller) {
 		var uid uuid.UUID
 		if s.UserID != nil {
@@ -153,13 +162,37 @@ func main() {
 	notifyHandler := notify.NewHandler(notifySvc)
 	reviewSvc := review.NewService(review.NewRepository(pool))
 	reviewSvc.SetCreatedHook(notifySvc.ReviewCreated)
-	orderSvc.SetStatusChangedHook(func(ctx context.Context, code string) {
-		notifySvc.OrderStatusChanged(ctx, code, authz.AudienceAdmin)
+	orderSvc.SetStatusChangedHook(func(ctx context.Context, code, actor string) {
+		audience := authz.AudienceAdmin
+		switch actor {
+		case "SELLER":
+			audience = authz.AudienceSeller
+		case "SYSTEM", "USER":
+			audience = authz.AudienceWeb
+		}
+		notifySvc.OrderStatusChanged(ctx, code, audience)
 	})
-	sellerSvc.SetOrderStatusHook(func(ctx context.Context, code string) {
-		notifySvc.OrderStatusChanged(ctx, code, authz.AudienceSeller)
+	orderSvc.SetTransferReportedHook(notifySvc.TransferReported)
+	sellerSvc.SetOrderTransition(func(ctx context.Context, sellerID uuid.UUID, code, status, reason string) error {
+		err := orderSvc.Transition(ctx, order.Transition{Code: code, Status: status, Actor: "SELLER", Note: reason, SellerID: &sellerID})
+		switch {
+		case errors.Is(err, order.ErrOrderNotFound):
+			return seller.ErrNotFound
+		case errors.Is(err, order.ErrInvalidTransition), errors.Is(err, order.ErrInvalidStatus):
+			return seller.ErrInvalidStatus
+		}
+		return err
 	})
+	quoteSvc.SetRepliedHook(notifySvc.QuoteReplied)
 	sellerHandler := seller.NewHandler(sellerSvc)
+	verificationHandler := seller.NewVerificationHandler(sellerRepo)
+	catalogSvc.SetSubmitGate(func(ctx context.Context, shopID uuid.UUID) error {
+		err := sellerSvc.CanSubmitProducts(ctx, shopID)
+		if errors.Is(err, seller.ErrUnverified) {
+			return catalog.ErrSellerUnverified
+		}
+		return err
+	})
 
 	var llmClient aisearch.LLMClient
 	if cfg.GeminiAPIKey != "" {
@@ -170,7 +203,6 @@ func main() {
 	aiSearchHandler := aisearch.NewHandler(aiSearchSvc)
 
 	orderSvc.SetOrderCreatedHook(func(ctx context.Context, userID uuid.UUID, o *order.Order) {
-		_ = warrantySvc.CreateForOrder(ctx, o.ID)
 		notifySvc.OrderCreated(ctx, o.OrderCode)
 		if userID != uuid.Nil {
 			_ = chatSvc.SendOrderCardToSeller(ctx, userID, o.SellerID, chat.OrderSnapshot{
@@ -185,7 +217,14 @@ func main() {
 	})
 
 	orderSvc.SetOrderCancelledHook(func(ctx context.Context, orderID uuid.UUID) {
-		_ = warrantySvc.CancelForOrder(ctx, orderID)
+		if err := warrantySvc.CancelForOrder(ctx, orderID); err != nil {
+			slog.Error("void warranties", "order_id", orderID, "error", err)
+		}
+	})
+	orderSvc.SetOrderCompletedHook(func(ctx context.Context, orderID uuid.UUID) {
+		if err := warrantySvc.CreateForOrder(ctx, orderID); err != nil {
+			slog.Error("create warranties", "order_id", orderID, "error", err)
+		}
 	})
 
 	warrantySvc.SetHub(chatSvc.Hub())
@@ -193,13 +232,25 @@ func main() {
 	chatHandler.SetImageUploader(mediaHandler.UploadChatImage)
 	if base := strings.TrimRight(cfg.R2PublicBaseURL, "/"); base != "" {
 		chatSvc.SetImagePrefix(base + "/chat/")
+		communityHandler.SetImagePrefixes(base+"/chat/", base+"/sellers/")
 	}
+
+	communityHandler.SetForumEnabled(func(ctx context.Context) (bool, error) {
+		settings, err := catalogSvc.GetSiteSettings(ctx)
+		if err != nil {
+			return false, err
+		}
+		return settings.FeatureFlags["forum"], nil
+	})
+	identitySvc.SetAccountDeletion(accountDeletion(pool))
+	sellerSvc.SetConsentRecorder(identitySvc.RecordConsent)
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
+	r.Use(httpx.RealIP)
 	r.Use(middleware.Recoverer)
 	r.Use(httpx.RequestLogger)
-	r.Use(httpx.Cors)
+	r.Use(httpx.Cors(cfg.Environment == "development"))
 	r.Use(httpx.SecurityHeaders(cfg.Environment == "production"))
 	r.Use(httpx.ETag)
 
@@ -210,16 +261,36 @@ func main() {
 		})
 	})
 
-	authMiddleware := authz.RequireAuth(cfg.JWTSecret)
-	optionalAuth := authz.OptionalAuth(cfg.JWTSecret)
+	// Every signed-in route passes through here, so the activation switch is enforced once.
+	activation := authz.RequireActivation(func(ctx context.Context) (bool, error) {
+		settings, err := catalogSvc.GetSiteSettings(ctx)
+		if err != nil {
+			return false, err
+		}
+		return sms != nil && settings.FeatureFlags["sms_activation"], nil
+	}, identitySvc.Activated)
+	requireAuth, optional := authz.RequireAuth(cfg.JWTSecret), authz.OptionalAuth(cfg.JWTSecret)
+	live := authz.RequireLiveAccount(func(ctx context.Context, id uuid.UUID) (string, bool, error) {
+		u, err := identitySvc.GetUserByID(ctx, id)
+		if errors.Is(err, identity.ErrUserNotFound) {
+			return "", false, nil
+		}
+		if err != nil {
+			return "", false, err
+		}
+		return string(u.Role), u.IsActive, nil
+	})
+	authMiddleware := func(next http.Handler) http.Handler { return requireAuth(live(activation(next))) }
+	optionalAuth := func(next http.Handler) http.Handler { return optional(live(activation(next))) }
 
 	r.Route("/api/v1", func(api chi.Router) {
 		catalogHandler.RegisterRoutes(api, authMiddleware)
-		review.NewHandler(reviewSvc).RegisterRoutes(api, authMiddleware)
+		review.NewHandler(reviewSvc, auditSvc).RegisterRoutes(api, authMiddleware)
 		notifyHandler.RegisterRoutes(api, "/notifications", authMiddleware)
 		notifyHandler.RegisterRoutes(api, "/seller/notifications", authMiddleware)
 		orderHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		communityHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
+		communityHandler.RegisterMemberRoutes(api, authMiddleware, mediaHandler.UploadChatImage)
 		chatHandler.RegisterRoutes(api, authMiddleware)
 		warrantyHandler.RegisterRoutes(api, authMiddleware, optionalAuth)
 		api.With(authMiddleware, httpx.RateLimit(10, time.Minute)).Post("/warranties/upload", mediaHandler.UploadCustomerProof)
@@ -231,13 +302,16 @@ func main() {
 				identityHandler.RegisterSellerAuthRoutes(sa, authMiddleware)
 			})
 			sellerHandler.RegisterPublicRoutes(api, authMiddleware)
+			verificationHandler.RegisterOwnerRoutes(api, authMiddleware)
+			auditHandler.RegisterOwnRoute(api, "/seller/activity", authMiddleware)
 			sellerHandler.RegisterSellerPortalRoutes(api, authMiddleware, mediaHandler.UploadSellerMedia)
 			// The admin screens, reused by the Seller Center and limited to the signed-in shop.
 			api.Route("/seller/manage", func(manage chi.Router) {
 				manage.Use(authMiddleware, authz.RequireApprovedSeller(sellerSvc.LookupApprovedSellerID))
 				catalogHandler.RegisterSellerRoutes(manage)
 				warrantyHandler.RegisterSellerRoutes(manage)
-				review.NewHandler(reviewSvc).RegisterSellerRoutes(manage)
+				review.NewHandler(reviewSvc, auditSvc).RegisterSellerRoutes(manage)
+				communityHandler.RegisterSellerRoutes(manage)
 				manage.Post("/upload", mediaHandler.UploadSellerMedia)
 			})
 			if cfg.EnableMultiPartyChat {
@@ -252,6 +326,7 @@ func main() {
 		}
 		api.Route("/auth", func(auth chi.Router) {
 			identityHandler.RegisterRoutes(auth, authMiddleware)
+			auditHandler.RegisterOwnRoute(auth, "/activity", authMiddleware)
 		})
 		api.Route("/admin", func(admin chi.Router) {
 			admin.Route("/auth", func(adminAuth chi.Router) {
@@ -266,7 +341,8 @@ func main() {
 			warrantyHandler.RegisterAdminRoutes(admin, authMiddleware)
 			quoteHandler.RegisterAdminRoutes(admin, authMiddleware)
 			sellerHandler.RegisterAdminRoutes(admin, authMiddleware)
-			review.NewHandler(reviewSvc).RegisterAdminRoutes(admin, authMiddleware)
+			verificationHandler.RegisterAdminRoutes(admin, authMiddleware)
+			review.NewHandler(reviewSvc, auditSvc).RegisterAdminRoutes(admin, authMiddleware)
 			if cfg.EnableB2BWholesale {
 				admin.Group(func(b2bGroup chi.Router) {
 					b2bGroup.Use(authMiddleware)

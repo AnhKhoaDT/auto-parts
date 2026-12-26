@@ -15,6 +15,7 @@ interface FeeSettingsResponse {
   default_monthly_fee: number;
   free_from?: string | null;
   free_until?: string | null;
+  free_trial_days: number;
   updated_at?: string;
 }
 
@@ -46,6 +47,7 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
   const [defaultMonthlyFee, setDefaultMonthlyFee] = useState<string>("0");
   const [freeFrom, setFreeFrom] = useState<string>("");
   const [freeUntil, setFreeUntil] = useState<string>("");
+  const [trialDays, setTrialDays] = useState<string>("0");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -71,6 +73,7 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
       setDefaultMonthlyFee(String(data.default_monthly_fee ?? 0));
       setFreeFrom(toDateInput(data.free_from));
       setFreeUntil(toDateInput(data.free_until));
+      setTrialDays(String(data.free_trial_days ?? 0));
     } catch {
       setErrorMsg(dict.sellers.feeConfigError);
     } finally {
@@ -96,6 +99,12 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
       return;
     }
 
+    const trial = Number(trialDays.trim());
+    if (!Number.isInteger(trial) || trial < 0 || trial > 3650) {
+      toast.error(dict.sellers.feeConfigError);
+      return;
+    }
+
     setIsSaving(true);
     try {
       const payload = {
@@ -104,6 +113,7 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
         default_monthly_fee: Math.round(monthly),
         free_from: toIsoStartOfDay(freeFrom),
         free_until: toIsoEndOfDay(freeUntil),
+        free_trial_days: trial,
       };
       const res = await authFetch(`${getApiUrl()}/admin/sellers/fee-settings`, {
         method: "PUT",
@@ -286,6 +296,22 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
               onChange={(e) => setFreeUntil(e.target.value)}
               className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-xs font-semibold text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
             />
+          </div>
+
+          <div className="space-y-1.5 sm:col-span-2">
+            <label htmlFor="free-trial-days" className="block text-xs font-bold text-slate-700">
+              {dict.sellers.freeTrialDays}
+            </label>
+            <input
+              id="free-trial-days"
+              type="number"
+              min={0}
+              max={3650}
+              value={trialDays}
+              onChange={(e) => setTrialDays(e.target.value)}
+              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 sm:w-48"
+            />
+            <p className="text-xs text-slate-500">{dict.sellers.freeTrialHint}</p>
           </div>
         </div>
       </div>

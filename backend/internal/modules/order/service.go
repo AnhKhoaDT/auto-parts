@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"math/big"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -59,11 +59,23 @@ type Service struct {
 	audit            *audit.Service
 	onOrderCreated   OrderCreatedHook
 	onOrderCancelled OrderCancelledHook
-	onStatusChanged  func(ctx context.Context, code string)
+	onOrderCompleted OrderCancelledHook
+	onStatusChanged  func(ctx context.Context, code, actor string)
+	onTransfer       func(ctx context.Context, code string)
 }
 
-// SetStatusChangedHook registers a callback invoked after an admin moves an order.
-func (s *Service) SetStatusChangedHook(hook func(ctx context.Context, code string)) {
+// SetOrderCompletedHook registers a callback invoked after an order is completed.
+func (s *Service) SetOrderCompletedHook(hook func(ctx context.Context, orderID uuid.UUID)) {
+	s.onOrderCompleted = hook
+}
+
+// SetTransferReportedHook registers a callback invoked when a buyer reports a bank transfer.
+func (s *Service) SetTransferReportedHook(hook func(ctx context.Context, code string)) {
+	s.onTransfer = hook
+}
+
+// SetStatusChangedHook registers a callback invoked after an order changes status.
+func (s *Service) SetStatusChangedHook(hook func(ctx context.Context, code, actor string)) {
 	s.onStatusChanged = hook
 }
 
@@ -92,8 +104,17 @@ func (s *Service) CreateOrder(ctx context.Context, input CreateOrderInput, userI
 		return nil, err
 	}
 
-	// Codes are 4 random digits per year, so a clash with an existing order is
-	// possible; the insert is rolled back and retried with a new code.
+	if len(input.IdempotencyKey) > 64 {
+		return nil, fmt.Errorf("%w: idempotency key is too long", ErrInvalidOrder)
+	}
+	idempotent := userID != nil && input.IdempotencyKey != ""
+	if idempotent {
+		if prior, err := s.repo.CheckoutByIdempotencyKey(ctx, *userID, input.IdempotencyKey); err != nil || prior != nil {
+			return prior, err
+		}
+	}
+
+	// A code clash rolls the insert back and retries with a new code.
 	var order *Order
 	var err error
 	for attempt := 0; attempt < 5; attempt++ {
@@ -106,6 +127,10 @@ func (s *Service) CreateOrder(ctx context.Context, input CreateOrderInput, userI
 		if !isOrderCodeClash(err) {
 			break
 		}
+	}
+	var pgErr *pgconn.PgError
+	if idempotent && errors.As(err, &pgErr) && pgErr.ConstraintName == "uq_orders_user_idempotency" {
+		return s.repo.CheckoutByIdempotencyKey(ctx, *userID, input.IdempotencyKey)
 	}
 	if err == nil {
 		if s.cache != nil {
@@ -158,28 +183,54 @@ func (s *Service) GetOrderByCode(ctx context.Context, code string) (*Order, erro
 	return o, nil
 }
 
-// UpdateOrderStatus transitions order lifecycle after verifying state validity.
+// UpdateOrderStatus is the admin's status change.
 func (s *Service) UpdateOrderStatus(ctx context.Context, code, newStatus string) error {
-	if !validStatuses[newStatus] {
+	return s.Transition(ctx, Transition{Code: code, Status: newStatus, Actor: "ADMIN"})
+}
+
+// Transition is the single path for every status change and runs its follow-up effects.
+func (s *Service) Transition(ctx context.Context, t Transition) error {
+	if !validStatuses[t.Status] {
 		return ErrInvalidStatus
 	}
-	orderID, err := s.repo.UpdateOrderStatus(ctx, code, newStatus)
-	if err != nil {
+	orderID, changed, err := s.repo.UpdateOrderStatus(ctx, t)
+	if err != nil || !changed {
 		return err
 	}
-	if s.cache != nil {
-		_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
-		_ = s.cache.FlushPattern(ctx, "catalog:product:*")
-		_ = s.cache.Del(ctx, "catalog:home:overview")
-		_ = s.cache.FlushPattern(ctx, "etag:*")
-	}
+	s.flushStockCaches(ctx)
 	if s.onStatusChanged != nil {
-		s.onStatusChanged(ctx, code)
+		s.onStatusChanged(ctx, t.Code, t.Actor)
 	}
-	if newStatus == "DA_HUY" && s.onOrderCancelled != nil {
-		go s.onOrderCancelled(ctx, orderID)
+	if t.Status == "DA_HUY" && s.onOrderCancelled != nil {
+		s.onOrderCancelled(ctx, orderID)
+	}
+	if t.Status == "HOAN_THANH" && s.onOrderCompleted != nil {
+		s.onOrderCompleted(ctx, orderID)
 	}
 	return nil
+}
+
+// ReportTransfer marks the buyer's own bank order as paid-pending-confirmation.
+func (s *Service) ReportTransfer(ctx context.Context, code string, userID uuid.UUID) error {
+	first, err := s.repo.ReportTransfer(ctx, code, userID)
+	if err != nil || !first {
+		return err
+	}
+	s.flushStockCaches(ctx)
+	if s.onTransfer != nil {
+		s.onTransfer(ctx, code)
+	}
+	return nil
+}
+
+func (s *Service) flushStockCaches(ctx context.Context) {
+	if s.cache == nil {
+		return
+	}
+	_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
+	_ = s.cache.FlushPattern(ctx, "catalog:product:*")
+	_ = s.cache.Del(ctx, "catalog:home:overview")
+	_ = s.cache.FlushPattern(ctx, "etag:*")
 }
 
 // UpdateOrderDetails validates and persists editable customer info on an order.
@@ -265,7 +316,7 @@ func (s *Service) DeleteCoupon(ctx context.Context, id uuid.UUID) error {
 	return s.repo.DeleteCoupon(ctx, id)
 }
 
-// StartExpirySweeper periodically cancels unpaid VietQR orders past their 10-minute reservation window.
+// StartExpirySweeper periodically cancels unpaid bank orders past their reservation window.
 func (s *Service) StartExpirySweeper(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)
@@ -275,19 +326,15 @@ func (s *Service) StartExpirySweeper(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				cancelled, err := s.repo.ExpireUnpaidOrders(ctx)
+				codes, err := s.repo.ExpiredOrderCodes(ctx)
 				if err != nil {
+					slog.Error("list expired orders", "error", err)
 					continue
 				}
-				if len(cancelled) > 0 && s.cache != nil {
-					_ = s.cache.FlushPattern(ctx, "admin:metrics:overview:*")
-					_ = s.cache.FlushPattern(ctx, "catalog:product:*")
-					_ = s.cache.Del(ctx, "catalog:home:overview")
-					_ = s.cache.FlushPattern(ctx, "etag:*")
-				}
-				if s.onOrderCancelled != nil {
-					for _, id := range cancelled {
-						go s.onOrderCancelled(ctx, id)
+				for _, code := range codes {
+					t := Transition{Code: code, Status: "DA_HUY", Actor: "SYSTEM", Note: "PAYMENT_EXPIRED", Expired: true}
+					if err := s.Transition(ctx, t); err != nil {
+						slog.Error("expire order", "code", code, "error", err)
 					}
 				}
 			}
@@ -300,13 +347,17 @@ func isOrderCodeClash(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "orders_order_code_key"
 }
 
-// generateOrderCode generates standard enterprise code: KV-<YEAR>-<RAND4>.
+// No 0/O/1/I so a customer can retype the code into a bank transfer note.
+const codeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+// generateOrderCode returns KV-<YEAR>-<8 random characters>.
 func (s *Service) generateOrderCode() (string, error) {
-	n, err := rand.Int(rand.Reader, big.NewInt(9000))
-	if err != nil {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	codeNum := n.Int64() + 1000
-	year := time.Now().Year()
-	return fmt.Sprintf("KV-%d-%d", year, codeNum), nil
+	for i := range b {
+		b[i] = codeAlphabet[int(b[i])%len(codeAlphabet)]
+	}
+	return fmt.Sprintf("KV-%d-%s", time.Now().Year(), b), nil
 }

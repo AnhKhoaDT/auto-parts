@@ -16,6 +16,7 @@ import {
 import type { getDictionary } from "@/lib/i18n";
 import { adminMaintenanceApi, MaintenanceMilestone } from "@/lib/api";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
+import { toast } from "@/components/ui/ToastProvider";
 
 interface MaintenanceScheduleManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -40,6 +41,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
   const [partsText, setPartsText] = useState("");
   const [isMajor, setIsMajor] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -58,6 +60,30 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
     }
   };
 
+  const openForm = (item?: MaintenanceMilestone) => {
+    setEditingId(item?.id ?? null);
+    setMake(item?.make ?? "Toyota");
+    setModel(item?.model ?? "Vios");
+    setIntervalKm(item?.interval_km ?? 10000);
+    setTitle(item?.title ?? "");
+    setDescription(item?.description ?? "");
+    setItemsText(item?.items?.join("\n") ?? "");
+    setPartsText(item?.recommended_parts?.join("\n") ?? "");
+    setIsMajor(item?.is_major ?? false);
+    setIsModalOpen(true);
+  };
+
+  const removeMilestone = async (item: MaintenanceMilestone) => {
+    if (!window.confirm(mt.deleteConfirm.replace("{title}", item.title))) return;
+    try {
+      await adminMaintenanceApi.deleteMilestone(item.id);
+      setMilestones((prev) => prev.filter((x) => x.id !== item.id));
+      toast.success(mt.deleted);
+    } catch {
+      toast.error(mt.actionError);
+    }
+  };
+
   const handleCreateMilestone = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || intervalKm <= 0) return;
@@ -73,7 +99,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
         .map((s) => s.trim())
         .filter(Boolean);
 
-      const res = await adminMaintenanceApi.createMilestone({
+      const payload = {
         make: make.trim() || "ALL",
         model: model.trim() || "ALL",
         interval_km: intervalKm,
@@ -82,16 +108,19 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
         items,
         recommended_parts: parts,
         is_major: isMajor,
-      });
+      };
+      const res = editingId
+        ? await adminMaintenanceApi.updateMilestone(editingId, payload)
+        : await adminMaintenanceApi.createMilestone(payload);
 
       if (res?.milestone) {
-        setMilestones((prev) => [res.milestone, ...prev]);
+        setMilestones((prev) => (editingId ? prev.map((x) => (x.id === editingId ? res.milestone : x)) : [res.milestone, ...prev]));
         setSuccessMsg(mt.successMsg);
         setIsModalOpen(false);
         setTimeout(() => setSuccessMsg(null), 3000);
       }
     } catch {
-      // Handle error
+      toast.error(mt.actionError);
     } finally {
       setSubmitting(false);
     }
@@ -132,7 +161,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
 
         <button
           type="button"
-          onClick={() => setIsModalOpen(true)}
+          onClick={() => openForm()}
           className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs shrink-0"
         >
           <Plus className="h-4 w-4" />
@@ -247,6 +276,14 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
                 </div>
               )}
             </div>
+            <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button type="button" onClick={() => openForm(m)} className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                {mt.editBtn}
+              </button>
+              <button type="button" onClick={() => removeMilestone(m)} className="min-h-[44px] rounded-lg border border-rose-200 px-4 text-xs font-bold text-rose-700 hover:bg-rose-50">
+                {mt.deleteBtn}
+              </button>
+            </div>
           </div>
         ))}
       </div>
@@ -258,7 +295,7 @@ export default function MaintenanceScheduleManager({ dict }: MaintenanceSchedule
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-sky-600" />
-                <span>{mt.modalTitle}</span>
+                <span>{editingId ? mt.editTitle : mt.modalTitle}</span>
               </h3>
               <button
                 type="button"

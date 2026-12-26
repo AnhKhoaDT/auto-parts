@@ -50,3 +50,16 @@ func TestFooterLinksJSONRoundtrip(t *testing.T) {
 		t.Fatalf("mismatched unmarshaled links: %+v", unmarshaled)
 	}
 }
+
+func TestValidateSiteSettingsLinksAndLegalInfo(t *testing.T) {
+	for url, ok := range map[string]bool{"/chinh-sach/bao-mat": true, "https://a.vn": true, "#": true, "javascript:alert(1)": false, "//evil.com": false} {
+		links := []FooterLinkItem{{Title: "x", URL: url}}
+		if err := validateSiteSettings(UpdateSiteSettingsInput{LegalLinks: &links}); (err == nil) != ok {
+			t.Errorf("url %q: err = %v", url, err)
+		}
+	}
+	info := map[string]string{"nope": "x"}
+	if validateSiteSettings(UpdateSiteSettingsInput{LegalInfo: &info}) == nil {
+		t.Error("expected unknown legal_info key to be rejected")
+	}
+}

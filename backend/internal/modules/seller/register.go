@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/mail"
 	"strings"
 	"unicode/utf8"
@@ -17,7 +18,10 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-var ErrEmailExists = errors.New("email is already registered")
+var (
+	ErrEmailExists     = errors.New("email is already registered")
+	ErrConsentRequired = errors.New("the terms and privacy policy must be accepted")
+)
 
 // RegisterSellerInput creates both a user account and a PENDING seller shop in one step.
 type RegisterSellerInput struct {
@@ -34,6 +38,7 @@ type RegisterSellerInput struct {
 	BankAccountNumber string `json:"bank_account_number"`
 	BankAccountName   string `json:"bank_account_name"`
 	SupportsCOD       *bool  `json:"supports_cod"`
+	AcceptTerms       bool   `json:"accept_terms"`
 }
 
 func (in RegisterSellerInput) shop() ApplySellerInput {
@@ -62,6 +67,9 @@ func validateRegisterInput(in *RegisterSellerInput) error {
 	}
 	if len(in.Password) < 8 || len(in.Password) > 72 {
 		return fmt.Errorf("%w: password must be 8-72 characters", ErrInvalidInput)
+	}
+	if !in.AcceptTerms {
+		return ErrConsentRequired
 	}
 	applyIn := in.shop()
 	if err := validateApplyInput(&applyIn); err != nil {
@@ -186,6 +194,7 @@ func (s *Service) Register(ctx context.Context, in RegisterSellerInput) (*Seller
 	if err != nil {
 		return nil, err
 	}
+	s.consent(ctx, created.UserID)
 	if s.audit != nil && created.UserID != nil {
 		s.audit.Log(audit.CreateLogInput{
 			ActorID:     created.UserID,
@@ -203,4 +212,19 @@ func (s *Service) Register(ctx context.Context, in RegisterSellerInput) (*Seller
 		s.onEvent(ctx, "APPLIED", created)
 	}
 	return created, nil
+}
+
+// SetConsentRecorder stores the accepted policy version on the owner's account.
+func (s *Service) SetConsentRecorder(record func(ctx context.Context, userID uuid.UUID) error) {
+	s.recordConsent = record
+}
+
+// The account already exists here, so a failed write is logged rather than failing the sign-up.
+func (s *Service) consent(ctx context.Context, userID *uuid.UUID) {
+	if s.recordConsent == nil || userID == nil {
+		return
+	}
+	if err := s.recordConsent(ctx, *userID); err != nil {
+		slog.Error("record seller consent", "user_id", *userID, "error", err)
+	}
 }

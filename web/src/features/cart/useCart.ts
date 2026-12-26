@@ -1,8 +1,10 @@
 "use client";
 
+import { api } from "@/lib/api";
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "@/components/ui/ToastProvider";
 import { getDictionary } from "@/lib/i18n";
+import { fitsCar } from "@/lib/carFilter";
 
 export interface CartCompatibility {
   make: string;
@@ -15,6 +17,7 @@ export interface CartCompatibility {
 export interface CartItem {
   id: string;
   tier_id?: string;
+  seller_id?: string;
   slug: string;
   oem_number: string;
   name: string;
@@ -63,14 +66,7 @@ export function checkFitmentAgainstCar(item: CartItem, activeCarFilter: string):
   if (!activeCarFilter || activeCarFilter.trim() === "") return "UNKNOWN";
   if (!item.compatibilities || item.compatibilities.length === 0) return "UNKNOWN";
 
-  const lower = activeCarFilter.toLowerCase();
-  const isMatch = item.compatibilities.some((c) => {
-    const makeMatch = lower.includes(c.make.toLowerCase());
-    const modelMatch = lower.includes(c.model.toLowerCase());
-    return makeMatch && modelMatch;
-  });
-
-  return isMatch ? "COMPATIBLE" : "INCOMPATIBLE";
+  return fitsCar(item.compatibilities, activeCarFilter) ? "COMPATIBLE" : "INCOMPATIBLE";
 }
 
 // useCart hook provides reactive cart state management and persistence.
@@ -95,6 +91,18 @@ export function useCart() {
       window.removeEventListener("storage", handleUpdate);
     };
   }, [syncState]);
+
+  useEffect(() => {
+    const missing = readCartFromStorage().filter((i) => !i.seller_id);
+    if (missing.length === 0) return;
+    Promise.all(missing.map((i) => api.getProductBySlug(i.slug).then((r) => [i.id, r.product.seller_id] as const).catch(() => null)))
+      .then((found) => {
+        const sellers = new Map(found.filter((f): f is readonly [string, string | undefined] => f !== null));
+        const updated = readCartFromStorage().map((i) => ({ ...i, seller_id: i.seller_id ?? sellers.get(i.id) }));
+        writeCartToStorage(updated);
+        setItems(updated);
+      });
+  }, []);
 
   const addToCart = (
     newItem: Omit<CartItem, "quantity">,

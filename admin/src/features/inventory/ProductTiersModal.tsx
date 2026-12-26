@@ -1,5 +1,6 @@
 "use client";
 
+import { useB2B } from "@/features/settings/useB2B";
 import { useEffect, useState } from "react";
 import { X, Plus, Trash2, Save, Layers } from "lucide-react";
 import { adminInventoryApi, AdminProduct, ProductTier } from "@/lib/api";
@@ -32,6 +33,7 @@ const EMPTY_FORM = {
 
 // ProductTiersModal lets admins add, edit, and remove quality/price tiers for a spare part.
 export default function ProductTiersModal({ product, onClose, dict }: ProductTiersModalProps) {
+  const b2b = useB2B();
   const td = dict.inventory;
   const [tiers, setTiers] = useState<ProductTier[]>([]);
   const [loading, setLoading] = useState(false);
@@ -92,11 +94,12 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
     e.preventDefault();
     if (!form.name.trim()) return;
     setSaving(true);
+    const payload = b2b ? form : { ...form, wholesale_price: Math.min(form.wholesale_price, form.retail_price) };
     try {
       if (editingId) {
-        await adminInventoryApi.updateTier(editingId, form);
+        await adminInventoryApi.updateTier(editingId, payload);
       } else {
-        await adminInventoryApi.createTier(product.id, form);
+        await adminInventoryApi.createTier(product.id, payload);
       }
       toast.success(td.tierSaved);
       setEditingId(null);
@@ -165,7 +168,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                   </div>
                   <p className="text-[11px] text-slate-600">
                     {t.brand_name} • {td.tierRetail}: <strong>{formatVnd(t.retail_price)}</strong> •{" "}
-                    {td.tierWholesale}: <strong>{formatVnd(t.wholesale_price)}</strong> • {td.tierStock}:{" "}
+                    {b2b && (<>{td.tierWholesale}: <strong>{formatVnd(t.wholesale_price)}</strong> • </>)}{td.tierStock}:{" "}
                     <strong>{t.stock_quantity}</strong>
                     {(t.reserved_quantity ?? 0) > 0 && (
                       <span className="ml-1.5 text-sky-700 font-bold">
@@ -270,6 +273,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
               />
             </div>
+            {b2b && (
             <div>
               <label className="font-bold text-slate-700 block mb-1">{td.tierWholesale}</label>
               <input
@@ -280,6 +284,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
               />
             </div>
+            )}
             <div>
               <label className="font-bold text-slate-700 block mb-1">{td.tierOriginal}</label>
               <input

@@ -25,6 +25,8 @@ const EMPTY = {
 
 export type SellerApplication = typeof EMPTY;
 
+const storefront = process.env.NEXT_PUBLIC_WEB_URL || "http://localhost:3000";
+
 export default function SellerRegisterForm() {
   const dict = getDictionary("vi");
   const t = dict.sellerPortal.sellerRegister;
@@ -33,6 +35,7 @@ export default function SellerRegisterForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const steps = [t.stepAccount, t.stepShop, t.stepBank];
 
   const bind = (key: Exclude<keyof SellerApplication, "supports_cod">) => ({
@@ -46,7 +49,7 @@ export default function SellerRegisterForm() {
       const res = await fetch(`${getApiUrl()}/sellers/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, accept_terms: accepted }),
       });
       if (res.ok) return setDone(true);
       const code = (await res.json().catch(() => null))?.error?.code;
@@ -120,6 +123,17 @@ export default function SellerRegisterForm() {
           </>
         )}
         {step === 2 && <BankFields form={form} setForm={setForm} bind={bind} />}
+        {step === 2 && (
+          <label className="flex min-h-[44px] items-start gap-3 text-sm leading-relaxed text-slate-700">
+            <input type="checkbox" required checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" />
+            <span>
+              {dict.account.consentPrefix}{" "}
+              <a href={`${storefront}/chinh-sach/dieu-khoan`} target="_blank" rel="noreferrer" className={linkClass}>{dict.account.consentTerms}</a>{" "}
+              {dict.account.consentAnd}{" "}
+              <a href={`${storefront}/chinh-sach/bao-mat`} target="_blank" rel="noreferrer" className={linkClass}>{dict.account.consentPrivacy}</a>
+            </span>
+          </label>
+        )}
         <SubmitButton busy={busy}>{step < 2 ? t.next : busy ? t.submitting : t.submit}</SubmitButton>
         {step > 0 && (
           <button type="button" onClick={() => setStep(step - 1)} className="h-11 w-full text-sm font-medium text-slate-600 hover:text-slate-900">

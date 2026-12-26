@@ -1,4 +1,5 @@
 import { MetadataRoute } from "next";
+import policies from "@/locales/policies.vi.json";
 
 // sitemap generates dynamic XML sitemap for SEO discovery across automotive catalog routes.
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -42,5 +43,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.8,
   }));
 
-  return [...staticRoutes, ...productRoutes];
+  const policyRoutes: MetadataRoute.Sitemap = Object.keys(policies.pages).map((slug) => ({
+    url: `${baseUrl}/chinh-sach/${slug}`,
+    lastModified: now,
+    changeFrequency: "monthly",
+    priority: 0.3,
+  }));
+
+  return [...staticRoutes, ...productRoutes, ...policyRoutes];
 }

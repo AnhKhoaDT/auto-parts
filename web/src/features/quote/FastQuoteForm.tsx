@@ -1,5 +1,6 @@
 "use client";
 
+import { useHotline } from "@/features/settings/useHotline";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -49,6 +50,7 @@ const createEmptyRow = (): QuoteItemRow => ({
 // FastQuoteForm renders the B2B wholesale quote form with dynamic part rows and image uploads.
 const VN_PHONE_PATTERN = /^(0|\+84)[0-9]{9,10}$/;
 export default function FastQuoteForm({ dict, initialCar = "" }: FastQuoteFormProps) {
+  const hotline = useHotline();
   const qdict = dict.fastQuote;
 
   const [garageName, setGarageName] = useState("");
@@ -449,10 +451,12 @@ export default function FastQuoteForm({ dict, initialCar = "" }: FastQuoteFormPr
       <aside className="lg:col-span-4 space-y-4 lg:border-l lg:border-slate-200 lg:pl-8">
         <h2 className="text-sm font-bold text-slate-900">{qdict.infoTitle}</h2>
         <dl className="space-y-3 text-sm">
-          <div>
-            <dt className="text-xs text-slate-500">{qdict.infoHotlineLabel}</dt>
-            <dd className="font-semibold text-slate-900">{qdict.infoHotlineValue}</dd>
-          </div>
+          {hotline && (
+            <div>
+              <dt className="text-xs text-slate-500">{qdict.infoHotlineLabel}</dt>
+              <dd className="font-semibold text-slate-900">{hotline}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-xs text-slate-500">{qdict.infoHoursLabel}</dt>
             <dd className="text-slate-700">{qdict.infoHoursValue}</dd>

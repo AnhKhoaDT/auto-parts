@@ -1,6 +1,6 @@
 "use client";
 
-import { FEATURE_FLAGS } from "@/lib/featureFlags";
+import { useB2B } from "@/features/settings/useB2B";
 import { formatDate } from "@/lib/formatDate";
 import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState } from "react";
@@ -18,10 +18,12 @@ import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
 interface UsersManagerProps {
   dict: ReturnType<typeof getDictionary>;
+  smsAvailable: boolean;
 }
 
 // UsersManager provides admin CRUD, role assignment, lock/unlock, and password reset OTP management.
-export default function UsersManager({ dict }: UsersManagerProps) {
+export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) {
+  const b2b = useB2B();
   const [subTab, setSubTab] = useState<"ACCOUNTS" | "OTPS">("ACCOUNTS");
   const [users, setUsers] = useState<AdminManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,6 +33,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
   const [totalPages, setTotalPages] = useState(1);
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [activationFilter, setActivationFilter] = useState("");
   const [search, setSearch] = useState("");
   const [dateRange, setDateRange] = useState<DateRangeValue>(DEFAULT_DATE_RANGE);
 
@@ -67,6 +70,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
         limit: 50,
         role: roleFilter || undefined,
         status: statusFilter || undefined,
+        activation: activationFilter || undefined,
         search: search.trim() || undefined,
       })
       .then((res) => {
@@ -80,7 +84,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
 
   useEffect(() => {
     loadUsers(page);
-  }, [page, roleFilter, statusFilter]);
+  }, [page, roleFilter, statusFilter, activationFilter]);
 
   const loadOTPs = (targetPage = otpPage) => {
     setOtpLoading(true);
@@ -213,6 +217,18 @@ export default function UsersManager({ dict }: UsersManagerProps) {
       const res = await adminUsersApi.update(u.id, { is_active: !u.is_active });
       setUsers((prev) => prev.map((item) => (item.id === u.id ? res.user : item)));
       toast.info(dict.users.savedToast);
+    } catch {
+      toast.error(dict.users.errorToast);
+    }
+  };
+
+  const handleActivation = async (u: AdminManagedUser) => {
+    const next = !u.activated;
+    if (!next && !window.confirm(dict.users.revokeConfirm.replace("{email}", u.email))) return;
+    try {
+      await adminUsersApi.setActivation(u.id, next);
+      setUsers((prev) => prev.map((item) => (item.id === u.id ? { ...item, activated: next } : item)));
+      toast.success(dict.users.savedToast);
     } catch {
       toast.error(dict.users.errorToast);
     }
@@ -490,7 +506,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
               <option value="">{dict.audit.allRoles}</option>
               <option value="ADMIN">ADMIN</option>
               <option value="SELLER">SELLER</option>
-              {FEATURE_FLAGS.b2bWholesale && <option value="GARAGE">GARAGE</option>}
+              {b2b && <option value="GARAGE">GARAGE</option>}
               <option value="CUSTOMER">CUSTOMER</option>
             </select>
 
@@ -506,6 +522,22 @@ export default function UsersManager({ dict }: UsersManagerProps) {
               <option value="ACTIVE">{dict.users.activeStatus}</option>
               <option value="LOCKED">{dict.users.lockedStatus}</option>
             </select>
+
+            {smsAvailable && (
+              <select
+                value={activationFilter}
+                aria-label={dict.users.activationLabel}
+                onChange={(e) => {
+                  setPage(1);
+                  setActivationFilter(e.target.value);
+                }}
+                className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
+              >
+                <option value="">{dict.users.activationAll}</option>
+                <option value="ACTIVATED">{dict.users.activated}</option>
+                <option value="NOT_ACTIVATED">{dict.users.notActivated}</option>
+              </select>
+            )}
           </div>
         </div>
 
@@ -552,7 +584,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                 </tr>
               ) : (
                 filteredUsers
-                  .filter((u) => FEATURE_FLAGS.b2bWholesale || u.role !== "GARAGE")
+                  .filter((u) => b2b || u.role !== "GARAGE")
                   .map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50 transition">
                     <td className="py-3 px-4">
@@ -575,7 +607,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                         >
                           {u.role}
                         </span>
-                        {FEATURE_FLAGS.b2bWholesale && u.role === "GARAGE" && (
+                        {b2b && u.role === "GARAGE" && (
                           u.partner_code ? (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded border bg-emerald-50 text-emerald-700 border-emerald-200 font-mono">
                               {dict.users.partnerLinked}: {u.partner_code}
@@ -598,6 +630,11 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                       >
                         {u.is_active ? dict.users.activeStatus : dict.users.lockedStatus}
                       </span>
+                      {smsAvailable && u.role !== "ADMIN" && (
+                        <span className={`mt-1 block text-[10px] font-semibold ${u.activated ? "text-emerald-700" : "text-slate-500"}`}>
+                          {u.activated ? dict.users.activated : dict.users.notActivated}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
                       {formatDate(u.created_at)}
@@ -606,6 +643,9 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                       <RowActionMenu
                         actions={[
                           { key: "edit", label: dict.users.editUser, onClick: () => openEdit(u) },
+                          ...(!smsAvailable || u.role === "ADMIN"
+                            ? []
+                            : [{ key: "activation", label: u.activated ? dict.users.revokeBtn : dict.users.activateBtn, danger: u.activated === true, onClick: () => handleActivation(u) }]),
                           { key: "reset", label: dict.users.resetPassword, onClick: () => { setResetTarget(u); setNewPassword(""); } },
                           { key: "lock", label: u.is_active ? dict.users.lockBtn : dict.users.unlockBtn, danger: u.is_active, onClick: () => handleToggleLock(u) },
                         ]}
@@ -754,7 +794,7 @@ export default function UsersManager({ dict }: UsersManagerProps) {
                   >
                     <option value="CUSTOMER">CUSTOMER</option>
                     <option value="SELLER">SELLER</option>
-                    {FEATURE_FLAGS.b2bWholesale && <option value="GARAGE">GARAGE</option>}
+                    {b2b && <option value="GARAGE">GARAGE</option>}
                     <option value="ADMIN">ADMIN</option>
                   </select>
                 </div>

@@ -22,6 +22,8 @@ import { postsApi, PostDetail, PostComment } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
 import { postCategoryLabel } from "@/features/community/postCategory";
+import ImagePicker from "@/features/community/ImagePicker";
+import ImageGrid from "@/features/community/ImageGrid";
 import { toast } from "@/components/ui/ToastProvider";
 
 // Backend caps comments at 1500 bytes; 3 bytes is the worst case per Vietnamese char.
@@ -41,6 +43,8 @@ export default function CommunityPostDetailPage() {
   const [likedByMe, setLikedByMe] = useState(false);
   const [loading, setLoading] = useState(true);
   const [commentText, setCommentText] = useState("");
+  const [commentImages, setCommentImages] = useState<string[]>([]);
+  const [replyImages, setReplyImages] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
@@ -80,13 +84,14 @@ export default function CommunityPostDetailPage() {
 
   const handleCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!commentText.trim() || submitting) return;
+    if ((!commentText.trim() && !commentImages.length) || submitting) return;
     setSubmitting(true);
     try {
-      const res = await postsApi.addComment(slug, commentText.trim());
+      const res = await postsApi.addComment(slug, commentText.trim(), undefined, commentImages);
       if (res.comment) {
         setComments((prev) => [...prev, res.comment]);
         setCommentText("");
+        setCommentImages([]);
         toast.success(dict.communityPage.commentSuccess);
       }
     } catch {
@@ -98,13 +103,14 @@ export default function CommunityPostDetailPage() {
 
   const handleReplySubmit = async (e: React.FormEvent, parentId: string) => {
     e.preventDefault();
-    if (!replyText.trim() || replySubmitting) return;
+    if ((!replyText.trim() && !replyImages.length) || replySubmitting) return;
     setReplySubmitting(true);
     try {
-      const res = await postsApi.addComment(slug, replyText.trim(), parentId);
+      const res = await postsApi.addComment(slug, replyText.trim(), parentId, replyImages);
       if (res.comment) {
         setComments((prev) => [...prev, res.comment]);
         setReplyText("");
+        setReplyImages([]);
         setReplyingToId(null);
         toast.success(dict.communityPage.commentSuccess);
       }
@@ -213,6 +219,7 @@ export default function CommunityPostDetailPage() {
                 <div className="prose prose-slate max-w-none text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">
                   {(detail.post.content || "").replace(/\\n/g, "\n")}
                 </div>
+                <ImageGrid urls={detail.post.imageUrls} />
 
                 <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
                   <button
@@ -283,14 +290,15 @@ export default function CommunityPostDetailPage() {
                 <form onSubmit={handleCommentSubmit} className="space-y-3">
                   <textarea
                     rows={3}
-                    required
+                    required={!commentImages.length}
                     maxLength={COMMENT_MAX_CHARS}
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
                     placeholder={dict.communityPage.commentPlaceholder}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs outline-hidden focus:border-sky-500 focus:bg-white"
                   />
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <ImagePicker urls={commentImages} max={4} onChange={setCommentImages} />
                     <button
                       type="submit"
                       disabled={submitting}
@@ -332,6 +340,8 @@ export default function CommunityPostDetailPage() {
                             ? dict.communityPage.roleAdmin
                             : item.authorRole === "GARAGE"
                             ? dict.communityPage.roleGarage
+                            : item.authorRole === "SELLER"
+                            ? dict.communityPage.roleSeller
                             : dict.communityPage.roleCustomer;
                         return (
                           <div
@@ -359,6 +369,7 @@ export default function CommunityPostDetailPage() {
                               </span>
                             </div>
                             <p className="text-slate-700 leading-relaxed break-words whitespace-pre-line">{item.content}</p>
+                            <ImageGrid urls={item.imageUrls} />
                             <div className="flex items-center gap-3 pt-1">
                               <button
                                 type="button"
@@ -396,17 +407,18 @@ export default function CommunityPostDetailPage() {
                           {replyingToId === c.id && user && (
                             <form
                               onSubmit={(e) => handleReplySubmit(e, c.id)}
-                              className="ml-6 pl-4 border-l border-slate-200 flex items-center gap-2"
+                              className="ml-6 pl-4 border-l border-slate-200 flex flex-wrap items-center gap-2"
                             >
                               <input
                                 type="text"
-                                required
+                                required={!replyImages.length}
                                 maxLength={COMMENT_MAX_CHARS}
                                 value={replyText}
                                 onChange={(e) => setReplyText(e.target.value)}
                                 placeholder={`${dict.communityPage.replyingTo} ${c.authorName}...`}
-                                className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-sky-600"
+                                className="min-w-0 flex-1 basis-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-sky-600"
                               />
+                              <ImagePicker urls={replyImages} max={4} onChange={setReplyImages} />
                               <button
                                 type="submit"
                                 disabled={replySubmitting}

@@ -16,6 +16,7 @@ export interface AdminUser {
   role: "ADMIN" | "SELLER" | "GARAGE" | "CUSTOMER";
   is_active: boolean;
   created_at: string;
+  activated?: boolean;
 }
 
 export interface ApiError {
@@ -216,6 +217,11 @@ export const adminMaintenanceApi = {
     const query = sp.toString() ? `?${sp.toString()}` : "";
     return request<{ milestones: MaintenanceMilestone[] }>(`/maintenance/milestones${query}`, { method: "GET" });
   },
+
+  updateMilestone: (id: string, payload: Partial<MaintenanceMilestone>) =>
+    request<{ milestone: MaintenanceMilestone }>(`/admin/maintenance/milestones/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
+
+  deleteMilestone: (id: string) => request<{ status: string }>(`/admin/maintenance/milestones/${id}`, { method: "DELETE" }),
 
   createMilestone: (payload: Partial<MaintenanceMilestone>) =>
     request<{ milestone: MaintenanceMilestone }>("/admin/maintenance/milestones", {
@@ -432,6 +438,10 @@ export interface SiteSettings {
   bank_account_name?: string;
   warranty_policies?: string[];
   feature_flags?: Record<string, boolean>;
+  sms_available?: boolean;
+  b2b_available?: boolean;
+  legal_links?: FooterLinkItem[];
+  legal_info?: Record<string, string>;
   updated_at: string;
 }
 
@@ -447,6 +457,8 @@ export const adminSettingsApi = {
 };
 
 export interface AdminProduct {
+  moderation_status?: "PENDING" | "APPROVED" | "REJECTED";
+  moderation_reason?: string;
   id: string;
   oem_number: string;
   sku: string;
@@ -502,6 +514,8 @@ export interface AdminOrder {
   paymentMethod: "VIETQR" | "COD" | string;
   status: "CHO_THANH_TOAN" | "DANG_XU_LY" | "DANG_GIAO_2H" | "HOAN_THANH" | "DA_HUY" | string;
   items: AdminOrderItem[];
+  transferReportedAt?: string;
+  platformSubsidy?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -612,6 +626,26 @@ export interface AuditLogItem {
   createdAt: string;
 }
 
+export interface ActivityEntry {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  status: string;
+  createdAt: string;
+  byAdmin?: boolean;
+}
+
+export const sellerActivityApi = {
+  getMine: (params: { page: number; action: string; from: string; to: string }) => {
+    const sp = new URLSearchParams({ page: String(params.page), action: params.action, from: params.from, to: params.to });
+    return request<{ items: ActivityEntry[]; total: number; page: number; limit: number; totalPages: number }>(
+      `/seller/activity?${sp.toString()}`,
+      { method: "GET" },
+    );
+  },
+};
+
 export const adminAuditApi = {
   getLogs: (params?: {
     page?: number;
@@ -620,6 +654,8 @@ export const adminAuditApi = {
     role?: string;
     entityType?: string;
     search?: string;
+    from?: string;
+    to?: string;
   }) => {
     const sp = new URLSearchParams();
     if (params?.page) sp.set("page", String(params.page));
@@ -628,6 +664,8 @@ export const adminAuditApi = {
     if (params?.role) sp.set("role", params.role);
     if (params?.entityType) sp.set("entityType", params.entityType);
     if (params?.search) sp.set("search", params.search);
+    if (params?.from) sp.set("from", params.from);
+    if (params?.to) sp.set("to", params.to);
     const q = sp.toString() ? `?${sp.toString()}` : "";
     return request<{
       items: AuditLogItem[];
@@ -770,15 +808,16 @@ export interface ImportProductRow {
   grade: string;
   retail_price: number;
   wholesale_price: number;
-  stock_quantity: number;
+  stock_quantity?: number;
   warehouse_location: string;
-  warranty_months: number;
+  warranty_months?: number;
 }
 
 export interface ImportProductsResult {
+  updated_rows: number[];
   created: number;
   updated: number;
-  errors: { row: number; sku: string; message: string }[];
+  errors: { row: number; sku: string; code: string; message: string }[];
 }
 
 export const adminInventoryApi = {
@@ -803,10 +842,10 @@ export const adminInventoryApi = {
       body: JSON.stringify(payload),
     }),
 
-  importProducts: (rows: ImportProductRow[]) =>
+  importProducts: (rows: ImportProductRow[], dryRun = false) =>
     request<ImportProductsResult>("/admin/products/import", {
       method: "POST",
-      body: JSON.stringify({ rows }),
+      body: JSON.stringify({ rows, dry_run: dryRun }),
     }),
 
   updateProduct: (id: string, payload: Partial<AdminProduct>) =>
@@ -994,6 +1033,7 @@ export interface CommunityPost {
   viewsCount: number;
   likesCount: number;
   commentCount: number;
+  imageUrls?: string[];
   isPublished: boolean;
   createdAt: string;
   updatedAt: string;
@@ -1006,6 +1046,7 @@ export interface PostComment {
   authorName: string;
   authorRole: string;
   content: string;
+  imageUrls?: string[];
   isHidden: boolean;
   createdAt: string;
 }
@@ -1080,6 +1121,7 @@ export interface AdminManagedUser {
   phone?: string;
   role: "ADMIN" | "SELLER" | "GARAGE" | "CUSTOMER";
   is_active: boolean;
+  activated?: boolean;
   partner_code?: string;
   partner_status?: string;
   created_at: string;
@@ -1087,12 +1129,13 @@ export interface AdminManagedUser {
 }
 
 export const adminUsersApi = {
-  list: (params?: { page?: number; limit?: number; role?: string; status?: string; search?: string }) => {
+  list: (params?: { page?: number; limit?: number; role?: string; status?: string; activation?: string; search?: string }) => {
     const sp = new URLSearchParams();
     if (params?.page) sp.set("page", String(params.page));
     if (params?.limit) sp.set("limit", String(params.limit));
     if (params?.role) sp.set("role", params.role);
     if (params?.status) sp.set("status", params.status);
+    if (params?.activation) sp.set("activation", params.activation);
     if (params?.search) sp.set("search", params.search);
     const q = sp.toString() ? `?${sp.toString()}` : "";
     return request<{ items: AdminManagedUser[]; total: number; page: number; limit: number; totalPages: number }>(
@@ -1110,6 +1153,8 @@ export const adminUsersApi = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+  setActivation: (id: string, activated: boolean) =>
+    request<{ status: string }>(`/admin/users/${id}/activation`, { method: "PATCH", body: JSON.stringify({ activated }) }),
   resetPassword: (id: string, newPassword: string) =>
     request<{ status: string }>(`/admin/users/${id}/reset-password`, {
       method: "POST",

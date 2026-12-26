@@ -73,9 +73,9 @@ func (r *Repository) CreateForOrder(ctx context.Context, orderID uuid.UUID) erro
 			GREATEST(1, oi.quantity),
 			COALESCE(NULLIF(pt.warranty_months, 0), NULLIF(p.warranty_months, 0), 12),
 			'ACTIVE',
-			o.created_at,
-			o.created_at + make_interval(months => COALESCE(NULLIF(pt.warranty_months, 0), NULLIF(p.warranty_months, 0), 12)),
-			o.created_at,
+			NOW(),
+			NOW() + make_interval(months => COALESCE(NULLIF(pt.warranty_months, 0), NULLIF(p.warranty_months, 0), 12)),
+			NOW(),
 			NOW()
 		FROM order_items oi
 		JOIN orders o ON o.id = oi.order_id
@@ -228,7 +228,9 @@ func (r *Repository) CreateClaim(ctx context.Context, w *Warranty, userID uuid.U
 	if err != nil {
 		id = uuid.New()
 	}
-	short := strings.ToUpper(strings.ReplaceAll(id.String(), "-", ""))[:6]
+	// The tail of a v7 id is random; its head is a timestamp that repeats for hours.
+	hex := strings.ReplaceAll(id.String(), "-", "")
+	short := strings.ToUpper(hex[len(hex)-8:])
 	rmaCode := fmt.Sprintf("RMA-%s-%s", time.Now().UTC().Format("20060102"), short)
 
 	media := in.MediaURLs

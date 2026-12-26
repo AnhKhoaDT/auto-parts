@@ -26,6 +26,8 @@ export interface UserOrder {
   customerName?: string;
   phone?: string;
   address?: string;
+  paymentExpiresAt?: string;
+  transferReportedAt?: string;
   status?: "DANG_XU_LY" | "DANG_GIAO_2H" | "HOAN_THANH" | "CHO_THANH_TOAN" | "DA_HUY";
 }
 
@@ -116,13 +118,23 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
               <span className="text-xs font-bold text-slate-900">
                 {dict.hoSoPage.totalPayment} <strong className="text-sky-600 text-sm">{formatVND(ord.totalAmount)}</strong>
               </span>
-              <Link
-                href={`/bao-hanh?code=${ord.orderCode}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition"
-              >
-                <QrCode className="h-3.5 w-3.5 text-sky-600" />
-                <span>{dict.hoSoPage.viewWarrantyQr}</span>
-              </Link>
+              {ord.status === "CHO_THANH_TOAN" && ord.paymentMethod === "VIETQR" && !ord.transferReportedAt && (
+                <Link
+                  href="/don-hang"
+                  className="inline-flex items-center min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition"
+                >
+                  {dict.ordersPage.payNow}
+                </Link>
+              )}
+              {ord.status === "HOAN_THANH" && (
+                <Link
+                  href={`/bao-hanh?code=${ord.orderCode}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition"
+                >
+                  <QrCode className="h-3.5 w-3.5 text-sky-600" />
+                  <span>{dict.hoSoPage.viewWarrantyQr}</span>
+                </Link>
+              )}
             </div>
           </div>
         ))}

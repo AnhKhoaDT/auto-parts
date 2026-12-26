@@ -1,5 +1,6 @@
 "use client";
 
+import { useB2B } from "@/features/settings/useB2B";
 import { FEATURE_FLAGS } from "@/lib/featureFlags";
 import {
   Car,
@@ -23,6 +24,8 @@ import {
   FileText,
   Store,
   Star,
+  Newspaper,
+  History,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { AdminUser } from "@/lib/api";
@@ -50,6 +53,8 @@ export type AdminTab =
   | "seller-orders"
   | "seller-chat"
   | "seller-profile"
+  | "seller-posts"
+  | "seller-activity"
   | "reviews"
   | "seller-coupons";
 
@@ -85,8 +90,9 @@ export default function AdminSidebar({
   onCloseMobile,
   featureFlags,
 }: AdminSidebarProps) {
-  const showQuotes = FEATURE_FLAGS.b2bWholesale && featureFlags?.b2b_fast_quote !== false;
-  const showB2b = FEATURE_FLAGS.b2bWholesale && featureFlags?.b2b_garage !== false;
+  const b2bAvailable = useB2B();
+  const showQuotes = b2bAvailable && featureFlags?.b2b_fast_quote !== false;
+  const showB2b = b2bAvailable && featureFlags?.b2b_garage !== false;
   const showSellers = FEATURE_FLAGS.sellerMarketplace;
   const isSeller = admin.role === "SELLER";
   const sellerNavGroups = [
@@ -98,13 +104,17 @@ export default function AdminSidebar({
         { key: "inventory" as AdminTab, label: dict.sellerPortal.navProducts, icon: Boxes, badge: null },
         { key: "vehicles" as AdminTab, label: dict.shopProfile.navFitment, icon: Car, badge: null },
         { key: "categories" as AdminTab, label: dict.shopProfile.navCategories, icon: Layers, badge: null },
-        { key: "seller-orders" as AdminTab, label: dict.sellerPortal.navOrders, icon: ClipboardCheck, badge: null },
+        { key: "seller-orders" as AdminTab, label: dict.sellerPortal.navOrders, icon: ClipboardCheck, badge: pendingOrdersCount > 0 ? pendingOrdersCount : null },
         { key: "warranty" as AdminTab, label: dict.shopProfile.navWarranty, icon: ShieldCheck, badge: null },
         { key: "seller-chat" as AdminTab, label: dict.sellerPortal.navChat, icon: MessageCircle, badge: null },
         { key: "seller-coupons" as AdminTab, label: dict.sellerPortal.navCoupons, icon: Ticket, badge: null },
         { key: "reviews" as AdminTab, label: dict.reviews.title, icon: Star, badge: null },
+        ...(featureFlags?.forum === true
+          ? [{ key: "seller-posts" as AdminTab, label: dict.shopPosts.title, icon: Newspaper, badge: null }]
+          : []),
         { key: "seller-profile" as AdminTab, label: dict.shopProfile.title, icon: Store, badge: null },
         { key: "notifications" as AdminTab, label: dict.nav.notifications, icon: Bell, badge: null },
+        { key: "seller-activity" as AdminTab, label: dict.activity.tab, icon: History, badge: null },
       ],
     },
   ];

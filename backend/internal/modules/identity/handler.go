@@ -64,6 +64,10 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 	r.Group(func(protected chi.Router) {
 		protected.Use(authMiddleware)
 		protected.Get("/me", h.Me)
+		protected.Patch("/me", h.UpdateMe)
+		protected.With(authLimiter).Delete("/me", h.DeleteMe)
+		protected.With(authLimiter).Post("/change-password", h.ChangePassword)
+		h.phoneRoutes(protected)
 	})
 }
 
@@ -88,6 +92,7 @@ func (h *Handler) RegisterAdminUserRoutes(r chi.Router, authMiddleware func(http
 		admin.Post("/users", h.AdminCreateUser)
 		admin.Patch("/users/{id}", h.AdminUpdateUser)
 		admin.Post("/users/{id}/reset-password", h.AdminResetPassword)
+		admin.Patch("/users/{id}/activation", h.AdminSetActivation)
 		admin.Get("/users/otps", h.AdminListResetOTPs)
 		admin.Post("/users/otps/resend", h.AdminResendResetOTP)
 		admin.Post("/users/otps/support", h.AdminIssueSupportOTP)
@@ -104,7 +109,7 @@ func (h *Handler) AdminListUsers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, _ := strconv.Atoi(q.Get("page"))
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	res, err := h.svc.ListUsers(r.Context(), q.Get("role"), q.Get("status"), q.Get("search"), page, limit)
+	res, err := h.svc.ListUsers(r.Context(), q.Get("role"), q.Get("status"), q.Get("activation"), q.Get("search"), page, limit)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load users")
 		return
@@ -188,11 +193,47 @@ func (h *Handler) AdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
-			Action: "USER_UPDATE", EntityType: "USER", EntityID: updated.ID.String(),
+			Action: "USER_UPDATE", EntityType: "USER", EntityID: updated.ID.String(), SubjectUserID: &updated.ID,
 			Description: "Updated user " + updated.Email, IPAddress: r.RemoteAddr, Status: "SUCCESS",
 		})
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"user": updated})
+}
+
+// AdminSetActivation activates or revokes an account by hand.
+func (h *Handler) AdminSetActivation(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	targetID, err := uuid.Parse(chi.URLParam(r, "id"))
+	var in struct {
+		Activated *bool `json:"activated"`
+	}
+	if err != nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in) != nil || in.Activated == nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid request")
+		return
+	}
+	if err := h.svc.SetActivation(r.Context(), targetID, *in.Activated); err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "User not found")
+			return
+		}
+		slog.Error("set activation", "error", err)
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update activation")
+		return
+	}
+	action := "USER_DEACTIVATE"
+	if *in.Activated {
+		action = "USER_ACTIVATE"
+	}
+	h.audit.Log(audit.CreateLogInput{
+		ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
+		Action: action, EntityType: "USER", EntityID: targetID.String(), SubjectUserID: &targetID,
+		Description: action + " " + targetID.String(), IPAddress: r.RemoteAddr,
+	})
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 // AdminResetPassword sets a new password for a user account.
@@ -227,7 +268,7 @@ func (h *Handler) AdminResetPassword(w http.ResponseWriter, r *http.Request) {
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
-			Action: "USER_RESET_PASSWORD", EntityType: "USER", EntityID: targetID.String(),
+			Action: "USER_RESET_PASSWORD", EntityType: "USER", EntityID: targetID.String(), SubjectUserID: &targetID,
 			Description: "Reset password for user " + targetID.String(), IPAddress: r.RemoteAddr, Status: "SUCCESS",
 		})
 	}
@@ -250,7 +291,7 @@ func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if h.audit != nil {
 			h.audit.Log(audit.CreateLogInput{
-				ActorEmail: in.Email, ActorRole: "ADMIN", Action: "AUTH_ADMIN_LOGIN",
+				ActorID: h.accountID(r.Context(), in.Email), ActorEmail: in.Email, ActorRole: "ADMIN", Action: "AUTH_ADMIN_LOGIN",
 				EntityType: "USER", Description: "Admin login failed: " + in.Email,
 				IPAddress: r.RemoteAddr, Status: "FAILED",
 			})
@@ -290,6 +331,8 @@ func (h *Handler) RegisterSellerAuthRoutes(r chi.Router, authMiddleware func(htt
 	r.Post("/refresh", h.SellerRefresh)
 	r.Post("/logout", h.SellerLogout)
 	r.With(authMiddleware).Get("/me", h.Me)
+	r.With(limiter, authMiddleware).Post("/change-password", h.ChangePassword)
+	h.phoneRoutes(r.With(authMiddleware))
 }
 
 // SellerLogin signs in any account that owns an approved shop.
@@ -301,13 +344,33 @@ func (h *Handler) SellerLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := h.svc.Authenticate(r.Context(), in)
 	if err != nil {
+		h.auditSellerLogin(r, h.accountID(r.Context(), in.Email), in.Email, "FAILED")
 		httpx.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Incorrect email or password")
 		return
 	}
 	if !h.requireApprovedShop(w, r, u.ID) {
 		return
 	}
-	h.startPortalSession(w, r, u, authz.AudienceSeller)
+	if h.startPortalSession(w, r, u, authz.AudienceSeller) {
+		h.auditSellerLogin(r, &u.ID, u.Email, "SUCCESS")
+	}
+}
+
+// accountID links a failed sign-in to its account; unknown emails stay anonymous.
+func (h *Handler) accountID(ctx context.Context, email string) *uuid.UUID {
+	u, err := h.svc.UserByEmail(ctx, email)
+	if err != nil {
+		return nil
+	}
+	return &u.ID
+}
+
+func (h *Handler) auditSellerLogin(r *http.Request, userID *uuid.UUID, email, status string) {
+	h.audit.Log(audit.CreateLogInput{
+		ActorID: userID, ActorEmail: email, ActorRole: string(RoleSeller),
+		Action: "AUTH_SELLER_LOGIN", EntityType: "USER",
+		Description: "Seller Center sign-in: " + email, IPAddress: r.RemoteAddr, Status: status,
+	})
 }
 
 // Status is only revealed after the password check, so it leaks nothing about other accounts.
@@ -374,12 +437,6 @@ func (h *Handler) AdminLogout(w http.ResponseWriter, r *http.Request) {
 	if !h.endSession(w, r, authz.AudienceAdmin) {
 		return
 	}
-	if h.audit != nil {
-		h.audit.Log(audit.CreateLogInput{
-			ActorRole: "ADMIN", Action: "AUTH_ADMIN_LOGOUT", EntityType: "USER",
-			Description: "Admin signed out from portal", IPAddress: r.RemoteAddr, Status: "SUCCESS",
-		})
-	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"status": "logged_out"})
 }
 
@@ -403,6 +460,10 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, ErrInvalidInput) {
 			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+			return
+		}
+		if errors.Is(err, ErrConsentRequired) {
+			httpx.Error(w, http.StatusBadRequest, "ERR_CONSENT_REQUIRED", err.Error())
 			return
 		}
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL", "Could not complete registration")
@@ -438,7 +499,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if h.audit != nil {
 			h.audit.Log(audit.CreateLogInput{
-				ActorEmail: in.Email, ActorRole: "CUSTOMER", Action: "AUTH_LOGIN",
+				ActorID: h.accountID(r.Context(), in.Email), ActorEmail: in.Email, ActorRole: "CUSTOMER", Action: "AUTH_LOGIN",
 				EntityType: "USER", Description: "Customer login failed: " + in.Email,
 				IPAddress: r.RemoteAddr, Status: "FAILED",
 			})
@@ -496,12 +557,6 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	if !h.endSession(w, r, authz.AudienceWeb) {
 		return
-	}
-	if h.audit != nil {
-		h.audit.Log(audit.CreateLogInput{
-			ActorRole: "CUSTOMER", Action: "AUTH_LOGOUT", EntityType: "USER",
-			Description: "User signed out", IPAddress: r.RemoteAddr, Status: "SUCCESS",
-		})
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"status": "logged_out"})
 }
@@ -571,6 +626,7 @@ func (h *Handler) AdminResendResetOTP(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed JSON body")
 		return
 	}
+	h.auditOTP(r, actor, "USER_OTP_RESEND", body.Email, "SUCCESS")
 	rec, code, err := h.svc.IssuePasswordResetOTP(r.Context(), body.Email, "ADMIN_RESEND")
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_EMAIL", err.Error())
@@ -581,6 +637,10 @@ func (h *Handler) AdminResendResetOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.mailer == nil || !h.mailer.IsConfigured() {
+		if h.environment != "development" {
+			httpx.Error(w, http.StatusServiceUnavailable, "ERR_EMAIL_NOT_CONFIGURED", "Email is not configured")
+			return
+		}
 		_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "DEV_FALLBACK", nil)
 		httpx.JSON(w, http.StatusOK, map[string]any{"sent": false, "dev_otp": code, "expires_at": rec.ExpiresAt})
 		return
@@ -610,6 +670,11 @@ func (h *Handler) AdminIssueSupportOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec, code, err := h.svc.IssuePasswordResetOTP(r.Context(), body.Email, "ADMIN_SUPPORT")
+	if errors.Is(err, ErrOTPTargetAdmin) {
+		h.auditOTP(r, actor, "USER_SUPPORT_OTP", body.Email, "FAILED")
+		httpx.Error(w, http.StatusForbidden, "ERR_OTP_ADMIN_TARGET", err.Error())
+		return
+	}
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_EMAIL", err.Error())
 		return
@@ -618,11 +683,23 @@ func (h *Handler) AdminIssueSupportOTP(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "Active account not found for email")
 		return
 	}
+	h.auditOTP(r, actor, "USER_SUPPORT_OTP", rec.Email, "SUCCESS")
 	_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "SUPPORT_MANUAL", nil)
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"otp":        code,
 		"email":      rec.Email,
 		"expires_at": rec.ExpiresAt,
+	})
+}
+
+func (h *Handler) auditOTP(r *http.Request, actor authz.Actor, action, email, status string) {
+	if h.audit == nil {
+		return
+	}
+	h.audit.Log(audit.CreateLogInput{
+		ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
+		Action: action, EntityType: "USER", EntityID: email, SubjectUserID: h.accountID(r.Context(), email),
+		Description: "Password reset code requested for " + email, IPAddress: r.RemoteAddr, Status: status,
 	})
 }
 
@@ -647,6 +724,15 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to reset password")
 		}
 		return
+	}
+	if u, err := h.svc.UserByEmail(r.Context(), body.Email); err != nil {
+		slog.Warn("audit password reset", "error", err)
+	} else {
+		h.audit.Log(audit.CreateLogInput{
+			ActorID: &u.ID, ActorEmail: u.Email, ActorRole: string(u.Role),
+			Action: "AUTH_PASSWORD_RESET", EntityType: "USER", EntityID: u.ID.String(),
+			Description: "Password reset by emailed code", IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		})
 	}
 	httpx.JSON(w, http.StatusOK, map[string]bool{"reset": true})
 }

@@ -26,7 +26,7 @@ export interface AISearchResponse {
 
 export async function searchPartsWithAI(
   query: string,
-  vehicleId?: string
+  vehicle?: string
 ): Promise<AISearchResponse> {
   const res = await authFetch(`${getApiUrl()}/search/ai`, {
     method: "POST",
@@ -34,7 +34,7 @@ export async function searchPartsWithAI(
     credentials: "include",
     body: JSON.stringify({
       query,
-      ...(vehicleId ? { vehicle_id: vehicleId } : {}),
+      ...(vehicle ? { vehicle } : {}),
     }),
   });
   if (!res.ok) {

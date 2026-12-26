@@ -24,6 +24,9 @@ import (
 type Handler struct {
 	repo  *Repository
 	audit *audit.Service
+
+	imagePrefixes []string
+	forumEnabled  ForumEnabledFunc
 }
 
 // NewHandler creates a community HTTP handler.
@@ -33,14 +36,14 @@ func NewHandler(repo *Repository, auditSvc *audit.Service) *Handler {
 
 // RegisterRoutes mounts public reading and authenticated commenting routes under /api/v1.
 func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware, optionalAuthMiddleware func(http.Handler) http.Handler) {
-	r.Get("/posts", h.ListPublicPosts)
-	r.Get("/posts/{slug}", h.GetPublicPost)
-	r.With(optionalAuthMiddleware).Post("/posts/{slug}/like", h.LikePost)
-	r.With(optionalAuthMiddleware).Post("/comments/{id}/like", h.LikeComment)
+	r.With(h.whenForumOpen).Get("/posts", h.ListPublicPosts)
+	r.With(h.whenForumOpen).Get("/posts/{slug}", h.GetPublicPost)
+	r.With(h.whenForumOpen, optionalAuthMiddleware).Post("/posts/{slug}/like", h.LikePost)
+	r.With(h.whenForumOpen, optionalAuthMiddleware).Post("/comments/{id}/like", h.LikeComment)
 
 	commentLimiter := httpx.RateLimit(20, time.Minute)
 	r.Group(func(auth chi.Router) {
-		auth.Use(authMiddleware)
+		auth.Use(h.whenForumOpen, authMiddleware)
 		auth.With(commentLimiter).Post("/posts/{slug}/comments", h.CreateComment)
 	})
 }
@@ -181,7 +184,7 @@ func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request) {
 	}
 	rawContent := strings.TrimSpace(in.Content)
 	cleanContent := html.EscapeString(rawContent)
-	if rawContent == "" || utf8.RuneCountInString(rawContent) > 1500 {
+	if (rawContent == "" && len(in.ImageURLs) == 0) || utf8.RuneCountInString(rawContent) > 1500 || !h.validImages(in.ImageURLs, maxCommentImages) {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_COMMENT", "Comment must be between 1 and 1500 characters")
 		return
 	}
@@ -201,7 +204,7 @@ func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	slug := chi.URLParam(r, "slug")
-	comment, err := h.repo.CreateComment(r.Context(), slug, actor.ID, authorName, actor.Role, cleanContent, in.ParentID)
+	comment, err := h.repo.CreateComment(r.Context(), slug, actor.ID, authorName, actor.Role, cleanContent, in.ParentID, in.ImageURLs)
 	if err != nil {
 		if errors.Is(err, ErrPostNotFound) {
 			httpx.Error(w, http.StatusNotFound, "POST_NOT_FOUND", "Article not found")
@@ -214,7 +217,7 @@ func (h *Handler) CreateComment(w http.ResponseWriter, r *http.Request) {
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
-			Action: "POST_COMMENT_CREATE", EntityType: "SYSTEM", EntityID: slug,
+			Action: "POST_COMMENT_CREATE", EntityType: "POST", EntityID: slug,
 			Description: "Commented on article " + slug, IPAddress: r.RemoteAddr, Status: "SUCCESS",
 		})
 	}
@@ -266,7 +269,7 @@ func (h *Handler) AdminCreatePost(w http.ResponseWriter, r *http.Request) {
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
-			Action: "POST_CREATE", EntityType: "SYSTEM", EntityID: created.Slug,
+			Action: "POST_CREATE", EntityType: "POST", EntityID: created.Slug,
 			Description: "Created article " + created.Title, IPAddress: r.RemoteAddr, Status: "SUCCESS",
 		})
 	}
@@ -302,7 +305,7 @@ func (h *Handler) AdminUpdatePost(w http.ResponseWriter, r *http.Request) {
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
-			Action: "POST_UPDATE", EntityType: "SYSTEM", EntityID: updated.Slug,
+			Action: "POST_UPDATE", EntityType: "POST", EntityID: updated.Slug,
 			Description: "Updated article " + updated.Title, IPAddress: r.RemoteAddr, Status: "SUCCESS",
 		})
 	}
@@ -328,7 +331,7 @@ func (h *Handler) AdminDeletePost(w http.ResponseWriter, r *http.Request) {
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
-			Action: "POST_DELETE", EntityType: "SYSTEM", EntityID: id.String(),
+			Action: "POST_DELETE", EntityType: "POST", EntityID: id.String(),
 			Description: "Deleted article " + id.String(), IPAddress: r.RemoteAddr, Status: "SUCCESS",
 		})
 	}

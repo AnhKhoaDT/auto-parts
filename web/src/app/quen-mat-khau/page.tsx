@@ -3,10 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { KeyRound, ArrowRight, ChevronLeft, CheckCircle2, AlertCircle } from "lucide-react";
+import { toast } from "@/components/ui/ToastProvider";
 import { getDictionary } from "@/lib/i18n";
 import { authApi } from "@/lib/api";
 import { authErrorMessage } from "@/features/auth/authErrors";
 import AuthShowcase from "@/features/auth/AuthShowcase";
+import OtpField from "@/features/auth/OtpField";
 
 // QuenMatKhauPage handles 2-step OTP password recovery at /quen-mat-khau.
 export default function QuenMatKhauPage() {
@@ -21,17 +23,27 @@ export default function QuenMatKhauPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const handleResendOtp = async () => {
+    if (await sendOtp()) toast.success(fm.resent);
+  };
+
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
+    await sendOtp();
+  };
+
+  const sendOtp = async (): Promise<boolean> => {
+    if (!email.trim()) return false;
     setSubmitting(true);
     setErrorMsg("");
     try {
       const res = await authApi.forgotPassword(email.trim());
       setDevOtp(res.dev_otp ?? null);
       setStep("VERIFY");
+      return true;
     } catch (err) {
       setErrorMsg(authErrorMessage(err, dict.auth.errors));
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -119,22 +131,7 @@ export default function QuenMatKhauPage() {
                 )}
               </div>
 
-              <div>
-                <label htmlFor="field-1" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
-                  {fm.otpLabel}
-                </label>
-                <input id="field-1"
-                  type="text"
-                  required
-                  maxLength={6}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                  placeholder={fm.otpPlaceholder}
-                  className="w-full min-h-[46px] rounded-xl bg-slate-950 border border-slate-700 px-4 text-sm font-mono tracking-widest text-white placeholder-slate-400 focus:outline-none focus:border-sky-500"
-                />
-              </div>
+              <OtpField label={fm.otpLabel} value={otp} onChange={setOtp} />
 
               <div>
                 <label htmlFor="field-2" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
@@ -161,6 +158,14 @@ export default function QuenMatKhauPage() {
                 <span>{fm.resetBtn}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
+              <div className="flex justify-between text-xs font-bold text-sky-400">
+                <button type="button" disabled={submitting} onClick={handleResendOtp} className="min-h-[44px] disabled:opacity-60">
+                  {fm.resendBtn}
+                </button>
+                <button type="button" onClick={() => { setStep("REQUEST"); setOtp(""); setErrorMsg(""); }} className="min-h-[44px]">
+                  {fm.changeEmailBtn}
+                </button>
+              </div>
             </form>
           ) : (
             <form onSubmit={handleRequestOtp} className="space-y-4">

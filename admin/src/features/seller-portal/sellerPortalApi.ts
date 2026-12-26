@@ -50,12 +50,33 @@ export interface SellerOrder {
   customer_name: string;
   phone: string;
   address: string;
+  vin_note: string;
   total_amount: number;
   shipping_fee: number;
+  discount_amount: number;
+  platform_subsidy: number;
   commission_amount: number;
   payment_method: string;
   status: string;
+  transfer_reported_at?: string;
+  items: { name: string; oem: string; quantity: number; price: number }[];
   created_at: string;
+}
+
+export interface SellerOrderQuery {
+  status?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface SellerOrderSummary {
+  total: number;
+  pending: number;
+  revenue: number;
+  commission: number;
 }
 
 export interface SellerCoupon {
@@ -125,7 +146,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(data?.error?.message || `HTTP ${res.status}`);
+    throw Object.assign(new Error(data?.error?.message || `HTTP ${res.status}`), { code: data?.error?.code });
   }
   return data as T;
 }
@@ -142,14 +163,18 @@ export const sellerPortalApi = {
     call<SellerProduct>(`/seller/products/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteProduct: (id: string) =>
     call<{ deleted: boolean }>(`/seller/products/${id}`, { method: "DELETE" }),
-  listOrders: (status?: string) =>
-    call<{ items: SellerOrder[] }>(
-      status && status !== "ALL" ? `/seller/orders?status=${encodeURIComponent(status)}` : "/seller/orders"
-    ),
-  updateOrderStatus: (code: string, status: string) =>
+  listOrders: (query: SellerOrderQuery = {}) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (value && value !== "ALL") params.set(key, String(value));
+    }
+    return call<{ items: SellerOrder[]; total: number; page: number; limit: number }>(`/seller/orders?${params}`);
+  },
+  orderSummary: () => call<SellerOrderSummary>("/seller/orders/summary"),
+  updateOrderStatus: (code: string, status: string, reason?: string) =>
     call<SellerOrder>(`/seller/orders/${encodeURIComponent(code)}/status`, {
       method: "PATCH",
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, reason }),
     }),
   listCoupons: () => call<{ items: SellerCoupon[] }>("/seller/coupons"),
   createCoupon: (body: UpsertSellerCouponPayload) =>

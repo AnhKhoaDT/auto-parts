@@ -1,4 +1,5 @@
 "use client";
+import { useB2B } from "@/features/settings/useB2B";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/api";
 import { toast } from "@/components/ui/ToastProvider";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
+import { apiErrorMessage } from "../inventory/apiErrorMessage";
 import type { InventoryPart } from "./FitmentMatrixTable";
 
 interface AddPartModalProps {
@@ -25,6 +27,7 @@ const inputCls = "w-full h-9 px-3 rounded-lg border border-slate-300 bg-white";
 
 // AddPartModal creates a real catalog product through the admin API.
 export default function AddPartModal({ dict, isOpen, onClose, onCreated }: AddPartModalProps) {
+  const b2b = useB2B();
   const t = dict.fitment.addForm;
   const [brands, setBrands] = useState<AdminBrand[]>([]);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
@@ -75,8 +78,8 @@ export default function AddPartModal({ dict, isOpen, onClose, onCreated }: AddPa
       setName("");
       onCreated?.();
       onClose();
-    } catch {
-      toast.error(t.createError);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, dict.inventory.apiErrors, t.createError));
     } finally {
       setSaving(false);
     }
@@ -141,10 +144,12 @@ export default function AddPartModal({ dict, isOpen, onClose, onCreated }: AddPa
               <span className="block mb-1">{t.retail}</span>
               <input type="number" min={0} step={1000} value={retail} onChange={(e) => setRetail(e.target.value)} className={inputCls} />
             </label>
+            {b2b && (
             <label className="block font-bold text-slate-700">
               <span className="block mb-1">{t.wholesale}</span>
               <input type="number" min={0} step={1000} value={wholesale} onChange={(e) => setWholesale(e.target.value)} className={inputCls} />
             </label>
+            )}
           </div>
           <div className="pt-3 border-t border-slate-100 flex gap-2">
             <button type="submit" disabled={saving} className="flex-1 min-h-[40px] rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs disabled:opacity-50 cursor-pointer">

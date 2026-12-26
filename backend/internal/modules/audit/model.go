@@ -34,6 +34,8 @@ type CreateLogInput struct {
 	Metadata    map[string]any
 	IPAddress   string
 	Status      string
+	// SubjectUserID is the account acted upon, when an admin changes someone else's data.
+	SubjectUserID *uuid.UUID
 }
 
 // ListFilter defines pagination and filtering criteria for audit log queries.
@@ -44,6 +46,9 @@ type ListFilter struct {
 	ActorRole  string
 	EntityType string
 	Search     string
+	ActorID    *uuid.UUID
+	From       *time.Time
+	To         *time.Time
 }
 
 // PaginatedAuditLogs wraps paginated audit entries with total metadata.

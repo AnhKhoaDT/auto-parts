@@ -18,6 +18,7 @@ export interface User {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  activated?: boolean;
 }
 
 export interface Category {
@@ -257,7 +258,10 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
   const body = await res.clone().json().catch(() => null);
   // INVALID_TOKEN means a cookie was sent; guests get UNAUTHORIZED and have nothing to rotate.
   if (body?.error?.code !== "INVALID_TOKEN" && !sessionFlag.get()) return res;
-  return (await performSilentRefresh()) === "ok" ? send() : res;
+  const refreshed = await performSilentRefresh();
+  // An unreachable refresh is a network failure, not proof that the session ended.
+  if (refreshed === "unreachable") throw new TypeError("network unreachable");
+  return refreshed === "ok" ? send() : res;
 }
 
 // openStream keeps a live feed: a 401 closes EventSource for good, so rotate the session and reconnect.
@@ -372,6 +376,7 @@ export const authApi = {
     full_name: string;
     phone?: string;
     role?: string;
+    accept_terms: boolean;
   }) =>
     request<{ user: User }>("/auth/register", {
       method: "POST",
@@ -424,6 +429,7 @@ export const catalogApi = {
     vehicle_id?: string;
     make?: string;
     model?: string;
+    year?: number;
     category?: string;
     brand?: string;
     search?: string;
@@ -434,6 +440,7 @@ export const catalogApi = {
     if (params?.vehicle_id) sp.set("vehicle_id", params.vehicle_id);
     if (params?.make) sp.set("make", params.make);
     if (params?.model) sp.set("model", params.model);
+    if (params?.year) sp.set("year", String(params.year));
     if (params?.category) sp.set("category", params.category);
     if (params?.brand) sp.set("brand", params.brand);
     if (params?.search) sp.set("search", params.search);
@@ -526,6 +533,12 @@ export const ordersApi = {
       body: JSON.stringify(payload),
     }),
 
+  reportTransfer: (code: string) =>
+    request<{ status: string }>(`/orders/${encodeURIComponent(code)}/transferred`, { method: "POST" }),
+
+  cancelMyOrder: (code: string) =>
+    request<{ status: string }>(`/orders/${encodeURIComponent(code)}/cancel`, { method: "POST" }),
+
   getMyOrders: () => request<{ orders: WebOrder[] }>("/orders/my", { method: "GET" }),
 
   getOrderByCode: (code: string) =>
@@ -606,6 +619,15 @@ export interface WebOrder {
   paymentMethod: string;
   status: string;
   paymentExpiresAt?: string;
+  transferReportedAt?: string;
+  shopName?: string;
+  bankCode?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankAccountName?: string;
+  groupCode?: string;
+  groupTotalAmount?: number;
+  subOrders?: WebOrder[];
   items: WebOrderItem[];
   createdAt: string;
   updatedAt: string;
@@ -629,6 +651,7 @@ export interface CreateOrderPayload {
     price: number;
   }[];
   vatInfo?: Record<string, unknown> | null;
+  idempotencyKey?: string;
 }
 
 export interface ValuePropItem {
@@ -668,6 +691,10 @@ export interface SiteSettings {
   bank_account_name?: string;
   warranty_policies?: string[];
   feature_flags?: Record<string, boolean>;
+  sms_available?: boolean;
+  b2b_available?: boolean;
+  legal_links?: FooterLinkItem[];
+  legal_info?: Record<string, string>;
   updated_at: string;
 }
 
@@ -700,6 +727,7 @@ export interface CommunityPost {
   likesCount: number;
   likedByMe?: boolean;
   commentCount: number;
+  imageUrls?: string[];
   isPublished: boolean;
   createdAt: string;
   updatedAt: string;
@@ -722,6 +750,7 @@ export interface PostComment {
   authorName: string;
   authorRole: string;
   content: string;
+  imageUrls?: string[];
   likesCount: number;
   likedByMe?: boolean;
   isHidden: boolean;
@@ -784,12 +813,33 @@ export const postsApi = {
     if (!res.ok) throw new Error("Failed to like post");
     return res.json() as Promise<{ likesCount: number; liked: boolean }>;
   },
-  addComment: async (slug: string, content: string, parentId?: string) => {
+  upload: async (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await authFetch(`${getApiUrl()}/posts/upload`, { method: "POST", credentials: "include", body: form });
+    if (!res.ok) throw new Error("Failed to upload image");
+    return ((await res.json()) as { url: string }).url;
+  },
+  create: async (input: { title: string; content: string; category: string; imageUrls: string[] }) => {
+    const res = await authFetch(`${getApiUrl()}/posts`, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(input) });
+    if (!res.ok) throw new Error("Failed to publish post");
+    return res.json() as Promise<{ slug: string }>;
+  },
+  mine: async () => {
+    const res = await authFetch(`${getApiUrl()}/posts/mine`, { cache: "no-store", credentials: "include" });
+    if (!res.ok) throw new Error("Failed to fetch your posts");
+    return res.json() as Promise<{ items: CommunityPost[] }>;
+  },
+  remove: async (id: string) => {
+    const res = await authFetch(`${getApiUrl()}/posts/mine/${id}`, { method: "DELETE", credentials: "include" });
+    if (!res.ok) throw new Error("Failed to delete post");
+  },
+  addComment: async (slug: string, content: string, parentId?: string, imageUrls: string[] = []) => {
     const res = await authFetch(`${getApiUrl()}/posts/${encodeURIComponent(slug)}/comments`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify(parentId ? { content, parentId } : { content }),
+      body: JSON.stringify({ content, parentId, imageUrls }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error?.message || "Failed to post comment");
@@ -1028,6 +1078,43 @@ export interface QuoteRequest {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface ActivityEntry {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  status: string;
+  createdAt: string;
+  byAdmin?: boolean;
+}
+
+export interface ActivityPage {
+  items: ActivityEntry[];
+  total: number;
+  page: number;
+  totalPages: number;
+}
+
+export const activityApi = {
+  getMine: (params: { page: number; action: string; from: string; to: string }) => {
+    const sp = new URLSearchParams({ page: String(params.page), action: params.action, from: params.from, to: params.to });
+    return request<ActivityPage>(`/auth/activity?${sp.toString()}`, { method: "GET" });
+  },
+};
+
+export const accountApi = {
+  requestPhoneCode: (phone: string) =>
+    request<{ sent: boolean; dev_otp?: string }>("/auth/phone/request-code", { method: "POST", body: JSON.stringify({ phone }) }),
+  verifyPhone: (phone: string, code: string) =>
+    request<{ status: string }>("/auth/phone/verify", { method: "POST", body: JSON.stringify({ phone, code }) }),
+  updateProfile: (payload: { full_name: string; phone: string }) =>
+    request<{ user: User }>("/auth/me", { method: "PATCH", body: JSON.stringify(payload) }),
+  changePassword: (payload: { current_password: string; new_password: string }) =>
+    request<{ status: string }>("/auth/change-password", { method: "POST", body: JSON.stringify(payload) }),
+  deleteAccount: (password: string) =>
+    request<{ status: string }>("/auth/me", { method: "DELETE", body: JSON.stringify({ password }) }),
+};
 
 export const quoteApi = {
   // Uses raw fetch so browser can set multipart boundary automatically

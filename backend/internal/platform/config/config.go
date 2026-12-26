@@ -1,10 +1,13 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
+
+	"autoparts-backend/internal/platform/otpsms"
 
 	"github.com/joho/godotenv"
 )
@@ -41,6 +44,8 @@ type Config struct {
 	SMTPUser                string
 	SMTPPass                string
 	SMTPFrom                string
+	SellerPortalURL         string
+	ESMS                    otpsms.Config
 }
 
 func envBool(key string, fallback bool) bool {
@@ -80,6 +85,28 @@ func envList(key string) []string {
 		}
 	}
 	return out
+}
+
+func allSet(keys ...string) bool {
+	for _, k := range keys {
+		if strings.TrimSpace(os.Getenv(k)) == "" {
+			return false
+		}
+	}
+	return true
+}
+
+// firstMissingService names the unconfigured dependency, or "" when mail and storage are ready.
+func firstMissingService() string {
+	if !allSet("SMTP_HOST", "SMTP_USER", "SMTP_PASS") {
+		return "SMTP_HOST, SMTP_USER and SMTP_PASS"
+	}
+	r2 := allSet("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_NAME", "R2_PUBLIC_BASE_URL")
+	cloudinary := allSet("CLOUDINARY_CLOUD_NAME") && (allSet("CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET") || allSet("CLOUDINARY_UPLOAD_PRESET"))
+	if !r2 && !cloudinary {
+		return "R2_* or CLOUDINARY_* storage"
+	}
+	return ""
 }
 
 // Load loads environment variables with fail-fast validation on missing keys.
@@ -131,6 +158,13 @@ func Load() (*Config, error) {
 		aiModel = "gemini-2.5-flash-lite"
 	}
 
+	// Without these a live shop silently loses OTP mail and uploads.
+	if env != "development" {
+		if missing := firstMissingService(); missing != "" {
+			return nil, fmt.Errorf("config: %s is required outside development", missing)
+		}
+	}
+
 	return &Config{
 		DatabaseURL:             dbURL,
 		RedisURL:                redisURL,
@@ -162,5 +196,15 @@ func Load() (*Config, error) {
 		SMTPUser:                os.Getenv("SMTP_USER"),
 		SMTPPass:                os.Getenv("SMTP_PASS"),
 		SMTPFrom:                os.Getenv("SMTP_FROM"),
+		SellerPortalURL:         cmp.Or(os.Getenv("SELLER_PORTAL_URL"), "http://localhost:3001"),
+		ESMS: otpsms.Config{
+			Channel:     os.Getenv("OTP_CHANNEL"), // empty means zns
+			APIKey:      os.Getenv("ESMS_API_KEY"),
+			SecretKey:   os.Getenv("ESMS_SECRET_KEY"),
+			Brandname:   os.Getenv("ESMS_BRANDNAME"),
+			SMSTemplate: os.Getenv("ESMS_SMS_TEMPLATE"),
+			ZaloOAID:    os.Getenv("ESMS_ZALO_OAID"),
+			ZNSTemplate: os.Getenv("ESMS_ZNS_TEMPLATE_ID"),
+		},
 	}, nil
 }

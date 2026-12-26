@@ -163,6 +163,14 @@ export default function PublicShopPage() {
                     </span>
                   </div>
 
+                  {seller.verified && (
+                    <p className="mt-2 text-xs text-slate-300 break-words">
+                      {s.legalSeller.replace("{name}", seller.legal_name ?? "").replace("{address}", seller.legal_address ?? "")}
+                    </p>
+                  )}
+                  {!seller.verified && !seller.is_platform_owned && (
+                    <p className="mt-2 text-xs font-semibold text-amber-300">{s.unverified}</p>
+                  )}
                   {seller.description && (
                     <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-200">
                       {seller.description}

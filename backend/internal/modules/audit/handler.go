@@ -52,6 +52,8 @@ func (h *Handler) AdminListAuditLogs(w http.ResponseWriter, r *http.Request) {
 		limit = 50
 	}
 
+	from, to := dateRange(q.Get("from"), q.Get("to"))
+
 	res, err := h.svc.List(r.Context(), ListFilter{
 		Page:       page,
 		Limit:      limit,
@@ -59,6 +61,8 @@ func (h *Handler) AdminListAuditLogs(w http.ResponseWriter, r *http.Request) {
 		ActorRole:  q.Get("role"),
 		EntityType: q.Get("entityType"),
 		Search:     q.Get("search"),
+		From:       from,
+		To:         to,
 	})
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not retrieve audit logs")

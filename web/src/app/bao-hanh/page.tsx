@@ -484,13 +484,15 @@ function WarrantyContent() {
             </ul>
             <div className="p-5 space-y-2">
               <p className="text-xs text-slate-500">{wp.supportHotlineLabel}</p>
-              <a
-                href={`tel:${(siteSettings?.hotline || wp.supportHotlineDefault).replace(/[^0-9+]/g, "")}`}
-                className="min-h-[44px] w-full px-4 rounded-[var(--radius-field)] border border-[var(--border)] bg-slate-50 hover:bg-slate-100 text-sm font-semibold text-[var(--foreground)] flex items-center justify-center gap-2 whitespace-nowrap transition"
-              >
-                <Phone className="h-4 w-4 text-sky-700 shrink-0" />
-                <span className="tabular-nums">{siteSettings?.hotline || wp.supportHotlineDefault}</span>
-              </a>
+              {siteSettings?.hotline && (
+                <a
+                  href={`tel:${siteSettings.hotline.replace(/[^0-9+]/g, "")}`}
+                  className="min-h-[44px] w-full px-4 rounded-[var(--radius-field)] border border-[var(--border)] bg-slate-50 hover:bg-slate-100 text-sm font-semibold text-[var(--foreground)] flex items-center justify-center gap-2 whitespace-nowrap transition"
+                >
+                  <Phone className="h-4 w-4 text-sky-700 shrink-0" />
+                  <span className="tabular-nums">{siteSettings.hotline}</span>
+                </a>
+              )}
               <p className="text-xs text-slate-500 tabular-nums">
                 {siteSettings?.working_hours || wp.supportHotlineHours}
               </p>

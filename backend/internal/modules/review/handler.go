@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/httpx"
 
@@ -15,11 +16,16 @@ import (
 )
 
 type Handler struct {
-	svc *Service
+	svc   *Service
+	audit *audit.Service
 }
 
-func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+func NewHandler(svc *Service, auditSvc ...*audit.Service) *Handler {
+	h := &Handler{svc: svc}
+	if len(auditSvc) > 0 {
+		h.audit = auditSvc[0]
+	}
+	return h
 }
 
 // RegisterRoutes mounts public review reading and signed-in review writing.
@@ -85,6 +91,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		fail(w, err)
 	default:
+		h.audit.Record(r, "REVIEW_CREATE", "REVIEW", "")
 		httpx.JSON(w, http.StatusCreated, map[string]string{"status": "created"})
 	}
 }

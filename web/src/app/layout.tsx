@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Be_Vietnam_Pro, Barlow_Condensed } from "next/font/google";
 import "./globals.css";
 import ToastProvider from "@/components/ui/ToastProvider";
+import ActivationGate from "@/features/auth/ActivationGate";
 import SupportChatWidget from "@/components/chat/SupportChatWidget";
 import { getApiUrl, SiteSettings } from "@/lib/api";
 
@@ -79,6 +80,7 @@ export default async function RootLayout({
         <ToastProvider>
           {children}
           <SupportChatWidget />
+          <ActivationGate />
         </ToastProvider>
       </body>
     </html>

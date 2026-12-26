@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/httpx"
 )
@@ -85,10 +86,28 @@ func (h *Handler) endSession(w http.ResponseWriter, r *http.Request, audience st
 	if err != nil || cookie.Value == "" {
 		return true
 	}
-	if err := h.svc.Logout(r.Context(), cookie.Value); err != nil {
+	u, err := h.svc.Logout(r.Context(), cookie.Value)
+	if err != nil {
 		slog.Error("revoke session", "audience", audience, "error", err)
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not end the session")
 		return false
 	}
+	if u != nil {
+		h.auditLogout(r, u, audience)
+	}
 	return true
+}
+
+func (h *Handler) auditLogout(r *http.Request, u *User, audience string) {
+	action, role := "AUTH_LOGOUT", string(u.Role)
+	switch audience {
+	case authz.AudienceSeller:
+		action, role = "AUTH_SELLER_LOGOUT", string(RoleSeller)
+	case authz.AudienceAdmin:
+		action = "AUTH_ADMIN_LOGOUT"
+	}
+	h.audit.Log(audit.CreateLogInput{
+		ActorID: &u.ID, ActorEmail: u.Email, ActorRole: role, Action: action, EntityType: "USER",
+		EntityID: u.ID.String(), Description: action + " " + u.Email, IPAddress: r.RemoteAddr,
+	})
 }

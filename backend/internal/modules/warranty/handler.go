@@ -28,7 +28,7 @@ func NewHandler(svc *Service) *Handler {
 func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware, optionalAuth func(http.Handler) http.Handler) {
 	warrantyLimiter := httpx.RateLimit(20, time.Minute)
 	r.With(optionalAuth, warrantyLimiter).Get("/warranties/lookup", h.Lookup)
-	r.With(warrantyLimiter).Post("/warranties/{code}/activate", h.Activate)
+	r.With(warrantyLimiter, optionalAuth).Post("/warranties/{code}/activate", h.Activate)
 	r.Group(func(cr chi.Router) {
 		cr.Use(authMiddleware)
 		cr.Get("/warranties/my", h.ListMyWarranties)
@@ -97,6 +97,7 @@ func (h *Handler) Activate(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "ACTIVATE_FAILED", err.Error())
 		return
 	}
+	h.svc.audit.Record(r, "WARRANTY_ACTIVATE", "WARRANTY", code)
 	httpx.JSON(w, http.StatusOK, map[string]any{"warranty": res})
 }
 
@@ -312,6 +313,7 @@ func (h *Handler) ResubmitClaim(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "RESUBMIT_FAILED", err.Error())
 		return
 	}
+	h.svc.audit.Record(r, "RMA_CLAIM_RESUBMITTED", "WARRANTY_CLAIM", rmaCode)
 	httpx.JSON(w, http.StatusOK, map[string]any{"claim": claim})
 }
 

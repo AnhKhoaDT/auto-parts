@@ -6,6 +6,7 @@ import { Package, ArrowRight, Sparkles } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { catalogApi } from "@/lib/api";
 import { FEATURE_FLAGS } from "@/lib/featureFlags";
+import { readActiveCarFilter } from "@/lib/carFilter";
 import { searchPartsWithAI, type AISearchResponse } from "@/lib/aiSearchApi";
 import AISearchResultsPanel from "@/features/search/AISearchResultsPanel";
 
@@ -103,7 +104,7 @@ export default function SearchAutocomplete({
     setAiOpen(true);
     setAiLoading(true);
     setAiError(false);
-    searchPartsWithAI(term)
+    searchPartsWithAI(term, readActiveCarFilter().filter)
       .then((res) => {
         if (aiReqIdRef.current !== reqId) return;
         setAiData(res);

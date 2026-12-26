@@ -19,11 +19,13 @@ import { getApiUrl, authFetch } from "@/lib/api";
 import type { getDictionary } from "@/lib/i18n";
 import { toast } from "@/components/ui/ToastProvider";
 import SellerFeeConfigPanel from "./SellerFeeConfigPanel";
+import FeeStatements from "./FeeStatements";
+import { PendingFees, SellerVerificationPanel, VerificationPolicyToggle } from "@/features/compliance/AdminCompliance";
 
 type SellerStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
 type StatusFilter = "ALL" | SellerStatus;
 type TargetStatus = "APPROVED" | "REJECTED" | "SUSPENDED";
-type SellerTab = "list" | "feeConfig";
+type SellerTab = "list" | "feeConfig" | "statements";
 type SellerFeeMode = "DEFAULT" | "PERCENT" | "MONTHLY_FIXED" | "FREE";
 
 interface Seller {
@@ -366,6 +368,11 @@ export default function SellersManager({ dict }: SellersManagerProps) {
   };
 
   const handleStatusChange = async (sellerId: string, status: TargetStatus) => {
+    let reason = "";
+    if (status !== "APPROVED") {
+      reason = window.prompt(status === "SUSPENDED" ? dict.compliance.suspendPrompt : dict.compliance.rejectPrompt)?.trim() ?? "";
+      if (!reason) return;
+    }
     setSavingStatusId(sellerId);
     try {
       const res = await authFetch(
@@ -374,7 +381,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({ status, reason }),
         }
       );
       if (!res.ok) {
@@ -610,10 +617,26 @@ export default function SellersManager({ dict }: SellersManagerProps) {
         >
           {dict.sellers.tabFeeConfig}
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("statements")}
+          className={`shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition cursor-pointer ${
+            activeTab === "statements"
+              ? "border-amber-500 text-slate-900"
+              : "border-transparent text-slate-500 hover:text-slate-900"
+          }`}
+        >
+          {dict.sellers.tabStatements}
+        </button>
       </div>
 
-      {activeTab === "feeConfig" ? (
-        <SellerFeeConfigPanel dict={dict} />
+      {activeTab === "statements" ? (
+        <FeeStatements admin />
+      ) : activeTab === "feeConfig" ? (
+        <div className="space-y-4">
+          <VerificationPolicyToggle />
+          <SellerFeeConfigPanel dict={dict} />
+        </div>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2 pb-1">
@@ -635,6 +658,8 @@ export default function SellersManager({ dict }: SellersManagerProps) {
               );
             })}
           </div>
+
+          <PendingFees version={sellers} />
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
             {isLoading ? (
@@ -949,6 +974,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
                         {formatBankSummary(detailData)}
                       </span>
                     </div>
+                    <SellerVerificationPanel sellerId={detailData.id} />
                     {detailData.description && (
                       <div className="sm:col-span-2">
                         <span className="block font-semibold text-slate-500">

@@ -25,7 +25,7 @@ func TestCorsAllowedOrigins(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			allowed := isAllowedOrigin(tc.origin)
+			allowed := isAllowedOrigin(tc.origin, true)
 			if allowed != tc.allowed {
 				t.Errorf("origin %q: expected %v, got %v", tc.origin, tc.allowed, allowed)
 			}
@@ -36,7 +36,7 @@ func TestCorsAllowedOrigins(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 
-			handler := Cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handler := Cors(true)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
 			}))
 			handler.ServeHTTP(rec, req)
@@ -49,5 +49,18 @@ func TestCorsAllowedOrigins(t *testing.T) {
 				t.Errorf("expected empty CORS header, got %q", allowOrigin)
 			}
 		})
+	}
+}
+
+func TestCorsProductionOnlyAllowsListedOrigins(t *testing.T) {
+	t.Setenv("ALLOWED_ORIGINS", "https://shop.example.com")
+	for origin, want := range map[string]bool{
+		"https://shop.example.com": true,
+		"http://localhost:3000":    false,
+		"http://192.168.1.53:3000": false,
+	} {
+		if got := isAllowedOrigin(origin, false); got != want {
+			t.Errorf("origin %q: got %v, want %v", origin, got, want)
+		}
 	}
 }

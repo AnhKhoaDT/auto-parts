@@ -200,13 +200,6 @@ export default function DangNhapPage() {
               </Link>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-800/60 pt-4">
-              <a
-                href={`${process.env.NEXT_PUBLIC_ADMIN_URL || "http://localhost:3001"}/seller/dang-nhap`}
-                className="font-semibold text-amber-400 hover:text-amber-300 transition"
-              >
-                {dict.sellerRegister.sellerLoginLink}
-              </a>
-              <span className="hidden sm:inline text-slate-700">•</span>
               <Link
                 href="/ban-hang/dang-ky"
                 className="font-semibold text-slate-300 hover:text-white transition"

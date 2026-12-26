@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"fmt"
+	"mime"
 	"net/mail"
 	"net/smtp"
 	"strings"
@@ -46,7 +47,7 @@ func (m *SMTPMailer) SendNotification(toEmail, subject, htmlBody string) error {
 	headers := []string{
 		fmt.Sprintf("From: %s", m.From),
 		fmt.Sprintf("To: %s", toEmail),
-		fmt.Sprintf("Subject: %s", subject),
+		fmt.Sprintf("Subject: %s", mime.QEncoding.Encode("utf-8", subject)),
 		"MIME-Version: 1.0",
 		`Content-Type: text/html; charset="UTF-8"`,
 	}
@@ -80,24 +81,5 @@ func (m *SMTPMailer) SendPasswordResetOTP(toEmail, otp string) error {
 		otp,
 	)
 
-	headers := []string{
-		fmt.Sprintf("From: %s", m.From),
-		fmt.Sprintf("To: %s", toEmail),
-		fmt.Sprintf("Subject: %s", subject),
-		"MIME-Version: 1.0",
-		`Content-Type: text/html; charset="UTF-8"`,
-	}
-	msg := []byte(strings.Join(headers, "\r\n") + "\r\n\r\n" + htmlBody)
-
-	envelopeFrom := m.User
-	if parsed, err := mail.ParseAddress(m.From); err == nil && parsed.Address != "" {
-		envelopeFrom = parsed.Address
-	}
-
-	auth := smtp.PlainAuth("", m.User, m.Pass, m.Host)
-	addr := fmt.Sprintf("%s:%s", m.Host, m.Port)
-	if err := smtp.SendMail(addr, auth, envelopeFrom, []string{toEmail}, msg); err != nil {
-		return fmt.Errorf("send smtp mail: %w", err)
-	}
-	return nil
+	return m.SendNotification(toEmail, subject, htmlBody)
 }

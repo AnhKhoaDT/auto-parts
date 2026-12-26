@@ -121,11 +121,13 @@ func (r *Repository) GetPublicBySlug(ctx context.Context, shopSlug string) (*Pub
 	var ps PublicSeller
 	err := r.pool.QueryRow(ctx, `
 		SELECT id, code, shop_name, slug, province, logo_url, description,
-			supports_cod, is_platform_owned, created_at
+			supports_cod, is_platform_owned, created_at, verification_status = 'VERIFIED',
+			CASE WHEN verification_status = 'VERIFIED' THEN legal_name ELSE '' END,
+			CASE WHEN verification_status = 'VERIFIED' THEN legal_address ELSE '' END
 		FROM sellers WHERE slug = $1 AND approval_status = 'APPROVED'
 	`, shopSlug).Scan(
 		&ps.ID, &ps.Code, &ps.ShopName, &ps.Slug, &ps.Province, &ps.LogoURL,
-		&ps.Description, &ps.SupportsCOD, &ps.IsPlatformOwned, &ps.CreatedAt,
+		&ps.Description, &ps.SupportsCOD, &ps.IsPlatformOwned, &ps.CreatedAt, &ps.Verified, &ps.LegalName, &ps.LegalAddress,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -188,7 +190,7 @@ func (r *Repository) ListAdmin(ctx context.Context, status string) ([]Seller, er
 }
 
 // UpdateStatus updates seller approval_status and promotes user role to SELLER when approved.
-func (r *Repository) UpdateStatus(ctx context.Context, sellerID uuid.UUID, newStatus string) (*Seller, string, error) {
+func (r *Repository) UpdateStatus(ctx context.Context, sellerID uuid.UUID, newStatus, reason string) (*Seller, string, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, "", fmt.Errorf("begin tx: %w", err)
@@ -197,13 +199,13 @@ func (r *Repository) UpdateStatus(ctx context.Context, sellerID uuid.UUID, newSt
 
 	var s Seller
 	err = tx.QueryRow(ctx, `
-		UPDATE sellers SET approval_status = $2, updated_at = NOW()
+		UPDATE sellers SET approval_status = $2, status_reason = $3, updated_at = NOW()
 		WHERE id = $1
 		RETURNING id, user_id, code, shop_name, slug, phone, address, province,
 			logo_url, description, bank_code, bank_name, bank_account_number,
 			bank_account_name, supports_cod, approval_status, is_platform_owned,
 			commission_rate, created_at, updated_at
-	`, sellerID, newStatus).Scan(
+	`, sellerID, newStatus, reason).Scan(
 		&s.ID, &s.UserID, &s.Code, &s.ShopName, &s.Slug, &s.Phone, &s.Address, &s.Province,
 		&s.LogoURL, &s.Description, &s.BankCode, &s.BankName, &s.BankAccountNumber,
 		&s.BankAccountName, &s.SupportsCOD, &s.ApprovalStatus, &s.IsPlatformOwned,
@@ -221,6 +223,14 @@ func (r *Repository) UpdateStatus(ctx context.Context, sellerID uuid.UUID, newSt
 		if newStatus == StatusApproved {
 			if _, err := tx.Exec(ctx, `UPDATE users SET role = 'SELLER', updated_at = NOW() WHERE id = $1 AND role NOT IN ('ADMIN', 'GARAGE')`, *s.UserID); err != nil {
 				return nil, "", fmt.Errorf("promote user role: %w", err)
+			}
+			// A shop that already sold or has its own free date is not new, so it keeps what it has.
+			if _, err := tx.Exec(ctx, `
+				UPDATE sellers s SET free_until = now() + make_interval(days => f.free_trial_days)
+				FROM platform_fee_settings f
+				WHERE s.id = $1 AND f.id = 'default' AND f.free_trial_days > 0 AND s.free_until IS NULL
+					AND NOT s.is_platform_owned AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.seller_id = s.id)`, sellerID); err != nil {
+				return nil, "", fmt.Errorf("grant free trial: %w", err)
 			}
 		}
 		if err := tx.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, *s.UserID).Scan(&ownerEmail); err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -243,11 +253,11 @@ func (r *Repository) listProductsScoped(ctx context.Context, sellerID uuid.UUID,
 	query := `
 		SELECT id, seller_id, oem_number, sku, name, slug, brand_id, category_id,
 			grade, retail_price, stock_quantity, warranty_months,
-			COALESCE(image_url, ''), COALESCE(description, ''), is_active, created_at, updated_at,
+			COALESCE(image_url, ''), COALESCE(description, ''), is_active, created_at, updated_at, moderation_status, moderation_reason,
 			st.sold_count, st.rating_count, st.rating_avg
 		FROM products JOIN product_stats st ON st.product_id = products.id WHERE seller_id = $1`
 	if activeOnly {
-		query += ` AND is_active = TRUE`
+		query += ` AND moderation_status = 'APPROVED' AND is_active = TRUE`
 	}
 	query += ` ORDER BY created_at DESC`
 
@@ -264,7 +274,7 @@ func (r *Repository) listProductsScoped(ctx context.Context, sellerID uuid.UUID,
 			&p.ID, &p.SellerID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug,
 			&p.BrandID, &p.CategoryID, &p.Grade, &p.RetailPrice,
 			&p.StockQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description,
-			&p.IsActive, &p.CreatedAt, &p.UpdatedAt,
+			&p.IsActive, &p.CreatedAt, &p.UpdatedAt, &p.ModerationStatus, &p.ModerationReason,
 			&p.SoldCount, &p.RatingCount, &p.RatingAvg,
 		); err != nil {
 			return nil, fmt.Errorf("scan seller product: %w", err)
@@ -297,11 +307,12 @@ func (r *Repository) CreateSellerProduct(ctx context.Context, sellerID uuid.UUID
 		INSERT INTO products (
 			id, seller_id, oem_number, sku, name, slug, brand_id, category_id,
 			grade, retail_price, wholesale_price, stock_quantity, warranty_months,
-			image_url, description, is_active
+			image_url, description, is_active, moderation_status
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8,
 			$9, $10, 0, $11, $12,
-			$13, $14, $15
+			$13, $14, $15,
+			CASE WHEN $2 = platform_seller_id() THEN 'APPROVED' ELSE 'PENDING' END
 		)
 		RETURNING id, seller_id, oem_number, sku, name, slug, brand_id, category_id,
 			grade, retail_price, stock_quantity, warranty_months,
@@ -350,7 +361,9 @@ func (r *Repository) UpdateSellerProduct(ctx context.Context, sellerID, productI
 		UPDATE products
 		SET oem_number = $3, sku = $4, name = $5, brand_id = $6, category_id = $7,
 			grade = $8, retail_price = $9, stock_quantity = $10, warranty_months = $11,
-			image_url = $12, description = $13, is_active = $14, updated_at = NOW()
+			image_url = $12, description = $13, is_active = $14, updated_at = NOW(),
+			moderation_status = CASE WHEN seller_id <> platform_seller_id() AND (name <> $5 OR COALESCE(image_url, '') <> $12 OR COALESCE(description, '') <> $13)
+				THEN 'PENDING' ELSE moderation_status END
 		WHERE id = $1 AND seller_id = $2
 		RETURNING id, seller_id, oem_number, sku, name, slug, brand_id, category_id,
 			grade, retail_price, stock_quantity, warranty_months,
@@ -383,117 +396,4 @@ func (r *Repository) DeleteSellerProduct(ctx context.Context, sellerID, productI
 		return ErrNotFound
 	}
 	return nil
-}
-
-// ListSellerOrders returns orders belonging exclusively to sellerID.
-func (r *Repository) ListSellerOrders(ctx context.Context, sellerID uuid.UUID, status string) ([]SellerOrder, error) {
-	status = strings.ToUpper(strings.TrimSpace(status))
-	var rows pgx.Rows
-	var err error
-	if status != "" {
-		rows, err = r.pool.Query(ctx, `
-			SELECT id, order_code, seller_id, customer_name, phone, address,
-				total_amount, shipping_fee, commission_amount, payment_method, status, created_at, updated_at
-			FROM orders WHERE seller_id = $1 AND status = $2 ORDER BY created_at DESC
-		`, sellerID, status)
-	} else {
-		rows, err = r.pool.Query(ctx, `
-			SELECT id, order_code, seller_id, customer_name, phone, address,
-				total_amount, shipping_fee, commission_amount, payment_method, status, created_at, updated_at
-			FROM orders WHERE seller_id = $1 ORDER BY created_at DESC
-		`, sellerID)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("list seller orders: %w", err)
-	}
-	defer rows.Close()
-
-	out := make([]SellerOrder, 0)
-	for rows.Next() {
-		var o SellerOrder
-		if err := rows.Scan(
-			&o.ID, &o.OrderCode, &o.SellerID, &o.CustomerName, &o.Phone, &o.Address,
-			&o.TotalAmount, &o.ShippingFee, &o.CommissionAmount, &o.PaymentMethod,
-			&o.Status, &o.CreatedAt, &o.UpdatedAt,
-		); err != nil {
-			return nil, fmt.Errorf("scan seller order: %w", err)
-		}
-		out = append(out, o)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate seller orders: %w", err)
-	}
-	return out, nil
-}
-
-// GetSellerOrderByCode fetches a single order strictly scoped by seller_id.
-func (r *Repository) GetSellerOrderByCode(ctx context.Context, sellerID uuid.UUID, code string) (*SellerOrder, error) {
-	var o SellerOrder
-	err := r.pool.QueryRow(ctx, `
-		SELECT id, order_code, seller_id, customer_name, phone, address,
-			total_amount, shipping_fee, commission_amount, payment_method, status, created_at, updated_at
-		FROM orders WHERE order_code = $1 AND seller_id = $2
-	`, code, sellerID).Scan(
-		&o.ID, &o.OrderCode, &o.SellerID, &o.CustomerName, &o.Phone, &o.Address,
-		&o.TotalAmount, &o.ShippingFee, &o.CommissionAmount, &o.PaymentMethod,
-		&o.Status, &o.CreatedAt, &o.UpdatedAt,
-	)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, fmt.Errorf("get seller order: %w", err)
-	}
-	return &o, nil
-}
-
-// UpdateSellerOrderStatus updates an order status after enforcing seller ownership and transition rules.
-func (r *Repository) UpdateSellerOrderStatus(ctx context.Context, sellerID uuid.UUID, code, newStatus string) (*SellerOrder, error) {
-	newStatus = strings.ToUpper(strings.TrimSpace(newStatus))
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	var currentStatus string
-	var orderID uuid.UUID
-	err = tx.QueryRow(ctx, `
-		SELECT id, status FROM orders WHERE order_code = $1 AND seller_id = $2 FOR UPDATE
-	`, code, sellerID).Scan(&orderID, &currentStatus)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, fmt.Errorf("lock seller order: %w", err)
-	}
-	if !isValidOrderStatusTransition(currentStatus, newStatus) {
-		return nil, ErrInvalidStatus
-	}
-
-	var o SellerOrder
-	err = tx.QueryRow(ctx, `
-		UPDATE orders SET status = $3, updated_at = NOW()
-		WHERE id = $1 AND seller_id = $2
-		RETURNING id, order_code, seller_id, customer_name, phone, address,
-			total_amount, shipping_fee, commission_amount, payment_method, status, created_at, updated_at
-	`, orderID, sellerID, newStatus).Scan(
-		&o.ID, &o.OrderCode, &o.SellerID, &o.CustomerName, &o.Phone, &o.Address,
-		&o.TotalAmount, &o.ShippingFee, &o.CommissionAmount, &o.PaymentMethod,
-		&o.Status, &o.CreatedAt, &o.UpdatedAt,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("update seller order status: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO order_status_history (order_id, status, note, actor)
-		VALUES ($1, $2, 'Seller updated order status', 'SELLER')
-	`, orderID, newStatus); err != nil {
-		return nil, fmt.Errorf("insert order status history: %w", err)
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit seller order status: %w", err)
-	}
-	return &o, nil
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useB2B } from "@/features/settings/useB2B";
+import ModerationQueue from "@/features/compliance/ModerationQueue";
 import RowActionMenu from "@/components/ui/RowActionMenu";
 import { useEffect, useState } from "react";
 import { Boxes, Minus, Plus, Download, Search, X, Save, Filter, Upload } from "lucide-react";
@@ -16,6 +18,7 @@ import {
 import ProductTiersModal from "./ProductTiersModal";
 import ImportProductsModal from "../fitment/ImportProductsModal";
 import { exportToCsv } from "@/lib/exportCsv";
+import { apiErrorMessage } from "./apiErrorMessage";
 import Pagination from "@/components/ui/Pagination";
 import { toast } from "@/components/ui/ToastProvider";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
@@ -27,6 +30,7 @@ interface InventoryTableProps {
 
 // InventoryTable manages real PostgreSQL warehouse inventory, bin locations, filtering, and CRUD.
 export default function InventoryTable({ dict }: InventoryTableProps) {
+  const b2b = useB2B();
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [brands, setBrands] = useState<AdminBrand[]>([]);
@@ -189,8 +193,8 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
     setFormWholesalePrice(p.wholesale_price);
     setFormOriginalPrice(p.original_price || 0);
     setFormStock(p.stock_quantity);
-    setFormMinThreshold(p.min_stock_threshold || 10);
-    setFormWarrantyMonths(p.warranty_months || 12);
+    setFormMinThreshold(p.min_stock_threshold ?? 10);
+    setFormWarrantyMonths(p.warranty_months ?? 12);
     setFormImageUrl(p.image_url || "");
     setFormVideoUrl(p.video_url || "");
     setIsModalOpen(true);
@@ -223,11 +227,12 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
         category_id: formCategoryId,
         warehouse_location: formLocation.trim(),
         retail_price: Number(formRetailPrice) || 0,
-        wholesale_price: Number(formWholesalePrice) || 0,
+        wholesale_price: b2b ? Number(formWholesalePrice) || 0 : Math.min(Number(formWholesalePrice) || 0, Number(formRetailPrice) || 0),
         original_price: Number(formOriginalPrice) || 0,
-        stock_quantity: Number(formStock) || 0,
-        min_stock_threshold: Number(formMinThreshold) || 10,
-        warranty_months: Number(formWarrantyMonths) || 12,
+        // An untouched stock field is left out so sales made meanwhile are not undone.
+        stock_quantity: editingProduct && formStock === editingProduct.stock_quantity ? undefined : formStock,
+        min_stock_threshold: Number(formMinThreshold),
+        warranty_months: Number(formWarrantyMonths),
         image_url: editingProduct ? formImageUrl.trim() : formImageUrl.trim() || undefined,
         video_url: editingProduct ? formVideoUrl.trim() : formVideoUrl.trim() || undefined,
       };
@@ -239,8 +244,8 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
       toast.success(dict.inventory.savedToast);
       setIsModalOpen(false);
       loadProducts(page);
-    } catch {
-      toast.error(dict.inventory.errorToast);
+    } catch (err) {
+      toast.error(apiErrorMessage(err, dict.inventory.apiErrors, dict.inventory.errorToast));
     } finally {
       setSaving(false);
     }
@@ -257,7 +262,31 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
     }
   };
 
-  const handleExportInventory = () => {
+  const fetchAllForExport = async () => {
+    const all: AdminProduct[] = [];
+    for (let at = 1, pages = 1; at <= pages; at++) {
+      const res = await adminInventoryApi.getProducts({
+        sellerId: shopFilter || undefined,
+        categoryId: categoryFilter || undefined,
+        stockStatus: stockFilter !== "ALL" ? stockFilter : undefined,
+        search: search.trim() || undefined,
+        page: at,
+        limit: 100,
+      });
+      all.push(...(res.products || []));
+      pages = res.totalPages || 1;
+    }
+    return all.filter((p) => !brandFilter || p.brand_id === brandFilter);
+  };
+
+  const handleExportInventory = async () => {
+    let all: AdminProduct[];
+    try {
+      all = await fetchAllForExport();
+    } catch {
+      toast.error(dict.inventory.loadError);
+      return;
+    }
     const headers = [
       dict.inventory.fieldOem,
       dict.inventory.fieldSku,
@@ -268,7 +297,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
       dict.inventory.fieldMinThreshold,
       dict.inventory.fieldRetailPrice,
     ];
-    const rows = products.map((p) => [
+    const rows = all.map((p) => [
       p.oem_number,
       p.sku,
       p.name,
@@ -407,6 +436,8 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
         </div>
       </div>
 
+      <ModerationQueue onDecided={() => loadProducts(page)} />
+
       {/* Paginated Inventory Table */}
       <div className="rounded-lg border border-slate-200 bg-white overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
@@ -487,6 +518,14 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                         <div className="min-w-0 text-left">
                           <span className="font-bold text-slate-900 block break-words max-w-[240px]">{p.name}</span>
                           <span className="text-[10px] text-slate-400">{p.brand_name}</span>
+                          {p.moderation_status && p.moderation_status !== "APPROVED" && (
+                            <span
+                              className={`block text-[10px] font-bold ${p.moderation_status === "REJECTED" ? "text-rose-700" : "text-amber-700"}`}
+                            >
+                              {dict.compliance.productStatus[p.moderation_status]}
+                              {p.moderation_reason && `: ${p.moderation_reason}`}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -685,6 +724,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
+              {b2b && (
               <div>
                 <label className="font-bold text-slate-700 block mb-1">{dict.inventory.fieldWholesalePrice}</label>
                 <input
@@ -696,6 +736,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono"
                 />
               </div>
+              )}
               <div>
                 <label className="font-bold text-slate-700 block mb-1">{dict.inventory.fieldOriginalPrice}</label>
                 <input

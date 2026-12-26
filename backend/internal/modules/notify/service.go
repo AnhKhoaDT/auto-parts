@@ -105,6 +105,18 @@ func (s *Service) OrderStatusChanged(ctx context.Context, code, actor string) {
 	s.push.PublishNotification(uuid.Nil, uuid.Nil, true)
 }
 
+// TransferReported asks the shop and the admin team to confirm the money arrived.
+func (s *Service) TransferReported(ctx context.Context, code string) {
+	o, err := s.store.Order(ctx, code)
+	if err != nil {
+		report(err)
+		return
+	}
+	s.toSeller(ctx, o.OwnerID, o.SellerID, "transfer_reported", map[string]any{"code": o.Code, "total": o.Total})
+	report(s.store.AddAdmin(ctx, "Khách báo đã chuyển khoản", fmt.Sprintf("Đơn %s chờ xác nhận tiền về.", o.Code), "orders"))
+	s.push.PublishNotification(uuid.Nil, uuid.Nil, true)
+}
+
 // ReviewCreated tells the shop that owns the reviewed product.
 func (s *Service) ReviewCreated(ctx context.Context, productID uuid.UUID, rating int) {
 	sellerID, owner, name, err := s.store.ProductOwner(ctx, productID)
@@ -113,6 +125,11 @@ func (s *Service) ReviewCreated(ctx context.Context, productID uuid.UUID, rating
 		return
 	}
 	s.toSeller(ctx, owner, sellerID, "review_new", map[string]any{"name": name, "rating": rating})
+}
+
+// QuoteReplied tells the customer that a price is waiting.
+func (s *Service) QuoteReplied(ctx context.Context, userID uuid.UUID, code string) {
+	s.toCustomer(ctx, &userID, "quote_reply", map[string]any{"code": code})
 }
 
 // ShopStatusChanged reaches the Seller Center and the storefront, since a blocked shop cannot open the former.

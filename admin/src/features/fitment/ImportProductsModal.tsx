@@ -6,6 +6,8 @@ import type { getDictionary } from "@/lib/i18n";
 import { adminInventoryApi, type ImportProductRow, type ImportProductsResult } from "@/lib/api";
 import { toast } from "@/components/ui/ToastProvider";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
+import { readXlsx } from "./readXlsx";
+import { parseVnNumber } from "./parseVnNumber";
 
 interface ImportProductsModalProps {
   dict: ReturnType<typeof getDictionary>;
@@ -13,6 +15,8 @@ interface ImportProductsModalProps {
   onClose: () => void;
   onImported: () => void;
 }
+
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 function parseCsvLine(line: string): string[] {
   const result: string[] = [];
@@ -53,8 +57,12 @@ export default function ImportProductsModal({
   const [result, setResult] = useState<ImportProductsResult | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [preview, setPreview] = useState<ImportProductsResult | null>(null);
 
   if (!isOpen) return null;
+
+  const rowError = (err: ImportProductsResult["errors"][number]) =>
+    (fd.importRowErrors as Record<string, string>)[err.code] ?? err.message;
 
   const handleDownloadTemplate = () => {
     const a = document.createElement("a");
@@ -63,54 +71,66 @@ export default function ImportProductsModal({
     a.click();
   };
 
+  const showRows = (table: string[][]) => {
+    if (table.length < 2) {
+      setRows([]);
+      setParseError(fd.importEmptyError);
+      return;
+    }
+    const headers = table[0].map((h) => h.toLowerCase());
+    const idx = (key: string) => headers.indexOf(key);
+    setPreview(null);
+    const parsed: ImportProductRow[] = table.slice(1).map((cols, i) => {
+      const get = (key: string) => {
+        const pos = idx(key);
+        return pos >= 0 ? (cols[pos] ?? "") : "";
+      };
+      return {
+        row: i + 2,
+        sku: get("sku"),
+        oem_number: get("oem_number"),
+        name: get("name"),
+        brand: get("brand"),
+        category: get("category"),
+        grade: get("grade"),
+        retail_price: parseVnNumber(get("retail_price")) ?? 0,
+        wholesale_price: parseVnNumber(get("wholesale_price")) ?? 0,
+        stock_quantity: parseVnNumber(get("stock_quantity")),
+        warehouse_location: get("warehouse_location"),
+        warranty_months: parseVnNumber(get("warranty_months")),
+      };
+    });
+    setRows(parsed);
+    adminInventoryApi
+      .importProducts(parsed, true)
+      .then(setPreview)
+      .catch(() => setParseError(fd.importFailedToast));
+  };
+
   const processFile = (file: File) => {
     setParseError(null);
     setResult(null);
-    if (!file.name.toLowerCase().endsWith(".csv") && file.type !== "text/csv") {
+    const name = file.name.toLowerCase();
+    if (!name.endsWith(".csv") && !name.endsWith(".xlsx")) {
       setRows([]);
       setFileName("");
       setParseError(fd.importInvalidFileType);
       return;
     }
+    if (file.size > MAX_FILE_BYTES) {
+      setRows([]);
+      setParseError(fd.importFileTooLarge);
+      return;
+    }
     setFileName(file.name);
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const raw = String(reader.result ?? "").replace(/^\uFEFF/, "");
-      const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
-      if (lines.length < 2) {
-        setRows([]);
-        setParseError(fd.importEmptyError);
-        return;
-      }
-
-      const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
-      const idx = (key: string) => headers.indexOf(key);
-      const parsed: ImportProductRow[] = lines.slice(1).map((line, i) => {
-        const cols = parseCsvLine(line);
-        const get = (key: string) => {
-          const pos = idx(key);
-          return pos >= 0 ? (cols[pos] ?? "") : "";
-        };
-        return {
-          row: i + 2,
-          sku: get("sku"),
-          oem_number: get("oem_number"),
-          name: get("name"),
-          brand: get("brand"),
-          category: get("category"),
-          grade: get("grade") || "OEM",
-          retail_price: Number(get("retail_price")) || 0,
-          wholesale_price: Number(get("wholesale_price")) || 0,
-          stock_quantity: Number(get("stock_quantity")) || 0,
-          warehouse_location: get("warehouse_location"),
-          warranty_months: Number(get("warranty_months")) || 12,
-        };
-      });
-      setRows(parsed);
-    };
-    reader.onerror = () => setParseError(fd.importEmptyError);
-    reader.readAsText(file, "utf-8");
+    const table = name.endsWith(".xlsx")
+      ? file.arrayBuffer().then(readXlsx)
+      : file.text().then((raw) => raw.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim().length > 0).map(parseCsvLine));
+    table.then(showRows).catch(() => {
+      setRows([]);
+      setParseError(fd.importUnreadable);
+    });
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -139,11 +159,12 @@ export default function ImportProductsModal({
   };
 
   const handleImport = async () => {
-    if (rows.length === 0 || submitting) return;
+    if (!preview || submitting) return;
     setSubmitting(true);
     try {
       const res = await adminInventoryApi.importProducts(rows);
       setResult(res);
+      setPreview(null);
       toast.success(
         fd.importDoneToast
           .replace("{created}", String(res.created))
@@ -163,6 +184,7 @@ export default function ImportProductsModal({
     setRows([]);
     setFileName("");
     setResult(null);
+    setPreview(null);
     setParseError(null);
     onClose();
   };
@@ -228,7 +250,7 @@ export default function ImportProductsModal({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv,text/csv"
+                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 onChange={handleFileChange}
                 className="hidden"
               />
@@ -250,6 +272,23 @@ export default function ImportProductsModal({
             </div>
           )}
 
+          {preview && (
+            <div role="status" className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+              <p className="font-bold">
+                {fd.importDryRun.replace("{created}", String(preview.created)).replace("{updated}", String(preview.updated))}
+              </p>
+              {preview.errors.length > 0 && (
+                <ul className="space-y-1 text-rose-700 max-h-32 overflow-y-auto">
+                  {preview.errors.map((err) => (
+                    <li key={err.row}>
+                      #{err.row} ({err.sku || "—"}): {rowError(err)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
           {result && (
             <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-2 text-xs">
               <div className="flex items-center gap-2 font-bold text-emerald-700">
@@ -264,7 +303,7 @@ export default function ImportProductsModal({
                 <ul className="space-y-1 text-rose-700 pt-2 border-t border-slate-200 max-h-32 overflow-y-auto">
                   {result.errors.map((err, i) => (
                     <li key={i}>
-                      #{err.row} ({err.sku || "—"}): {err.message}
+                      #{err.row} ({err.sku || "—"}): {rowError(err)}
                     </li>
                   ))}
                 </ul>
@@ -293,15 +332,20 @@ export default function ImportProductsModal({
                   <tbody className="divide-y divide-slate-100">
                     {rows.slice(0, 50).map((r) => (
                       <tr key={r.row}>
-                        <td className="py-2 px-3 font-mono font-semibold">{r.sku}</td>
+                        <td className="py-2 px-3 font-mono font-semibold">
+                          {r.sku}
+                          {preview?.updated_rows.includes(r.row) && (
+                            <span className="ml-1 text-[10px] font-bold text-amber-700">{fd.importOverwriteTag}</span>
+                          )}
+                        </td>
                         <td className="py-2 px-3 font-mono text-slate-600">{r.oem_number}</td>
                         <td className="py-2 px-3 max-w-[180px] truncate">{r.name}</td>
                         <td className="py-2 px-3">{r.brand}</td>
                         <td className="py-2 px-3">{r.category}</td>
                         <td className="py-2 px-3 text-right font-mono">
-                          {new Intl.NumberFormat("vi-VN").format(r.retail_price)} đ
+                          {r.retail_price > 0 ? `${new Intl.NumberFormat("vi-VN").format(r.retail_price)} đ` : "—"}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono">{r.stock_quantity}</td>
+                        <td className="py-2 px-3 text-right font-mono">{r.stock_quantity === -1 ? "—" : (r.stock_quantity ?? fd.importKeepValue)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -321,7 +365,7 @@ export default function ImportProductsModal({
           </button>
           <button
             type="button"
-            disabled={rows.length === 0 || submitting}
+            disabled={!preview || preview.created + preview.updated === 0 || submitting}
             onClick={handleImport}
             className="min-h-[38px] px-4 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold transition"
           >

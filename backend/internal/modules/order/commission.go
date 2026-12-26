@@ -2,40 +2,49 @@ package order
 
 import "time"
 
-// feePolicy is a shop's fee override together with the platform defaults.
-type feePolicy struct {
-	platformOwned   bool
-	sellerMode      string
-	sellerRate      float64
-	sellerFreeUntil *time.Time
-	defaultMode     string
-	defaultRate     float64
-	freeFrom        *time.Time
-	freeUntil       *time.Time
+// FeePolicy is a shop's fee override together with the platform defaults.
+type FeePolicy struct {
+	PlatformOwned   bool
+	SellerMode      string
+	SellerRate      float64
+	SellerFreeUntil *time.Time
+	DefaultMode     string
+	DefaultRate     float64
+	FreeFrom        *time.Time
+	FreeUntil       *time.Time
 }
 
-// effectiveCommissionRate returns the percentage charged on an order placed at now.
-func effectiveCommissionRate(now time.Time, p feePolicy) float64 {
-	if p.platformOwned || (p.sellerFreeUntil != nil && now.Before(*p.sellerFreeUntil)) {
+// EffectiveRate returns the percentage charged on an order placed at now.
+func EffectiveRate(now time.Time, p FeePolicy) float64 {
+	if p.PlatformOwned || (p.SellerFreeUntil != nil && now.Before(*p.SellerFreeUntil)) {
 		return 0
 	}
-	switch p.sellerMode {
+	switch p.SellerMode {
 	case "PERCENT":
-		return p.sellerRate
+		return p.SellerRate
 	case "DEFAULT":
 	default:
 		return 0
 	}
-	switch p.defaultMode {
+	switch p.DefaultMode {
 	case "PERCENT":
-		return p.defaultRate
+		return p.DefaultRate
 	case "FREE":
-		started := p.freeFrom == nil || !now.Before(*p.freeFrom)
-		if started && (p.freeUntil == nil || now.Before(*p.freeUntil)) {
+		started := p.FreeFrom == nil || !now.Before(*p.FreeFrom)
+		if started && (p.FreeUntil == nil || now.Before(*p.FreeUntil)) {
 			return 0
 		}
-		return p.defaultRate
+		return p.DefaultRate
 	}
 	// shortcut: monthly fees are not invoiced yet, add billing when the platform starts charging them.
 	return 0
+}
+
+// ChargedRate keeps the old rate while an announced increase is still inside its notice period.
+func ChargedRate(now time.Time, p FeePolicy, holdRate *float64, holdUntil *time.Time) float64 {
+	rate := EffectiveRate(now, p)
+	if holdRate != nil && holdUntil != nil && now.Before(*holdUntil) {
+		return min(rate, *holdRate)
+	}
+	return rate
 }

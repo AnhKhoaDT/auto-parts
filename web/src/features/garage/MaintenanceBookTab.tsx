@@ -55,8 +55,8 @@ export default function MaintenanceBookTab({
   const activeVehicle = vehicles.find((v) => v.id === selectedVehicleId) || defaultCar;
 
   // Odometer (ODO) state for active car
-  const [currentOdo, setCurrentOdo] = useState<number>(10500);
-  const [odoInput, setOdoInput] = useState<string>("10500");
+  const [currentOdo, setCurrentOdo] = useState<number | null>(null);
+  const [odoInput, setOdoInput] = useState<string>("");
 
   const cacheKey = `${activeVehicle?.make || "ALL"}_${activeVehicle?.model || "ALL"}`.toLowerCase();
   const vId = activeVehicle ? activeVehicle.id : "general";
@@ -76,7 +76,7 @@ export default function MaintenanceBookTab({
   const [isModalOpen, setIsModalOpen] = useState(false);
   useModalDismiss(isModalOpen, () => setIsModalOpen(false));
   const [logTitle, setLogTitle] = useState("");
-  const [logMileage, setLogMileage] = useState(10500);
+  const [logMileage, setLogMileage] = useState(0);
   const [logDate, setLogDate] = useState(new Date().toISOString().slice(0, 10));
   const [logItems, setLogItems] = useState("");
   const [logGarage, setLogGarage] = useState("");
@@ -85,6 +85,8 @@ export default function MaintenanceBookTab({
 
   // Sync vehicle ODO from local storage when active vehicle changes
   useEffect(() => {
+    setCurrentOdo(null);
+    setOdoInput("");
     if (activeVehicle) {
       const savedOdo = localStorage.getItem(`kv_odo_${activeVehicle.id}`);
       if (savedOdo) {
@@ -192,7 +194,7 @@ export default function MaintenanceBookTab({
       setLogItems(preset.items.join("\n"));
     } else {
       setLogTitle("");
-      setLogMileage(currentOdo);
+      setLogMileage(currentOdo ?? 0);
       setLogItems("");
     }
     setLogDate(new Date().toISOString().slice(0, 10));
@@ -383,7 +385,7 @@ export default function MaintenanceBookTab({
           </h3>
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-500 font-mono">
-              {hp.currentOdoBadge} <strong className="text-slate-900">{currentOdo.toLocaleString("vi-VN")} KM</strong>
+              {hp.currentOdoBadge} <strong className="text-slate-900">{currentOdo === null ? hp.odoUnknown : `${currentOdo.toLocaleString("vi-VN")} KM`}</strong>
             </span>
             <button
               type="button"
@@ -409,9 +411,10 @@ export default function MaintenanceBookTab({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {milestones.map((m) => {
-              const isOverdue = currentOdo >= m.interval_km;
-              const kmUntilDue = m.interval_km - currentOdo;
-              const isUpcoming = !isOverdue && kmUntilDue <= 2500;
+              // Without a reading nothing can be called due.
+              const kmUntilDue = currentOdo === null ? null : m.interval_km - currentOdo;
+              const isOverdue = kmUntilDue !== null && kmUntilDue <= 0;
+              const isUpcoming = !isOverdue && kmUntilDue !== null && kmUntilDue <= 2500;
 
               return (
                 <div

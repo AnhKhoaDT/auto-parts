@@ -54,31 +54,45 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
   const paymentDesc = settings?.payment_desc || dict.footer.paymentDesc;
 
   const defaultCustomerLinks = [
-    { title: dict.footer.guideVin, url: "#" },
+    { title: dict.footer.guideVin, url: "/chinh-sach/tra-cuu-vin" },
     { title: dict.footer.warrantyPolicy, url: "/bao-hanh" },
-    { title: dict.footer.returnPolicy, url: "#" },
-    { title: dict.footer.shippingPolicy, url: "#" },
+    { title: dict.footer.returnPolicy, url: "/chinh-sach/doi-tra" },
+    { title: dict.footer.shippingPolicy, url: "/chinh-sach/giao-hang" },
   ];
-  const customerLinks =
+  const forumOpen = settings?.feature_flags?.forum === true;
+  const visible = (link: { url: string }) => forumOpen || !link.url.startsWith("/goc-ky-thuat");
+  const customerLinks = (
     settings?.customer_support_links && settings.customer_support_links.length > 0
       ? settings.customer_support_links
-      : defaultCustomerLinks;
+      : defaultCustomerLinks
+  ).filter(visible);
 
   const defaultAboutLinks = [
-    { title: dict.footer.aboutUs, url: "#" },
-    { title: dict.footer.genuineCommit, url: "#" },
-    { title: dict.footer.partnerGarages, url: "#" },
-    { title: dict.footer.recruitment, url: "#" },
+    { title: dict.footer.aboutUs, url: "/chinh-sach/gioi-thieu" },
+    { title: dict.footer.genuineCommit, url: "/chinh-sach/cam-ket-chat-luong" },
+    { title: dict.footer.partnerGarages, url: "/chinh-sach/gara-doi-tac" },
+    { title: dict.footer.recruitment, url: "/chinh-sach/tuyen-dung" },
   ];
-  const aboutLinks =
+  const aboutLinks = (
     settings?.about_links && settings.about_links.length > 0
       ? settings.about_links
-      : defaultAboutLinks;
+      : defaultAboutLinks
+  ).filter(visible);
+
+  const defaultLegalLinks = [
+    { title: dict.footer.companyInfo, url: "/chinh-sach/thong-tin-cong-ty" },
+    { title: dict.footer.terms, url: "/chinh-sach/dieu-khoan" },
+    { title: dict.footer.privacy, url: "/chinh-sach/bao-mat" },
+    { title: dict.footer.paymentPolicy, url: "/chinh-sach/thanh-toan" },
+    { title: dict.footer.complaints, url: "/chinh-sach/khieu-nai" },
+    { title: dict.footer.sellerRules, url: "/chinh-sach/quy-che-nguoi-ban" },
+  ];
+  const legalLinks = settings?.legal_links?.length ? settings.legal_links : defaultLegalLinks;
 
   const paymentMethods =
     settings?.payment_methods && settings.payment_methods.length > 0
       ? settings.payment_methods
-      : ["VietQR", "COD", "Visa / Master"];
+      : ["VietQR", "COD"];
 
   return (
     <footer className="bg-slate-900 border-t border-slate-800 text-slate-400 pt-10 pb-8 px-4 sm:px-8 xl:px-12 mt-12">
@@ -173,6 +187,15 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
               </span>
             ))}
           </div>
+          <ul className="mt-3 space-y-0 sm:space-y-2 text-[11px]">
+            {legalLinks.map((item, idx) => (
+              <li key={idx}>
+                <Link href={item.url} className="hover:text-white transition flex items-center min-h-[44px] sm:min-h-0">
+                  {item.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
 

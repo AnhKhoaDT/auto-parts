@@ -19,6 +19,9 @@ import (
 
 // Handler processes HTTP requests for catalog search and customer garage.
 type Handler struct {
+	smsAvailable bool
+	b2bAvailable bool
+
 	service Service
 	audit   *audit.Service
 }
@@ -87,6 +90,8 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 		garage.Post("/maintenance/logs", h.CreateServiceLog)
 		garage.Delete("/maintenance/logs/{id}", h.DeleteServiceLog)
 		garage.Post("/admin/maintenance/milestones", h.CreateMaintenanceMilestone)
+		garage.Put("/admin/maintenance/milestones/{id}", h.UpdateMaintenanceMilestone)
+		garage.Delete("/admin/maintenance/milestones/{id}", h.DeleteMaintenanceMilestone)
 
 		// Marketing banners admin endpoints
 		garage.Get("/admin/banners", h.AdminListBanners)
@@ -118,6 +123,8 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 
 		// Inventory & Products admin CRUD endpoints
 		garage.Get("/admin/products", h.AdminListProducts)
+		garage.Get("/admin/moderation/products", h.AdminListModeration)
+		garage.Patch("/admin/moderation/products/{id}", h.AdminModerateProduct)
 		garage.Post("/admin/products", h.AdminCreateProduct)
 		garage.Post("/admin/products/import", h.AdminImportProducts)
 		garage.Put("/admin/products/{id}", h.AdminUpdateProduct)
@@ -182,6 +189,7 @@ func (h *Handler) GetProducts(w http.ResponseWriter, r *http.Request) {
 	if md := strings.TrimSpace(q.Get("model")); md != "" && !strings.EqualFold(md, "ALL") {
 		filter.Model = &md
 	}
+	filter.Year, _ = strconv.Atoi(q.Get("year"))
 	if cat := q.Get("category"); cat != "" {
 		filter.CategorySlug = &cat
 	}
@@ -399,6 +407,56 @@ func (h *Handler) CreateMaintenanceMilestone(w http.ResponseWriter, r *http.Requ
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]interface{}{"milestone": created})
 	h.logAudit(r, "MAINTENANCE_MILESTONE_CREATE", "VEHICLE", created.ID.String(), "Created maintenance milestone "+created.Title, nil)
+}
+
+// UpdateMaintenanceMilestone edits one curated milestone.
+func (h *Handler) UpdateMaintenanceMilestone(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !canManage(r, actor.Role) {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can configure maintenance milestones")
+		return
+	}
+	id, idErr := uuid.Parse(chi.URLParam(r, "id"))
+	var in MaintenanceMilestone
+	if idErr != nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&in) != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid request")
+		return
+	}
+	in.ID = id
+	updated, err := h.service.UpdateMaintenanceMilestone(r.Context(), in)
+	if errors.Is(err, ErrNotFound) {
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Milestone not found")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", "Check the title and mileage")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"milestone": updated})
+	h.logAudit(r, "MAINTENANCE_MILESTONE_UPDATE", "VEHICLE", id.String(), "Updated maintenance milestone "+updated.Title, nil)
+}
+
+// DeleteMaintenanceMilestone removes one curated milestone.
+func (h *Handler) DeleteMaintenanceMilestone(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !canManage(r, actor.Role) {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only administrators can configure maintenance milestones")
+		return
+	}
+	id, idErr := uuid.Parse(chi.URLParam(r, "id"))
+	if idErr != nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_ID", "Invalid request")
+		return
+	}
+	switch err := h.service.DeleteMaintenanceMilestone(r.Context(), id); {
+	case errors.Is(err, ErrNotFound):
+		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Milestone not found")
+	case err != nil:
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete the milestone")
+	default:
+		httpx.JSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+		h.logAudit(r, "MAINTENANCE_MILESTONE_DELETE", "VEHICLE", id.String(), "Deleted maintenance milestone", nil)
+	}
 }
 
 // GetServiceLogs returns recorded service records for customer vehicles.
@@ -850,8 +908,15 @@ func (h *Handler) GetSiteSettings(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve site settings")
 		return
 	}
+	settings.SMSAvailable, settings.B2BAvailable = h.smsAvailable, h.b2bAvailable
 	httpx.JSON(w, http.StatusOK, map[string]any{"settings": settings})
 }
+
+// SetB2BAvailable tells clients whether wholesale pricing can be offered at all.
+func (h *Handler) SetB2BAvailable(v bool) { h.b2bAvailable = v }
+
+// SetSMSAvailable tells clients whether phone activation can be offered at all.
+func (h *Handler) SetSMSAvailable(v bool) { h.smsAvailable = v }
 
 // AdminGetSiteSettings returns website CMS settings for administrator inspection.
 func (h *Handler) AdminGetSiteSettings(w http.ResponseWriter, r *http.Request) {
@@ -866,6 +931,7 @@ func (h *Handler) AdminGetSiteSettings(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve site settings")
 		return
 	}
+	settings.SMSAvailable, settings.B2BAvailable = h.smsAvailable, h.b2bAvailable
 	httpx.JSON(w, http.StatusOK, map[string]any{"settings": settings})
 }
 
@@ -977,18 +1043,26 @@ func (h *Handler) AdminImportProducts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		Rows []ImportProductRow `json:"rows"`
+		Rows   []ImportProductRow `json:"rows"`
+		DryRun bool               `json:"dry_run"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_PAYLOAD", "Invalid JSON payload")
 		return
 	}
-	res, err := h.service.BulkImportProducts(r.Context(), payload.Rows)
+	res, err := h.service.BulkImportProducts(r.Context(), payload.Rows, payload.DryRun)
+	if errors.Is(err, ErrSellerUnverified) {
+		writeProductError(w, err)
+		return
+	}
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "IMPORT_FAILED", err.Error())
 		return
 	}
 	httpx.JSON(w, http.StatusOK, res)
+	if payload.DryRun {
+		return
+	}
 	h.logAudit(r, "PRODUCT_IMPORT", "PRODUCT", "BULK", "Imported CSV products", map[string]any{"created": res.Created, "updated": res.Updated, "errors": len(res.Errors)})
 }
 
@@ -1230,6 +1304,8 @@ func (h *Handler) AdminDeleteCompatibility(w http.ResponseWriter, r *http.Reques
 
 func writeProductError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, ErrSellerUnverified):
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_UNVERIFIED", err.Error())
 	case errors.Is(err, ErrInvalidProduct):
 		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
 	case errors.Is(err, ErrDuplicateProduct):
@@ -1249,6 +1325,8 @@ func writeCatalogError(w http.ResponseWriter, err error, status int, code string
 	switch {
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrProductNotFound), errors.Is(err, pgx.ErrNoRows):
 		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Record not found")
+	case errors.Is(err, ErrInvalidProduct):
+		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
 	case errors.Is(err, ErrDuplicateTaxonomy):
 		httpx.Error(w, http.StatusConflict, "DUPLICATE", err.Error())
 	case errors.As(err, &pgErr) && pgErr.Code == "23503":

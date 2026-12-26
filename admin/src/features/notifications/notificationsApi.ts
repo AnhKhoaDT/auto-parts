@@ -4,7 +4,7 @@ import type { AdminNotification } from "./NotificationsManager";
 
 interface StoredNotification {
   id: string;
-  type: "order_new" | "order_status" | "review_new" | "low_stock" | "shop_status";
+  type: "order_new" | "order_status" | "review_new" | "low_stock" | "shop_status" | "transfer_reported";
   data: Record<string, string | number>;
   is_read: boolean;
   created_at: string;
@@ -24,7 +24,7 @@ function toSellerNotification(n: StoredNotification): AdminNotification {
     total: n.data.total ? `${new Intl.NumberFormat("vi-VN").format(Number(n.data.total))}đ` : "",
   };
   const fill = (text: string) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
-  const orders = n.type === "order_new" || n.type === "order_status";
+  const orders = n.type === "order_new" || n.type === "order_status" || n.type === "transfer_reported";
   return {
     id: n.id,
     type: orders ? "order" : n.type === "low_stock" ? "inventory" : "system",

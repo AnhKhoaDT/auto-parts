@@ -1,5 +1,6 @@
 "use client";
 
+import { useB2B } from "@/features/settings/useB2B";
 import { useEffect, useState } from "react";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import Link from "next/link";
@@ -32,6 +33,7 @@ import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
 import { setBuyNowItem } from "@/lib/checkoutSession";
+import { fitsCar } from "@/lib/carFilter";
 import { catalogApi, ProductDetail, Product, ProductTier, VehicleCompatibility } from "@/lib/api";
 import { triggerFlyToCart } from "@/lib/flyToCart";
 import Header from "@/components/layout/Header";
@@ -49,6 +51,7 @@ export default function ProductDetailPage() {
   const slug = typeof params.slug === "string" ? params.slug : Array.isArray(params.slug) ? params.slug[0] : "";
 
   const { user, fetchUser, logout, isLoading } = useAuth();
+  const b2b = useB2B();
   const { addToCart, updateQuantity, items, cartCount } = useCart();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [related, setRelated] = useState<Product[]>([]);
@@ -110,12 +113,7 @@ export default function ProductDetailPage() {
   }, [slug, activeCarFilter]);
 
   const checkFitment = (compatibilities: VehicleCompatibility[], filter: string) => {
-    const lc = filter.toLowerCase();
-    const match = compatibilities.some((c) => {
-      const makeMatch = lc.includes(c.make.toLowerCase());
-      const modelMatch = lc.includes(c.model.toLowerCase());
-      return makeMatch && modelMatch;
-    });
+    const match = fitsCar(compatibilities, filter);
     setFitmentStatus(match ? "compatible" : "incompatible");
   };
 
@@ -139,6 +137,7 @@ export default function ProductDetailPage() {
       id: activeCartId,
       tier_id: activeTierId,
       slug: product.slug,
+      seller_id: product.seller_id,
       oem_number: product.oem_number,
       name: activeDisplayName,
       brand_name: activeBrand,
@@ -175,13 +174,14 @@ export default function ProductDetailPage() {
     });
   };
 
-  const isGarageUser = user?.role === "GARAGE";
+  const isGarageUser = user?.role === "GARAGE" && b2b;
 
   const handleAddTierToCart = (p: Product) => {
     if (!product) return;
     addToCart({
       id: `${p.id}-${p.grade || "tier"}`,
       slug: p.slug,
+      seller_id: p.seller_id,
       oem_number: p.oem_number,
       name: p.name,
       brand_name: p.brand_name || "OEM Parts",
@@ -579,7 +579,7 @@ export default function ProductDetailPage() {
                       )}
                     </div>
                   </div>
-                  {FEATURE_FLAGS.b2bWholesale && (
+                  {b2b && (
                     <div>
                       <span className="block text-xs font-bold text-slate-500 mb-0.5">
                         {pd.wholesalePrice}

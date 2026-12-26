@@ -13,7 +13,8 @@ INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active, 
 SELECT
     gen_random_uuid(),
     s.email,
-    crypt('GaraPassword2026@', gen_salt('bf', 12)),
+    -- Random so no shared password ships with the repo; admins set one via password reset.
+    crypt(gen_random_uuid()::text, gen_salt('bf', 12)),
     s.full_name,
     s.phone,
     'GARAGE',

@@ -248,6 +248,13 @@ export default function AdminPostDetailPage() {
                   <div className="text-xs sm:text-sm text-slate-800 whitespace-pre-line leading-relaxed bg-slate-50 p-4 rounded-lg border border-slate-200">
                     {detail.post.content.replace(/\\n/g, "\n")}
                   </div>
+                  <div>
+                    {detail.post.imageUrls?.map((url) => (
+                          <a key={url} href={url} target="_blank" rel="noreferrer" className="mr-2 mt-2 inline-block">
+                            <img src={url} alt="" className="h-20 w-20 rounded-lg border border-slate-200 object-cover" />
+                          </a>
+                        ))}
+                  </div>
                 </div>
               </article>
 
@@ -402,7 +409,12 @@ export default function AdminPostDetailPage() {
                             </button>
                           </div>
                         </div>
-                        <p className="text-slate-700 leading-relaxed">{c.content}</p>
+                        <p className="text-slate-700 leading-relaxed break-words">{c.content}</p>
+                        {c.imageUrls?.map((url) => (
+                          <a key={url} href={url} target="_blank" rel="noreferrer" className="mr-2 mt-2 inline-block">
+                            <img src={url} alt="" className="h-20 w-20 rounded-lg border border-slate-200 object-cover" />
+                          </a>
+                        ))}
                         <span className="block text-[10px] font-mono text-slate-400 mt-1">
                           {new Date(c.createdAt).toLocaleString("vi-VN")}
                         </span>
