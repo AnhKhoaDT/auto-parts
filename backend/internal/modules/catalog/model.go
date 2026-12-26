@@ -491,7 +491,6 @@ type SiteSettings struct {
 	WarrantyPolicies     []string          `json:"warranty_policies"`
 	FeatureFlags         map[string]bool   `json:"feature_flags"`
 	SMSAvailable         bool              `json:"sms_available"`
-	B2BAvailable         bool              `json:"b2b_available"`
 	LegalLinks           []FooterLinkItem  `json:"legal_links"`
 	LegalInfo            map[string]string `json:"legal_info"`
 	UpdatedAt            time.Time         `json:"updated_at"`

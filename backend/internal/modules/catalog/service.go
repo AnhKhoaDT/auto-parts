@@ -683,10 +683,14 @@ func (s *service) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 	if s.cache != nil {
 		var settings SiteSettings
 		if ok, _ := s.cache.GetJSON(ctx, "catalog:settings:site", &settings); ok {
+			settings.FeatureFlags = withFlagDefaults(settings.FeatureFlags)
 			return &settings, nil
 		}
 	}
 	res, err := s.repo.GetSiteSettings(ctx)
+	if err == nil {
+		res.FeatureFlags = withFlagDefaults(res.FeatureFlags)
+	}
 	if err == nil && s.cache != nil {
 		_ = s.cache.SetJSON(ctx, "catalog:settings:site", res, 1*time.Hour)
 	}
@@ -696,6 +700,9 @@ func (s *service) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 // UpdateSiteSettings persists updated CMS configurations.
 func (s *service) UpdateSiteSettings(ctx context.Context, in UpdateSiteSettingsInput) (*SiteSettings, error) {
 	res, err := s.repo.UpdateSiteSettings(ctx, in)
+	if err == nil {
+		res.FeatureFlags = withFlagDefaults(res.FeatureFlags)
+	}
 	if err == nil && s.cache != nil {
 		_ = s.cache.Del(ctx, "catalog:settings:site", "catalog:home:overview")
 		_ = s.cache.FlushPattern(ctx, "etag:*")

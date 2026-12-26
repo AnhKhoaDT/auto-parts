@@ -8,7 +8,7 @@ import type { Product as ApiProduct } from "@/lib/api";
 import type { CartItem } from "@/features/cart/useCart";
 import ProductStats from "@/features/review/ProductStats";
 import ShopName from "@/features/catalog/ShopName";
-import { useB2B } from "@/features/settings/useB2B";
+import { useFeature } from "@/features/settings/useFeature";
 
 export interface DisplayProduct {
   id: string;
@@ -43,7 +43,7 @@ export default function FeaturedProductTabs({
   cartItems,
   isLoading = false,
 }: FeaturedProductTabsProps) {
-  const b2b = useB2B();
+  const b2b = useFeature("b2b_garage");
   const [activeTab, setActiveTab] = useState<"COMPATIBLE" | "MAINTENANCE" | "WHOLESALE">("COMPATIBLE");
 
   const displayList: DisplayProduct[] = (apiProducts ?? []).map((p, idx) => ({

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Package, ArrowRight, Sparkles } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { catalogApi } from "@/lib/api";
-import { FEATURE_FLAGS } from "@/lib/featureFlags";
+import { useFeature } from "@/features/settings/useFeature";
 import { readActiveCarFilter } from "@/lib/carFilter";
 import { searchPartsWithAI, type AISearchResponse } from "@/lib/aiSearchApi";
 import AISearchResultsPanel from "@/features/search/AISearchResultsPanel";
@@ -33,6 +33,7 @@ export default function SearchAutocomplete({
   onClose,
   dict,
 }: SearchAutocompleteProps) {
+  const aiSearch = useFeature("ai_search");
   const containerRef = useRef<HTMLDivElement>(null);
   const aiReqIdRef = useRef(0);
   const sdict = dict.searchAutocomplete;
@@ -188,7 +189,7 @@ export default function SearchAutocomplete({
         </span>
       </Link>
 
-      {FEATURE_FLAGS.aiSearch && (
+      {aiSearch && (
         <div className="border-t border-slate-200 bg-white">
           <button
             type="button"

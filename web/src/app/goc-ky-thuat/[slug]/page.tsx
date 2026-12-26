@@ -25,11 +25,13 @@ import { postCategoryLabel } from "@/features/community/postCategory";
 import ImagePicker from "@/features/community/ImagePicker";
 import ImageGrid from "@/features/community/ImageGrid";
 import { toast } from "@/components/ui/ToastProvider";
+import { useFeature } from "@/features/settings/useFeature";
 
 // Backend caps comments at 1500 bytes; 3 bytes is the worst case per Vietnamese char.
 const COMMENT_MAX_CHARS = 500;
 // Public Article Detail page: anyone can read; authenticated users can post comments.
 export default function CommunityPostDetailPage() {
+  const b2b = useFeature("b2b_garage");
   const router = useRouter();
   const params = useParams();
   const slug = String(params?.slug || "");
@@ -338,7 +340,7 @@ export default function CommunityPostDetailPage() {
                         const roleLabel =
                           item.authorRole === "ADMIN"
                             ? dict.communityPage.roleAdmin
-                            : item.authorRole === "GARAGE"
+                            : item.authorRole === "GARAGE" && b2b
                             ? dict.communityPage.roleGarage
                             : item.authorRole === "SELLER"
                             ? dict.communityPage.roleSeller
@@ -355,7 +357,7 @@ export default function CommunityPostDetailPage() {
                                   className={`inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md ${
                                     item.authorRole === "ADMIN"
                                       ? "bg-sky-100 text-sky-800"
-                                      : item.authorRole === "GARAGE"
+                                      : item.authorRole === "GARAGE" && b2b
                                       ? "bg-amber-100 text-amber-800"
                                       : "bg-slate-200 text-slate-700"
                                   }`}

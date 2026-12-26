@@ -9,7 +9,8 @@ import content from "@/locales/policies.vi.json";
 interface PolicyPage {
   title: string;
   intro: string;
-  sections: { h: string; p: string[] }[];
+  b2b?: boolean;
+  sections: { h: string; p: string[]; b2b?: boolean }[];
   list?: string;
   cta?: { label: string; href: string };
 }
@@ -42,6 +43,8 @@ export default async function PolicyRoute({ params }: { params: Promise<{ slug: 
   const page = pages[slug];
   const dict = getDictionary("vi");
   const settings = await fetchSettings();
+  const b2b = settings?.feature_flags?.b2b_garage === true;
+  if (page.b2b && !b2b) notFound();
 
   const money = (n?: number) => (n === undefined ? "" : `${new Intl.NumberFormat("vi-VN").format(n)}đ`);
   const values: Record<string, unknown> = {
@@ -53,6 +56,7 @@ export default async function PolicyRoute({ params }: { params: Promise<{ slug: 
   };
   const fill = (text: string) => fillTemplate(text, values);
   const sections = page.sections
+    .filter((s) => b2b || !s.b2b)
     .map((s) => ({ h: s.h, p: s.p.map(fill).filter((t): t is string => t !== null) }))
     .filter((s) => s.p.length > 0);
   const extra = page.list === "warranty_policies" ? (settings?.warranty_policies ?? []).filter((t) => t.trim()) : [];
@@ -107,7 +111,7 @@ export default async function PolicyRoute({ params }: { params: Promise<{ slug: 
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">{content.other}</h2>
           <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6">
             {Object.entries(pages)
-              .filter(([key]) => key !== slug)
+              .filter(([key, other]) => key !== slug && (b2b || !other.b2b))
               .map(([key, other]) => (
                 <li key={key}>
                   <Link href={`/chinh-sach/${key}`} className="flex min-h-[44px] items-center text-sm text-sky-700 hover:underline">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useB2B } from "@/features/settings/useB2B";
+import { useFeature } from "@/features/settings/useFeature";
 import { shippingTotal } from "@/lib/shipping.mjs";
 import { useEffect, useState, Suspense, useRef } from "react";
 import Link from "next/link";
@@ -60,7 +60,7 @@ function CheckoutPageContent() {
     removeMultipleFromCart,
   } = useCart();
 
-  const b2b = useB2B();
+  const b2b = useFeature("b2b_garage");
   const [buyNowItem, setBuyNowItemState] = useState<CartItem | null>(null);
   const [buyNowLoaded, setBuyNowLoaded] = useState(false);
   const [selectedCartIds, setSelectedCartIdsState] = useState<string[] | null>(null);
