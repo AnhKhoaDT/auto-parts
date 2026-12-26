@@ -1,5 +1,6 @@
 "use client";
 
+import { useHotline } from "@/features/settings/useHotline";
 import { useEffect, useRef, useState } from "react";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import {
@@ -46,6 +47,7 @@ export default function FastQuoteModal({
 }: FastQuoteModalProps) {
   const qdict = dict.fastQuote;
 
+  const hotline = useHotline();
   const [garageName, setGarageName] = useState("");
   const [phone, setPhone] = useState("");
   const [vehicleInfo, setVehicleInfo] = useState(initialCar);
@@ -146,8 +148,8 @@ export default function FastQuoteModal({
       }
       setTicketCode(quote.code);
       clearSelectedImages();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : qdict.submitError);
+    } catch {
+      setErrorMsg(qdict.submitError);
     } finally {
       setIsSubmitting(false);
     }
@@ -209,7 +211,7 @@ export default function FastQuoteModal({
               </div>
               <p>{qdict.successNote}</p>
               <div className="pt-2 border-t border-sky-200/60 flex items-center justify-between text-[11px] text-slate-600">
-                <span>Hotline B2B Gara: <strong>097 3333 217</strong></span>
+                <span>{hotline && <>Hotline B2B Gara: <strong>{hotline}</strong></>}</span>
                 <span className="text-emerald-700 font-bold">Zalo Online 24/7</span>
               </div>
             </div>

@@ -72,7 +72,7 @@ func NewService(repo *Repository, auditSvc *audit.Service) *Service {
 // SetHub injects the SSE hub for real-time RMA status push notifications.
 func (s *Service) SetHub(h *chat.Hub) { s.hub = h }
 
-// CreateForOrder generates warranty records when a new order is placed.
+// CreateForOrder generates warranty records when an order is completed.
 func (s *Service) CreateForOrder(ctx context.Context, orderID uuid.UUID) error {
 	return s.repo.CreateForOrder(ctx, orderID)
 }
@@ -464,4 +464,9 @@ func (s *Service) AdminTransitionClaimStatus(ctx context.Context, claimID uuid.U
 		go s.hub.PublishRmaUpdate(*updated.UserID, updated.RMACode, updated.Status, note)
 	}
 	return updated, nil
+}
+
+// ShopOwnsClaim reports whether the claim belongs to an order of this shop.
+func (s *Service) ShopOwnsClaim(ctx context.Context, claimID, shop uuid.UUID) bool {
+	return s.repo.ShopOwnsClaim(ctx, claimID, shop)
 }

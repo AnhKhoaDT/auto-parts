@@ -63,6 +63,7 @@ export default function AISearchResultsPanel({
     addToCart({
       id: product.id,
       slug: product.slug,
+      seller_id: product.seller_id,
       oem_number: product.oem_number,
       name: product.name,
       brand_name: product.seller_name,

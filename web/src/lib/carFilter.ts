@@ -80,3 +80,26 @@ export function clearActiveCarFilter(): void {
   localStorage.removeItem(CAR_META_KEY);
   window.dispatchEvent(new Event("kv-car-filter-changed"));
 }
+
+interface Fitment {
+  make: string;
+  model: string;
+  year_from?: number;
+  year_to?: number;
+  engine?: string;
+}
+
+const litres = (text: string): string[] => text.match(/\d\.\d(?=\s*L)/gi) ?? [];
+
+// fitsCar matches make and model, then year and engine size wherever both sides have them.
+export function fitsCar(list: Fitment[], filter: string): boolean {
+  const car = filter.toLowerCase();
+  const year = Number(car.match(/\((\d{4})\)/)?.[1]) || 0;
+  const carLitres = litres(car);
+  return list.some((c) => {
+    if (!car.includes(c.make.toLowerCase()) || !car.includes(c.model.toLowerCase())) return false;
+    if (year && ((c.year_from && year < c.year_from) || (c.year_to && year > c.year_to))) return false;
+    const partLitres = litres(c.engine ?? "");
+    return !carLitres.length || !partLitres.length || partLitres.some((l) => carLitres.includes(l));
+  });
+}

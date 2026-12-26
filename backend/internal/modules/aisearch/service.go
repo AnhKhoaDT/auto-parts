@@ -70,7 +70,7 @@ func (s *Service) Search(ctx context.Context, req SearchRequest, userID *uuid.UU
 	}
 
 	start := time.Now()
-	rec, usage, err := s.llm.Recommend(ctx, BuildSafePrompt(query, catalogJSON))
+	rec, usage, err := s.llm.Recommend(ctx, BuildSafePrompt(withVehicle(query, req.Vehicle), catalogJSON))
 	latency := int(time.Since(start).Milliseconds())
 	if err != nil || rec == nil {
 		return s.fallback(ctx, query, "ERR_AI_UNAVAILABLE")
@@ -103,6 +103,14 @@ func (s *Service) Search(ctx context.Context, req SearchRequest, userID *uuid.UU
 		Caveat:            rec.Caveat,
 		Products:          products,
 	}, nil
+}
+
+// withVehicle goes first so the prompt length cap never cuts the car off.
+func withVehicle(query, vehicle string) string {
+	if vehicle = strings.TrimSpace(vehicle); vehicle == "" {
+		return query
+	}
+	return "Xe của khách: " + vehicle + ". " + query
 }
 
 func (s *Service) fallback(ctx context.Context, query, notice string) (*SearchResponse, error) {

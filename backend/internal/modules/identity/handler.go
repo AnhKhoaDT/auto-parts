@@ -1,8 +1,10 @@
 package identity
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,11 +25,21 @@ type Handler struct {
 	environment string
 	audit       *audit.Service
 	mailer      *mailer.SMTPMailer
+
+	shopStatus ShopStatusFunc
 }
 
 // SetMailer configures optional SMTP delivery for password reset OTPs.
 func (h *Handler) SetMailer(m *mailer.SMTPMailer) {
 	h.mailer = m
+}
+
+// ShopStatusFunc returns the approval status of the account's shop, empty when it has none.
+type ShopStatusFunc func(ctx context.Context, userID uuid.UUID) (string, error)
+
+// SetShopStatus wires the shop check that guards the Seller Center.
+func (h *Handler) SetShopStatus(status ShopStatusFunc) {
+	h.shopStatus = status
 }
 
 // NewHandler constructs a Handler instance with environment awareness for cookie flags.
@@ -52,6 +64,10 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 	r.Group(func(protected chi.Router) {
 		protected.Use(authMiddleware)
 		protected.Get("/me", h.Me)
+		protected.Patch("/me", h.UpdateMe)
+		protected.With(authLimiter).Delete("/me", h.DeleteMe)
+		protected.With(authLimiter).Post("/change-password", h.ChangePassword)
+		h.phoneRoutes(protected)
 	})
 }
 
@@ -76,6 +92,7 @@ func (h *Handler) RegisterAdminUserRoutes(r chi.Router, authMiddleware func(http
 		admin.Post("/users", h.AdminCreateUser)
 		admin.Patch("/users/{id}", h.AdminUpdateUser)
 		admin.Post("/users/{id}/reset-password", h.AdminResetPassword)
+		admin.Patch("/users/{id}/activation", h.AdminSetActivation)
 		admin.Get("/users/otps", h.AdminListResetOTPs)
 		admin.Post("/users/otps/resend", h.AdminResendResetOTP)
 		admin.Post("/users/otps/support", h.AdminIssueSupportOTP)
@@ -92,7 +109,7 @@ func (h *Handler) AdminListUsers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page, _ := strconv.Atoi(q.Get("page"))
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	res, err := h.svc.ListUsers(r.Context(), q.Get("role"), q.Get("status"), q.Get("search"), page, limit)
+	res, err := h.svc.ListUsers(r.Context(), q.Get("role"), q.Get("status"), q.Get("activation"), q.Get("search"), page, limit)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load users")
 		return
@@ -176,11 +193,47 @@ func (h *Handler) AdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
-			Action: "USER_UPDATE", EntityType: "USER", EntityID: updated.ID.String(),
+			Action: "USER_UPDATE", EntityType: "USER", EntityID: updated.ID.String(), SubjectUserID: &updated.ID,
 			Description: "Updated user " + updated.Email, IPAddress: r.RemoteAddr, Status: "SUCCESS",
 		})
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"user": updated})
+}
+
+// AdminSetActivation activates or revokes an account by hand.
+func (h *Handler) AdminSetActivation(w http.ResponseWriter, r *http.Request) {
+	actor, err := authz.GetActor(r.Context())
+	if err != nil || !strings.EqualFold(actor.Role, "ADMIN") {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Admin privileges required")
+		return
+	}
+	targetID, err := uuid.Parse(chi.URLParam(r, "id"))
+	var in struct {
+		Activated *bool `json:"activated"`
+	}
+	if err != nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in) != nil || in.Activated == nil {
+		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid request")
+		return
+	}
+	if err := h.svc.SetActivation(r.Context(), targetID, *in.Activated); err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "User not found")
+			return
+		}
+		slog.Error("set activation", "error", err)
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update activation")
+		return
+	}
+	action := "USER_DEACTIVATE"
+	if *in.Activated {
+		action = "USER_ACTIVATE"
+	}
+	h.audit.Log(audit.CreateLogInput{
+		ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
+		Action: action, EntityType: "USER", EntityID: targetID.String(), SubjectUserID: &targetID,
+		Description: action + " " + targetID.String(), IPAddress: r.RemoteAddr,
+	})
+	httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 // AdminResetPassword sets a new password for a user account.
@@ -215,7 +268,7 @@ func (h *Handler) AdminResetPassword(w http.ResponseWriter, r *http.Request) {
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
-			Action: "USER_RESET_PASSWORD", EntityType: "USER", EntityID: targetID.String(),
+			Action: "USER_RESET_PASSWORD", EntityType: "USER", EntityID: targetID.String(), SubjectUserID: &targetID,
 			Description: "Reset password for user " + targetID.String(), IPAddress: r.RemoteAddr, Status: "SUCCESS",
 		})
 	}
@@ -234,11 +287,11 @@ func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", "Email and password are required")
 		return
 	}
-	tokens, err := h.svc.Login(r.Context(), in)
+	u, err := h.svc.Authenticate(r.Context(), in)
 	if err != nil {
 		if h.audit != nil {
 			h.audit.Log(audit.CreateLogInput{
-				ActorEmail: in.Email, ActorRole: "ADMIN", Action: "AUTH_ADMIN_LOGIN",
+				ActorID: h.accountID(r.Context(), in.Email), ActorEmail: in.Email, ActorRole: "ADMIN", Action: "AUTH_ADMIN_LOGIN",
 				EntityType: "USER", Description: "Admin login failed: " + in.Email,
 				IPAddress: r.RemoteAddr, Status: "FAILED",
 			})
@@ -247,11 +300,11 @@ func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if tokens.User.Role != RoleAdmin {
+	if u.Role != RoleAdmin {
 		if h.audit != nil {
 			h.audit.Log(audit.CreateLogInput{
-				ActorID: &tokens.User.ID, ActorEmail: tokens.User.Email, ActorRole: string(tokens.User.Role),
-				Action: "AUTH_ADMIN_LOGIN", EntityType: "USER", EntityID: tokens.User.ID.String(),
+				ActorID: &u.ID, ActorEmail: u.Email, ActorRole: string(u.Role),
+				Action: "AUTH_ADMIN_LOGIN", EntityType: "USER", EntityID: u.ID.String(),
 				Description: "Non-admin attempted admin portal login", IPAddress: r.RemoteAddr, Status: "FAILED",
 			})
 		}
@@ -259,103 +312,130 @@ func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.setAdminAuthCookies(w, tokens)
+	if !h.startPortalSession(w, r, u, authz.AudienceAdmin) {
+		return
+	}
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
-			ActorID: &tokens.User.ID, ActorEmail: tokens.User.Email, ActorRole: string(tokens.User.Role),
-			Action: "AUTH_ADMIN_LOGIN", EntityType: "USER", EntityID: tokens.User.ID.String(),
+			ActorID: &u.ID, ActorEmail: u.Email, ActorRole: string(u.Role),
+			Action: "AUTH_ADMIN_LOGIN", EntityType: "USER", EntityID: u.ID.String(),
 			Description: "Admin signed in to portal", IPAddress: r.RemoteAddr, Status: "SUCCESS",
 		})
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{
-		"user": tokens.User,
-	})
 }
 
-// RegisterSellerAuthRoutes binds the dedicated Seller Center login endpoint.
-func (h *Handler) RegisterSellerAuthRoutes(r chi.Router) {
+// RegisterSellerAuthRoutes binds the Seller Center session endpoints.
+func (h *Handler) RegisterSellerAuthRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler) {
 	limiter := httpx.RateLimit(15, time.Minute)
 	r.With(limiter).Post("/login", h.SellerLogin)
+	r.Post("/refresh", h.SellerRefresh)
+	r.Post("/logout", h.SellerLogout)
+	r.With(authMiddleware).Get("/me", h.Me)
+	r.With(limiter, authMiddleware).Post("/change-password", h.ChangePassword)
+	h.phoneRoutes(r.With(authMiddleware))
 }
 
-// SellerLogin authenticates approved seller accounts for the Seller Center portal.
+// SellerLogin signs in any account that owns an approved shop.
 func (h *Handler) SellerLogin(w http.ResponseWriter, r *http.Request) {
 	var in LoginInput
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_BODY", "Invalid JSON format")
 		return
 	}
-	tokens, err := h.svc.Login(r.Context(), in)
+	u, err := h.svc.Authenticate(r.Context(), in)
 	if err != nil {
+		h.auditSellerLogin(r, h.accountID(r.Context(), in.Email), in.Email, "FAILED")
 		httpx.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Incorrect email or password")
 		return
 	}
-	if tokens.User.Role != RoleSeller {
-		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_PENDING_OR_FORBIDDEN", "Seller account is pending approval or not registered as a seller")
+	if !h.requireApprovedShop(w, r, u.ID) {
 		return
 	}
-	h.setAdminAuthCookies(w, tokens)
-	httpx.JSON(w, http.StatusOK, map[string]any{"user": tokens.User})
+	if h.startPortalSession(w, r, u, authz.AudienceSeller) {
+		h.auditSellerLogin(r, &u.ID, u.Email, "SUCCESS")
+	}
 }
 
-// AdminRefresh verifies admin refresh token and issues fresh admin session cookies.
-func (h *Handler) AdminRefresh(w http.ResponseWriter, r *http.Request) {
-	rawToken := ""
-	if cookie, err := r.Cookie("kv_admin_refresh_token"); err == nil && cookie.Value != "" {
-		rawToken = cookie.Value
-	} else if cookie, err := r.Cookie("refresh_token"); err == nil && cookie.Value != "" {
-		rawToken = cookie.Value
-	}
-
-	if rawToken == "" {
-		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing admin refresh token cookie")
-		return
-	}
-
-	tokens, err := h.svc.Refresh(r.Context(), rawToken)
+// accountID links a failed sign-in to its account; unknown emails stay anonymous.
+func (h *Handler) accountID(ctx context.Context, email string) *uuid.UUID {
+	u, err := h.svc.UserByEmail(ctx, email)
 	if err != nil {
-		httpx.Error(w, http.StatusUnauthorized, "SESSION_EXPIRED", "Session expired, please login again")
+		return nil
+	}
+	return &u.ID
+}
+
+func (h *Handler) auditSellerLogin(r *http.Request, userID *uuid.UUID, email, status string) {
+	h.audit.Log(audit.CreateLogInput{
+		ActorID: userID, ActorEmail: email, ActorRole: string(RoleSeller),
+		Action: "AUTH_SELLER_LOGIN", EntityType: "USER",
+		Description: "Seller Center sign-in: " + email, IPAddress: r.RemoteAddr, Status: status,
+	})
+}
+
+// Status is only revealed after the password check, so it leaks nothing about other accounts.
+var shopStatusErrors = map[string]string{
+	"":          "ERR_SELLER_NONE",
+	"PENDING":   "ERR_SELLER_PENDING",
+	"REJECTED":  "ERR_SELLER_REJECTED",
+	"SUSPENDED": "ERR_SELLER_SUSPENDED",
+}
+
+func (h *Handler) requireApprovedShop(w http.ResponseWriter, r *http.Request, userID uuid.UUID) bool {
+	if h.shopStatus == nil {
+		httpx.Error(w, http.StatusForbidden, "ERR_SELLER_NONE", "Seller Center is not available")
+		return false
+	}
+	status, err := h.shopStatus(r.Context(), userID)
+	if err != nil {
+		slog.Error("seller login shop status", "error", err)
+		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not sign in")
+		return false
+	}
+	if status == "APPROVED" {
+		return true
+	}
+	code, known := shopStatusErrors[status]
+	if !known {
+		code = "ERR_SELLER_NONE"
+	}
+	httpx.Error(w, http.StatusForbidden, code, "Shop is not approved")
+	return false
+}
+
+// SellerRefresh rotates the Seller Center session.
+func (h *Handler) SellerRefresh(w http.ResponseWriter, r *http.Request) {
+	if tokens, ok := h.rotateSession(w, r, authz.AudienceSeller); ok {
+		h.setSessionCookies(w, authz.AudienceSeller, tokens)
+		httpx.JSON(w, http.StatusOK, map[string]any{"status": "refreshed"})
+	}
+}
+
+// SellerLogout ends the Seller Center session.
+func (h *Handler) SellerLogout(w http.ResponseWriter, r *http.Request) {
+	if h.endSession(w, r, authz.AudienceSeller) {
+		httpx.JSON(w, http.StatusOK, map[string]any{"status": "logged_out"})
+	}
+}
+
+// AdminRefresh rotates the admin session.
+func (h *Handler) AdminRefresh(w http.ResponseWriter, r *http.Request) {
+	tokens, ok := h.rotateSession(w, r, authz.AudienceAdmin)
+	if !ok {
 		return
 	}
-
-	if tokens.User.Role != RoleAdmin && tokens.User.Role != RoleSeller {
-		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only ADMIN or SELLER can refresh portal session")
+	if tokens.User.Role != RoleAdmin {
+		httpx.Error(w, http.StatusForbidden, "FORBIDDEN", "Only ADMIN can access admin portal")
 		return
 	}
-
-	h.setAdminAuthCookies(w, tokens)
+	h.setSessionCookies(w, authz.AudienceAdmin, tokens)
 	httpx.JSON(w, http.StatusOK, map[string]any{"status": "refreshed"})
 }
 
-// AdminLogout terminates active administrative authentication cookies.
+// AdminLogout ends the admin session.
 func (h *Handler) AdminLogout(w http.ResponseWriter, r *http.Request) {
-	isSecure := h.environment == "production"
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "kv_admin_access_token",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   isSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "kv_admin_refresh_token",
-		Value:    "",
-		Path:     "/api/v1/admin/auth",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   isSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	if h.audit != nil {
-		h.audit.Log(audit.CreateLogInput{
-			ActorRole: "ADMIN", Action: "AUTH_ADMIN_LOGOUT", EntityType: "USER",
-			Description: "Admin signed out from portal", IPAddress: r.RemoteAddr, Status: "SUCCESS",
-		})
+	if !h.endSession(w, r, authz.AudienceAdmin) {
+		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"status": "logged_out"})
 }
@@ -382,11 +462,15 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
 			return
 		}
+		if errors.Is(err, ErrConsentRequired) {
+			httpx.Error(w, http.StatusBadRequest, "ERR_CONSENT_REQUIRED", err.Error())
+			return
+		}
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL", "Could not complete registration")
 		return
 	}
 
-	h.setUserAuthCookies(w, tokens)
+	h.setSessionCookies(w, authz.AudienceWeb, tokens)
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &tokens.User.ID, ActorEmail: tokens.User.Email, ActorRole: string(tokens.User.Role),
@@ -415,7 +499,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if h.audit != nil {
 			h.audit.Log(audit.CreateLogInput{
-				ActorEmail: in.Email, ActorRole: "CUSTOMER", Action: "AUTH_LOGIN",
+				ActorID: h.accountID(r.Context(), in.Email), ActorEmail: in.Email, ActorRole: "CUSTOMER", Action: "AUTH_LOGIN",
 				EntityType: "USER", Description: "Customer login failed: " + in.Email,
 				IPAddress: r.RemoteAddr, Status: "FAILED",
 			})
@@ -424,7 +508,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.setUserAuthCookies(w, tokens)
+	h.setSessionCookies(w, authz.AudienceWeb, tokens)
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &tokens.User.ID, ActorEmail: tokens.User.Email, ActorRole: string(tokens.User.Role),
@@ -455,134 +539,26 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if authz.AudienceForPath(r.URL.Path) == authz.AudienceSeller {
+		u.Role = RoleSeller
+	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"user": u})
 }
 
-// Refresh handles token rotation using active customer refresh token.
+// Refresh rotates the storefront session.
 func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
-	rawToken := ""
-	if cookie, err := r.Cookie("kv_refresh_token"); err == nil && cookie.Value != "" {
-		rawToken = cookie.Value
-	} else if cookie, err := r.Cookie("refresh_token"); err == nil && cookie.Value != "" {
-		rawToken = cookie.Value
+	if tokens, ok := h.rotateSession(w, r, authz.AudienceWeb); ok {
+		h.setSessionCookies(w, authz.AudienceWeb, tokens)
+		httpx.JSON(w, http.StatusOK, map[string]any{"status": "refreshed"})
 	}
-
-	if rawToken == "" {
-		httpx.Error(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing refresh token cookie")
-		return
-	}
-
-	tokens, err := h.svc.Refresh(r.Context(), rawToken)
-	if err != nil {
-		httpx.Error(w, http.StatusUnauthorized, "SESSION_EXPIRED", "Session expired, please login again")
-		return
-	}
-
-	h.setUserAuthCookies(w, tokens)
-	httpx.JSON(w, http.StatusOK, map[string]any{"status": "refreshed"})
 }
 
-// Logout clears active customer authentication cookies.
+// Logout ends the storefront session.
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
-	isSecure := h.environment == "production"
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "kv_access_token",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   isSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "kv_refresh_token",
-		Value:    "",
-		Path:     "/api/v1/auth",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   isSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "access_token",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   isSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "refresh_token",
-		Value:    "",
-		Path:     "/api/v1/auth",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   isSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	if h.audit != nil {
-		h.audit.Log(audit.CreateLogInput{
-			ActorRole: "CUSTOMER", Action: "AUTH_LOGOUT", EntityType: "USER",
-			Description: "User signed out", IPAddress: r.RemoteAddr, Status: "SUCCESS",
-		})
+	if !h.endSession(w, r, authz.AudienceWeb) {
+		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"status": "logged_out"})
-}
-
-// setUserAuthCookies configures secure HttpOnly cookie headers for web client tokens.
-func (h *Handler) setUserAuthCookies(w http.ResponseWriter, tokens *AuthTokens) {
-	isSecure := h.environment == "production"
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "kv_access_token",
-		Value:    tokens.AccessToken,
-		Path:     "/",
-		Expires:  tokens.ExpiresAt,
-		HttpOnly: true,
-		Secure:   isSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "kv_refresh_token",
-		Value:    tokens.RefreshToken,
-		Path:     "/api/v1/auth",
-		Expires:  time.Now().UTC().Add(30 * 24 * time.Hour),
-		HttpOnly: true,
-		Secure:   isSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
-}
-
-// setAdminAuthCookies configures isolated HttpOnly cookie headers for admin portal tokens.
-func (h *Handler) setAdminAuthCookies(w http.ResponseWriter, tokens *AuthTokens) {
-	isSecure := h.environment == "production"
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "kv_admin_access_token",
-		Value:    tokens.AccessToken,
-		Path:     "/",
-		Expires:  tokens.ExpiresAt,
-		HttpOnly: true,
-		Secure:   isSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "kv_admin_refresh_token",
-		Value:    tokens.RefreshToken,
-		Path:     "/api/v1/admin/auth",
-		Expires:  time.Now().UTC().Add(30 * 24 * time.Hour),
-		HttpOnly: true,
-		Secure:   isSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
 }
 
 // ForgotPassword issues a 6-digit OTP for password recovery.
@@ -610,7 +586,7 @@ func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 			}
 			_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "SENT", nil)
 			resp["email_dispatched"] = true
-		} else if h.environment != "production" {
+		} else if h.environment == "development" {
 			_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "DEV_FALLBACK", nil)
 			resp["dev_otp"] = code
 		}
@@ -650,6 +626,7 @@ func (h *Handler) AdminResendResetOTP(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_JSON", "Malformed JSON body")
 		return
 	}
+	h.auditOTP(r, actor, "USER_OTP_RESEND", body.Email, "SUCCESS")
 	rec, code, err := h.svc.IssuePasswordResetOTP(r.Context(), body.Email, "ADMIN_RESEND")
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_EMAIL", err.Error())
@@ -660,6 +637,10 @@ func (h *Handler) AdminResendResetOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.mailer == nil || !h.mailer.IsConfigured() {
+		if h.environment != "development" {
+			httpx.Error(w, http.StatusServiceUnavailable, "ERR_EMAIL_NOT_CONFIGURED", "Email is not configured")
+			return
+		}
 		_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "DEV_FALLBACK", nil)
 		httpx.JSON(w, http.StatusOK, map[string]any{"sent": false, "dev_otp": code, "expires_at": rec.ExpiresAt})
 		return
@@ -689,6 +670,11 @@ func (h *Handler) AdminIssueSupportOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec, code, err := h.svc.IssuePasswordResetOTP(r.Context(), body.Email, "ADMIN_SUPPORT")
+	if errors.Is(err, ErrOTPTargetAdmin) {
+		h.auditOTP(r, actor, "USER_SUPPORT_OTP", body.Email, "FAILED")
+		httpx.Error(w, http.StatusForbidden, "ERR_OTP_ADMIN_TARGET", err.Error())
+		return
+	}
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "INVALID_EMAIL", err.Error())
 		return
@@ -697,11 +683,23 @@ func (h *Handler) AdminIssueSupportOTP(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "USER_NOT_FOUND", "Active account not found for email")
 		return
 	}
+	h.auditOTP(r, actor, "USER_SUPPORT_OTP", rec.Email, "SUCCESS")
 	_ = h.svc.UpdateOTPDelivery(r.Context(), rec.ID, "SUPPORT_MANUAL", nil)
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"otp":        code,
 		"email":      rec.Email,
 		"expires_at": rec.ExpiresAt,
+	})
+}
+
+func (h *Handler) auditOTP(r *http.Request, actor authz.Actor, action, email, status string) {
+	if h.audit == nil {
+		return
+	}
+	h.audit.Log(audit.CreateLogInput{
+		ActorID: &actor.ID, ActorEmail: actor.Email, ActorRole: actor.Role,
+		Action: action, EntityType: "USER", EntityID: email, SubjectUserID: h.accountID(r.Context(), email),
+		Description: "Password reset code requested for " + email, IPAddress: r.RemoteAddr, Status: status,
 	})
 }
 
@@ -726,6 +724,15 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to reset password")
 		}
 		return
+	}
+	if u, err := h.svc.UserByEmail(r.Context(), body.Email); err != nil {
+		slog.Warn("audit password reset", "error", err)
+	} else {
+		h.audit.Log(audit.CreateLogInput{
+			ActorID: &u.ID, ActorEmail: u.Email, ActorRole: string(u.Role),
+			Action: "AUTH_PASSWORD_RESET", EntityType: "USER", EntityID: u.ID.String(),
+			Description: "Password reset by emailed code", IPAddress: r.RemoteAddr, Status: "SUCCESS",
+		})
 	}
 	httpx.JSON(w, http.StatusOK, map[string]bool{"reset": true})
 }

@@ -25,16 +25,24 @@ type Repository interface {
 	GetByEmail(ctx context.Context, email string) (*User, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*User, error)
 	CreateRefreshToken(ctx context.Context, t *RefreshToken) error
-	GetRefreshToken(ctx context.Context, tokenHash string) (*RefreshToken, error)
-	RevokeRefreshToken(ctx context.Context, id uuid.UUID) error
-	ListUsers(ctx context.Context, role, status, search string, page, limit int) (*PaginatedUsers, error)
+	ConsumeRefreshToken(ctx context.Context, tokenHash, audience string) (uuid.UUID, error)
+	RevokeRefreshTokenByHash(ctx context.Context, tokenHash string) (uuid.UUID, error)
+	RevokeAllRefreshTokens(ctx context.Context, userID uuid.UUID) error
+	UpdateOwnProfile(ctx context.Context, userID uuid.UUID, fullName string, phone *string) error
+	AnonymizeUser(ctx context.Context, userID uuid.UUID, email, name string) error
+	RecordConsent(ctx context.Context, userID uuid.UUID, version string) error
+	ListUsers(ctx context.Context, role, status, activation, search string, page, limit int) (*PaginatedUsers, error)
+	SetActivated(ctx context.Context, userID uuid.UUID, activated bool) error
 	AdminUpdateUser(ctx context.Context, id uuid.UUID, in AdminUpdateUserInput) (*User, error)
 	UpdatePasswordHash(ctx context.Context, id uuid.UUID, hash string) error
 	CreateResetOTP(ctx context.Context, o *PasswordResetOTP) error
 	UpdateResetOTPDelivery(ctx context.Context, id uuid.UUID, deliveryStatus string, deliveryErr *string) error
 	GetLatestPendingOTP(ctx context.Context, email string) (*PasswordResetOTP, error)
-	IncrementOTPAttempts(ctx context.Context, id uuid.UUID) error
+	ClaimOTPAttempt(ctx context.Context, id uuid.UUID) (bool, error)
 	MarkOTPUsed(ctx context.Context, id uuid.UUID) error
+	CreatePhoneCode(ctx context.Context, c PhoneCode, allow func(SendStats) error) error
+	UsePhoneCode(ctx context.Context, userID uuid.UUID, phoneHash, codeHash string, maxAttempts int) (bool, error)
+	SetPhoneVerified(ctx context.Context, userID uuid.UUID, phone string) error
 	ExpirePendingOTPs(ctx context.Context, email string) error
 	ListResetOTPs(ctx context.Context, status, search, dateFrom, dateTo string, page, limit int) (*PaginatedOTPs, error)
 }
@@ -51,8 +59,8 @@ func NewRepository(pool *pgxpool.Pool) Repository {
 // CreateUser persists a new user record using parameterized SQL.
 func (r *pgRepo) CreateUser(ctx context.Context, u *User) error {
 	query := `
-		INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at, terms_version, terms_accepted_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10::text, ''), CASE WHEN $10::text = '' THEN NULL ELSE $8::timestamptz END)
 	`
 	if u.ID == uuid.Nil {
 		u.ID = uuid.New()
@@ -62,7 +70,7 @@ func (r *pgRepo) CreateUser(ctx context.Context, u *User) error {
 	u.UpdatedAt = now
 
 	_, err := r.pool.Exec(ctx, query,
-		u.ID, u.Email, u.PasswordHash, u.FullName, u.Phone, u.Role, u.IsActive, u.CreatedAt, u.UpdatedAt,
+		u.ID, u.Email, u.PasswordHash, u.FullName, u.Phone, u.Role, u.IsActive, u.CreatedAt, u.UpdatedAt, u.TermsVersion,
 	)
 	if err != nil {
 		return fmt.Errorf("create user: %w", err)
@@ -73,13 +81,13 @@ func (r *pgRepo) CreateUser(ctx context.Context, u *User) error {
 // GetByEmail retrieves an active user matching the email address.
 func (r *pgRepo) GetByEmail(ctx context.Context, email string) (*User, error) {
 	query := `
-		SELECT id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at
+		SELECT id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at, phone_verified_at IS NOT NULL
 		FROM users
 		WHERE email = $1
 	`
 	var u User
 	err := r.pool.QueryRow(ctx, query, email).Scan(
-		&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt,
+		&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt, &u.Activated,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -93,13 +101,13 @@ func (r *pgRepo) GetByEmail(ctx context.Context, email string) (*User, error) {
 // GetByID finds a single user record by its primary key.
 func (r *pgRepo) GetByID(ctx context.Context, id uuid.UUID) (*User, error) {
 	query := `
-		SELECT id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at
+		SELECT id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at, phone_verified_at IS NOT NULL
 		FROM users
 		WHERE id = $1
 	`
 	var u User
 	err := r.pool.QueryRow(ctx, query, id).Scan(
-		&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt,
+		&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt, &u.Activated,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -113,54 +121,55 @@ func (r *pgRepo) GetByID(ctx context.Context, id uuid.UUID) (*User, error) {
 // CreateRefreshToken records a session token hash into database.
 func (r *pgRepo) CreateRefreshToken(ctx context.Context, t *RefreshToken) error {
 	query := `
-		INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, created_at, audience)
+		VALUES ($1, $2, $3, $4, $5, $6)
 	`
 	if t.ID == uuid.Nil {
 		t.ID = uuid.New()
 	}
 	t.CreatedAt = time.Now().UTC()
 
-	_, err := r.pool.Exec(ctx, query, t.ID, t.UserID, t.TokenHash, t.ExpiresAt, t.CreatedAt)
+	_, err := r.pool.Exec(ctx, query, t.ID, t.UserID, t.TokenHash, t.ExpiresAt, t.CreatedAt, t.Audience)
 	if err != nil {
 		return fmt.Errorf("create refresh token: %w", err)
 	}
 	return nil
 }
 
-// GetRefreshToken fetches unrevoked token record by matching hash.
-func (r *pgRepo) GetRefreshToken(ctx context.Context, tokenHash string) (*RefreshToken, error) {
+// ConsumeRefreshToken revokes a live token of this portal in one statement, so it rotates only once.
+func (r *pgRepo) ConsumeRefreshToken(ctx context.Context, tokenHash, audience string) (uuid.UUID, error) {
 	query := `
-		SELECT id, user_id, token_hash, expires_at, revoked_at, created_at
-		FROM refresh_tokens
-		WHERE token_hash = $1
+		UPDATE refresh_tokens SET revoked_at = $1
+		WHERE token_hash = $2 AND audience = $3 AND revoked_at IS NULL AND expires_at > $1
+		RETURNING user_id
 	`
-	var t RefreshToken
-	err := r.pool.QueryRow(ctx, query, tokenHash).Scan(
-		&t.ID, &t.UserID, &t.TokenHash, &t.ExpiresAt, &t.RevokedAt, &t.CreatedAt,
-	)
-	if err != nil {
+	var userID uuid.UUID
+	if err := r.pool.QueryRow(ctx, query, time.Now().UTC(), tokenHash, audience).Scan(&userID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrTokenNotFound
+			return uuid.Nil, ErrTokenNotFound
 		}
-		return nil, fmt.Errorf("get refresh token: %w", err)
+		return uuid.Nil, fmt.Errorf("consume refresh token: %w", err)
 	}
-	return &t, nil
+	return userID, nil
 }
 
-// RevokeRefreshToken invalidates an active session token.
-func (r *pgRepo) RevokeRefreshToken(ctx context.Context, id uuid.UUID) error {
-	now := time.Now().UTC()
-	query := `UPDATE refresh_tokens SET revoked_at = $1 WHERE id = $2`
-	_, err := r.pool.Exec(ctx, query, now, id)
-	if err != nil {
-		return fmt.Errorf("revoke refresh token: %w", err)
+// RevokeRefreshTokenByHash ends one session and reports whose it was; nil when it was already ended.
+func (r *pgRepo) RevokeRefreshTokenByHash(ctx context.Context, tokenHash string) (uuid.UUID, error) {
+	var userID uuid.UUID
+	err := r.pool.QueryRow(ctx,
+		`UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL RETURNING user_id`,
+		tokenHash).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil
 	}
-	return nil
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("revoke refresh token: %w", err)
+	}
+	return userID, nil
 }
 
 // ListUsers returns paginated user accounts filtered by role, active status, and keyword.
-func (r *pgRepo) ListUsers(ctx context.Context, role, status, search string, page, limit int) (*PaginatedUsers, error) {
+func (r *pgRepo) ListUsers(ctx context.Context, role, status, activation, search string, page, limit int) (*PaginatedUsers, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -185,8 +194,9 @@ func (r *pgRepo) ListUsers(ctx context.Context, role, status, search string, pag
 			WHERE ($1 = '' OR role = $1)
 			  AND ($2 = '' OR ($2 = 'ACTIVE' AND is_active = TRUE) OR ($2 = 'LOCKED' AND is_active = FALSE))
 			  AND ($3 = '' OR email ILIKE '%' || $3 || '%' OR full_name ILIKE '%' || $3 || '%' OR COALESCE(phone, '') ILIKE '%' || $3 || '%')
+			  AND ($4 = '' OR (phone_verified_at IS NOT NULL) = ($4 = 'ACTIVATED'))
 		`
-		if err := r.pool.QueryRow(ctx, countQuery, role, status, search).Scan(&total); err != nil {
+		if err := r.pool.QueryRow(ctx, countQuery, role, status, search, activation).Scan(&total); err != nil {
 			countErr = fmt.Errorf("count users: %w", err)
 		}
 	}()
@@ -195,7 +205,7 @@ func (r *pgRepo) ListUsers(ctx context.Context, role, status, search string, pag
 		defer wg.Done()
 		dataQuery := `
 			SELECT u.id, u.email, u.password_hash, u.full_name, u.phone, u.role, u.is_active,
-			       g.code, g.status, u.created_at, u.updated_at
+			       g.code, g.status, u.created_at, u.updated_at, u.phone_verified_at IS NOT NULL
 			FROM users u
 			LEFT JOIN LATERAL (
 				SELECT code, status FROM b2b_garages WHERE user_id = u.id LIMIT 1
@@ -203,10 +213,11 @@ func (r *pgRepo) ListUsers(ctx context.Context, role, status, search string, pag
 			WHERE ($1 = '' OR u.role = $1)
 			  AND ($2 = '' OR ($2 = 'ACTIVE' AND u.is_active = TRUE) OR ($2 = 'LOCKED' AND u.is_active = FALSE))
 			  AND ($3 = '' OR u.email ILIKE '%' || $3 || '%' OR u.full_name ILIKE '%' || $3 || '%' OR COALESCE(u.phone, '') ILIKE '%' || $3 || '%')
+			  AND ($4 = '' OR (u.phone_verified_at IS NOT NULL) = ($4 = 'ACTIVATED'))
 			ORDER BY u.created_at DESC
-			LIMIT $4 OFFSET $5
+			LIMIT $5 OFFSET $6
 		`
-		rows, err := r.pool.Query(ctx, dataQuery, role, status, search, limit, offset)
+		rows, err := r.pool.Query(ctx, dataQuery, role, status, search, activation, limit, offset)
 		if err != nil {
 			listErr = fmt.Errorf("list users: %w", err)
 			return
@@ -215,7 +226,7 @@ func (r *pgRepo) ListUsers(ctx context.Context, role, status, search string, pag
 
 		for rows.Next() {
 			var u User
-			if err := rows.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone, &u.Role, &u.IsActive, &u.PartnerCode, &u.PartnerStatus, &u.CreatedAt, &u.UpdatedAt); err != nil {
+			if err := rows.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone, &u.Role, &u.IsActive, &u.PartnerCode, &u.PartnerStatus, &u.CreatedAt, &u.UpdatedAt, &u.Activated); err != nil {
 				listErr = fmt.Errorf("scan user: %w", err)
 				return
 			}
@@ -251,7 +262,12 @@ func (r *pgRepo) AdminUpdateUser(ctx context.Context, id uuid.UUID, in AdminUpda
 		s := string(*in.Role)
 		roleStr = &s
 	}
+	// Locking an account also revokes its sessions.
 	query := `
+		WITH revoked AS (
+			UPDATE refresh_tokens SET revoked_at = $6
+			WHERE user_id = $1 AND revoked_at IS NULL AND $5::boolean IS FALSE
+		)
 		UPDATE users
 		SET full_name  = COALESCE($2, full_name),
 		    phone      = COALESCE($3, phone),
@@ -259,11 +275,11 @@ func (r *pgRepo) AdminUpdateUser(ctx context.Context, id uuid.UUID, in AdminUpda
 		    is_active  = COALESCE($5, is_active),
 		    updated_at = $6
 		WHERE id = $1
-		RETURNING id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at
+		RETURNING id, email, password_hash, full_name, phone, role, is_active, created_at, updated_at, phone_verified_at IS NOT NULL
 	`
 	var u User
 	err := r.pool.QueryRow(ctx, query, id, in.FullName, in.Phone, roleStr, in.IsActive, time.Now().UTC()).Scan(
-		&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt,
+		&u.ID, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt, &u.Activated,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -274,9 +290,15 @@ func (r *pgRepo) AdminUpdateUser(ctx context.Context, id uuid.UUID, in AdminUpda
 	return &u, nil
 }
 
-// UpdatePasswordHash replaces a user's bcrypt password hash.
+// UpdatePasswordHash replaces the bcrypt hash and revokes every session of the user.
 func (r *pgRepo) UpdatePasswordHash(ctx context.Context, id uuid.UUID, hash string) error {
-	tag, err := r.pool.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1`, id, hash, time.Now().UTC())
+	query := `
+		WITH revoked AS (
+			UPDATE refresh_tokens SET revoked_at = $3 WHERE user_id = $1 AND revoked_at IS NULL
+		)
+		UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1
+	`
+	tag, err := r.pool.Exec(ctx, query, id, hash, time.Now().UTC())
 	if err != nil {
 		return fmt.Errorf("update password hash: %w", err)
 	}
@@ -353,17 +375,25 @@ func (r *pgRepo) GetLatestPendingOTP(ctx context.Context, email string) (*Passwo
 	return &o, nil
 }
 
-// IncrementOTPAttempts tracks failed OTP verification tries.
-func (r *pgRepo) IncrementOTPAttempts(ctx context.Context, id uuid.UUID) error {
-	_, err := r.pool.Exec(ctx, `UPDATE password_reset_otps SET attempts = attempts + 1 WHERE id = $1`, id)
-	return err
+// ClaimOTPAttempt spends one of the five tries atomically, so parallel guesses cannot exceed it.
+func (r *pgRepo) ClaimOTPAttempt(ctx context.Context, id uuid.UUID) (bool, error) {
+	tag, err := r.pool.Exec(ctx, `UPDATE password_reset_otps SET attempts = attempts + 1 WHERE id = $1 AND status = 'PENDING' AND attempts < 5`, id)
+	if err != nil {
+		return false, fmt.Errorf("claim otp attempt: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
-// MarkOTPUsed marks an OTP as consumed after password reset succeeds.
+// MarkOTPUsed consumes a pending OTP; a code already used is rejected.
 func (r *pgRepo) MarkOTPUsed(ctx context.Context, id uuid.UUID) error {
-	now := time.Now().UTC()
-	_, err := r.pool.Exec(ctx, `UPDATE password_reset_otps SET status = 'USED', used_at = $2 WHERE id = $1`, id, now)
-	return err
+	tag, err := r.pool.Exec(ctx, `UPDATE password_reset_otps SET status = 'USED', used_at = $2 WHERE id = $1 AND status = 'PENDING'`, id, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("mark otp used: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrInvalidOTP
+	}
+	return nil
 }
 
 // ListResetOTPs returns paginated password reset OTP logs with filters.
@@ -461,4 +491,50 @@ func (r *pgRepo) ListResetOTPs(ctx context.Context, status, search, dateFrom, da
 		Limit:      limit,
 		TotalPages: totalPages,
 	}, nil
+}
+
+// RevokeAllRefreshTokens signs the account out of every device and portal.
+func (r *pgRepo) RevokeAllRefreshTokens(ctx context.Context, userID uuid.UUID) error {
+	if _, err := r.pool.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, userID); err != nil {
+		return fmt.Errorf("revoke sessions: %w", err)
+	}
+	return nil
+}
+
+// UpdateOwnProfile saves the fields an account may change about itself.
+func (r *pgRepo) UpdateOwnProfile(ctx context.Context, userID uuid.UUID, fullName string, phone *string) error {
+	if _, err := r.pool.Exec(ctx, `UPDATE users SET full_name = $2, phone = $3, updated_at = NOW() WHERE id = $1`, userID, fullName, phone); err != nil {
+		return fmt.Errorf("update profile: %w", err)
+	}
+	return nil
+}
+
+// AnonymizeUser strips personal data and disables login; the row stays for order records.
+func (r *pgRepo) AnonymizeUser(ctx context.Context, userID uuid.UUID, email, name string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin anonymize: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM password_reset_otps WHERE user_id = $1 OR email = (SELECT email FROM users WHERE id = $1)`, userID); err != nil {
+		return fmt.Errorf("delete reset codes: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, userID); err != nil {
+		return fmt.Errorf("revoke sessions: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE users SET email = $2, full_name = $3, phone = NULL, phone_verified_number = NULL, phone_verified_at = NULL, password_hash = '!', is_active = FALSE,
+			deleted_at = NOW(), updated_at = NOW()
+		WHERE id = $1`, userID, email, name); err != nil {
+		return fmt.Errorf("anonymize user: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+// RecordConsent stores when the account accepted which policy version.
+func (r *pgRepo) RecordConsent(ctx context.Context, userID uuid.UUID, version string) error {
+	if _, err := r.pool.Exec(ctx, `UPDATE users SET terms_accepted_at = NOW(), terms_version = $2 WHERE id = $1`, userID, version); err != nil {
+		return fmt.Errorf("record consent: %w", err)
+	}
+	return nil
 }

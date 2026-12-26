@@ -7,10 +7,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"strings"
 	"sync"
 	"time"
+
+	"autoparts-backend/internal/platform/authz"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -19,11 +22,10 @@ import (
 
 var (
 	ErrInvalidCredentials = errors.New("invalid email or password")
-	ErrTokenExpired       = errors.New("token has expired")
-	ErrTokenRevoked       = errors.New("token has been revoked")
 	ErrInvalidToken       = errors.New("invalid token payload")
 	ErrWeakPassword       = errors.New("password must be at least 8 characters")
 	ErrInvalidOTP         = errors.New("invalid or expired OTP code")
+	ErrOTPTargetAdmin     = errors.New("support OTP is not available for admin accounts")
 )
 
 type otpEntry struct {
@@ -34,6 +36,11 @@ type otpEntry struct {
 
 // Service coordinates authentication rules, password hashing, and token lifecycles.
 type Service struct {
+	sms           SMSSender
+	activated     sync.Map // user ID to the time this positive answer expires
+	deletionRules []DeletionRule
+	erasers       []Eraser
+
 	repo          Repository
 	jwtSecret     []byte
 	refreshSecret []byte
@@ -63,6 +70,9 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*AuthTokens, 
 	if len(in.Password) < 8 {
 		return nil, ErrWeakPassword
 	}
+	if !in.AcceptTerms {
+		return nil, ErrConsentRequired
+	}
 
 	existing, _ := s.repo.GetByEmail(ctx, email)
 	if existing != nil {
@@ -84,17 +94,27 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*AuthTokens, 
 		Phone:        in.Phone,
 		Role:         role,
 		IsActive:     true,
+		TermsVersion: PolicyVersion,
 	}
 
 	if err := s.repo.CreateUser(ctx, u); err != nil {
 		return nil, fmt.Errorf("register user: %w", err)
 	}
 
-	return s.generateTokens(ctx, u)
+	return s.generateTokens(ctx, u, authz.AudienceWeb)
 }
 
-// Login verifies user credentials against bcrypt hashes and returns fresh tokens.
+// Login verifies credentials and opens a storefront session.
 func (s *Service) Login(ctx context.Context, in LoginInput) (*AuthTokens, error) {
+	u, err := s.Authenticate(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return s.generateTokens(ctx, u, authz.AudienceWeb)
+}
+
+// Authenticate verifies credentials without opening a session, so portals can check access first.
+func (s *Service) Authenticate(ctx context.Context, in LoginInput) (*User, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	u, err := s.repo.GetByEmail(ctx, email)
 	if err != nil {
@@ -109,46 +129,45 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*AuthTokens, error)
 		return nil, ErrInvalidCredentials
 	}
 
-	return s.generateTokens(ctx, u)
+	return u, nil
 }
 
-// Refresh verifies an existing refresh token and performs rotation.
-func (s *Service) Refresh(ctx context.Context, rawToken string) (*AuthTokens, error) {
-	tokenHash := s.hashToken(rawToken)
-	t, err := s.repo.GetRefreshToken(ctx, tokenHash)
+// StartSession issues tokens for an already authenticated user in one portal.
+func (s *Service) StartSession(ctx context.Context, u *User, audience string) (*AuthTokens, error) {
+	return s.generateTokens(ctx, u, audience)
+}
+
+// Refresh rotates a refresh token within the portal that issued it.
+func (s *Service) Refresh(ctx context.Context, rawToken, audience string) (*AuthTokens, error) {
+	userID, err := s.repo.ConsumeRefreshToken(ctx, s.hashToken(rawToken), audience)
 	if err != nil {
+		return nil, fmt.Errorf("rotate session: %w", err)
+	}
+
+	u, err := s.repo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("load session user: %w", err)
+	}
+	if !u.IsActive {
 		return nil, ErrInvalidCredentials
 	}
 
-	if t.RevokedAt != nil {
-		return nil, ErrTokenRevoked
+	return s.generateTokens(ctx, u, audience)
+}
+
+// Logout revokes the refresh token so a copied one stops working.
+func (s *Service) Logout(ctx context.Context, rawToken string) (*User, error) {
+	userID, err := s.repo.RevokeRefreshTokenByHash(ctx, s.hashToken(rawToken))
+	if err != nil || userID == uuid.Nil {
+		return nil, err
 	}
-
-	if time.Now().UTC().After(t.ExpiresAt) {
-		return nil, ErrTokenExpired
+	// The session is already gone; a failed lookup only costs the history entry its owner.
+	u, err := s.repo.GetByID(ctx, userID)
+	if err != nil {
+		slog.Warn("load signed-out account", "error", err)
+		return nil, nil
 	}
-
-	var (
-		u       *User
-		userErr error
-		wg      sync.WaitGroup
-	)
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		_ = s.repo.RevokeRefreshToken(ctx, t.ID)
-	}()
-	go func() {
-		defer wg.Done()
-		u, userErr = s.repo.GetByID(ctx, t.UserID)
-	}()
-	wg.Wait()
-
-	if userErr != nil || u == nil || !u.IsActive {
-		return nil, ErrUserNotFound
-	}
-
-	return s.generateTokens(ctx, u)
+	return u, nil
 }
 
 // GetUserByID loads profile data for an authenticated subject.
@@ -157,8 +176,8 @@ func (s *Service) GetUserByID(ctx context.Context, id uuid.UUID) (*User, error) 
 }
 
 // ListUsers returns paginated user accounts for admin management.
-func (s *Service) ListUsers(ctx context.Context, role, status, search string, page, limit int) (*PaginatedUsers, error) {
-	return s.repo.ListUsers(ctx, strings.ToUpper(strings.TrimSpace(role)), strings.ToUpper(strings.TrimSpace(status)), strings.TrimSpace(search), page, limit)
+func (s *Service) ListUsers(ctx context.Context, role, status, activation, search string, page, limit int) (*PaginatedUsers, error) {
+	return s.repo.ListUsers(ctx, strings.ToUpper(strings.TrimSpace(role)), strings.ToUpper(strings.TrimSpace(status)), strings.ToUpper(strings.TrimSpace(activation)), strings.TrimSpace(search), page, limit)
 }
 
 // AdminCreateUser creates a user account with explicit role and bcrypt cost 12 password hash.
@@ -242,12 +261,18 @@ func (s *Service) AdminResetPassword(ctx context.Context, targetID uuid.UUID, ne
 }
 
 // generateTokens creates an access JWT and records a hashed refresh token in database.
-func (s *Service) generateTokens(ctx context.Context, u *User) (*AuthTokens, error) {
+func (s *Service) generateTokens(ctx context.Context, u *User, audience string) (*AuthTokens, error) {
+	account := *u
+	// Seller access comes from owning an approved shop, whatever the account role is.
+	if audience == authz.AudienceSeller {
+		account.Role = RoleSeller
+	}
 	accessExpiry := time.Now().UTC().Add(15 * time.Minute)
 	claims := jwt.MapClaims{
 		"sub":   u.ID.String(),
 		"email": u.Email,
-		"role":  string(u.Role),
+		"role":  string(account.Role),
+		"aud":   audience,
 		"exp":   accessExpiry.Unix(),
 	}
 
@@ -267,6 +292,7 @@ func (s *Service) generateTokens(ctx context.Context, u *User) (*AuthTokens, err
 	dbToken := &RefreshToken{
 		UserID:    u.ID,
 		TokenHash: s.hashToken(rawRefreshToken),
+		Audience:  audience,
 		ExpiresAt: refreshExpiry,
 	}
 
@@ -277,7 +303,7 @@ func (s *Service) generateTokens(ctx context.Context, u *User) (*AuthTokens, err
 	return &AuthTokens{
 		AccessToken:  signedAccess,
 		RefreshToken: rawRefreshToken,
-		User:         *u,
+		User:         account,
 		ExpiresAt:    accessExpiry,
 	}, nil
 }
@@ -304,6 +330,10 @@ func (s *Service) IssuePasswordResetOTP(ctx context.Context, rawEmail, issuedBy 
 	if err != nil || u == nil || !u.IsActive {
 		// Return empty code without error to avoid leaking account existence.
 		return nil, "", nil
+	}
+	// A code shown to an operator must never open another admin account.
+	if issuedBy == "ADMIN_SUPPORT" && u.Role == RoleAdmin {
+		return nil, "", ErrOTPTargetAdmin
 	}
 
 	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
@@ -343,6 +373,11 @@ func (s *Service) ListResetOTPs(ctx context.Context, status, search, dateFrom, d
 	return s.repo.ListResetOTPs(ctx, status, search, dateFrom, dateTo, page, limit)
 }
 
+// UserByEmail loads the account behind an email.
+func (s *Service) UserByEmail(ctx context.Context, email string) (*User, error) {
+	return s.repo.GetByEmail(ctx, strings.ToLower(strings.TrimSpace(email)))
+}
+
 // VerifyAndResetPassword validates the 6-digit OTP and updates the user's password hash.
 func (s *Service) VerifyAndResetPassword(ctx context.Context, rawEmail, otp, newPassword string) error {
 	email := strings.ToLower(strings.TrimSpace(rawEmail))
@@ -351,14 +386,19 @@ func (s *Service) VerifyAndResetPassword(ctx context.Context, rawEmail, otp, new
 	}
 
 	entry, err := s.repo.GetLatestPendingOTP(ctx, email)
-	if err != nil || entry == nil || time.Now().UTC().After(entry.ExpiresAt) || entry.Attempts >= 5 {
+	if err != nil || entry == nil || time.Now().UTC().After(entry.ExpiresAt) {
 		return ErrInvalidOTP
 	}
-	if entry.OTPHash != s.hashToken(strings.TrimSpace(otp)) {
-		_ = s.repo.IncrementOTPAttempts(ctx, entry.ID)
+	allowed, err := s.repo.ClaimOTPAttempt(ctx, entry.ID)
+	if err != nil {
+		return err
+	}
+	if !allowed || entry.OTPHash != s.hashToken(strings.TrimSpace(otp)) {
 		return ErrInvalidOTP
 	}
-	_ = s.repo.MarkOTPUsed(ctx, entry.ID)
+	if err := s.repo.MarkOTPUsed(ctx, entry.ID); err != nil {
+		return err
+	}
 
 	u, err := s.repo.GetByEmail(ctx, email)
 	if err != nil || u == nil {

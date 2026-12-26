@@ -12,7 +12,7 @@ export interface DecodedVehicle {
 export const SAMPLE_VINS: { label: string; vin: string; desc: string }[] = [
   {
     label: "Toyota Vios 2021",
-    vin: "RL4BA12E0J1234567",
+    vin: "RL4BA12E0M1234567",
     desc: "1.5L Xăng • Lắp ráp Việt Nam",
   },
   {
@@ -32,7 +32,7 @@ export const SAMPLE_VINS: { label: string; vin: string; desc: string }[] = [
   },
   {
     label: "Hyundai Tucson 2022",
-    vin: "KM8JM81FP0U123456",
+    vin: "KM8JM81FPNU123456",
     desc: "2.0L MPI Xăng • TC Motor",
   },
 ];
@@ -44,98 +44,20 @@ const YEAR_MAP: Record<string, number> = {
   N: 2022, P: 2023, R: 2024, S: 2025, T: 2026,
 };
 
-// decodeVin analyzes 17-character VIN string according to automotive ISO 3779 standards.
+// Only patterns that identify a model are listed; anything else needs a real VIN database.
+const KNOWN_PATTERNS: Record<string, Omit<DecodedVehicle, "vin" | "year">> = {
+  RL4BA: { make: "Toyota", model: "Vios", engine: "1.5L 2NR-FE (Xăng)", country: "Việt Nam (TMV)", fuelType: "Xăng" },
+  RLHGM: { make: "Honda", model: "City", engine: "1.5L i-VTEC L15Z1", country: "Việt Nam (HVN)", fuelType: "Xăng" },
+  MNBFF: { make: "Ford", model: "Ranger", engine: "2.0L Bi-Turbo EcoBlue", country: "Thái Lan", fuelType: "Dầu (Diesel)" },
+  MM8BP: { make: "Mazda", model: "Mazda 3", engine: "1.5L SkyActiv-G", country: "Thái Lan / Thaco Chu Lai", fuelType: "Xăng" },
+  KM8JM: { make: "Hyundai", model: "Tucson", engine: "2.0L Nu MPI", country: "Hàn Quốc / TC Motor", fuelType: "Xăng" },
+};
+
+// decodeVin returns null when the vehicle cannot be identified, never a guess.
 export function decodeVin(rawVin: string): DecodedVehicle | null {
-  const clean = rawVin.trim().toUpperCase();
-  if (clean.length !== 17 || /[IOQ]/.test(clean)) {
-    return null;
-  }
-
-  const wmi = clean.slice(0, 3);
-  const yearChar = clean[9];
-  const year = YEAR_MAP[yearChar] || 2021;
-
-  if (wmi.startsWith("RL4") || wmi.startsWith("JT")) {
-    const isVios = clean.includes("BA") || clean.includes("0D");
-    return {
-      vin: clean,
-      make: "Toyota",
-      model: isVios ? "Vios" : "Corolla Cross",
-      year,
-      engine: isVios ? "1.5L 2NR-FE (Xăng)" : "1.8L 2ZR-FE (Xăng)",
-      country: wmi.startsWith("RL4") ? "Việt Nam (TMV)" : "Nhật Bản",
-      fuelType: "Xăng",
-    };
-  }
-
-  if (wmi.startsWith("RLH") || wmi.startsWith("JH")) {
-    return {
-      vin: clean,
-      make: "Honda",
-      model: "City",
-      year,
-      engine: "1.5L i-VTEC L15Z1",
-      country: wmi.startsWith("RLH") ? "Việt Nam (HVN)" : "Nhật Bản",
-      fuelType: "Xăng",
-    };
-  }
-
-  if (wmi.startsWith("MNB") || wmi.startsWith("1FT") || wmi.startsWith("WF0")) {
-    return {
-      vin: clean,
-      make: "Ford",
-      model: "Ranger",
-      year,
-      engine: "2.0L Bi-Turbo EcoBlue",
-      country: wmi.startsWith("MNB") ? "Thái Lan" : "Hoa Kỳ / Việt Nam",
-      fuelType: "Dầu (Diesel)",
-    };
-  }
-
-  if (wmi.startsWith("MM8") || wmi.startsWith("JM0")) {
-    return {
-      vin: clean,
-      make: "Mazda",
-      model: "Mazda 3",
-      year,
-      engine: "1.5L SkyActiv-G",
-      country: "Thái Lan / Thaco Chu Lai",
-      fuelType: "Xăng",
-    };
-  }
-
-  if (wmi.startsWith("KM8") || wmi.startsWith("KMH")) {
-    return {
-      vin: clean,
-      make: "Hyundai",
-      model: "Tucson",
-      year,
-      engine: "2.0L Nu MPI",
-      country: "Hàn Quốc / TC Motor",
-      fuelType: "Xăng",
-    };
-  }
-
-  if (wmi.startsWith("KNA")) {
-    return {
-      vin: clean,
-      make: "Kia",
-      model: "Seltos",
-      year,
-      engine: "1.4L Turbo Kappa",
-      country: "Hàn Quốc / Thaco Chu Lai",
-      fuelType: "Xăng",
-    };
-  }
-
-  // Generic fallback decoder for valid VINs
-  return {
-    vin: clean,
-    make: "Toyota",
-    model: "Vios",
-    year,
-    engine: "1.5L Động Cơ Xăng",
-    country: "Tiêu Chuẩn Quốc Tế",
-    fuelType: "Xăng",
-  };
+  const vin = rawVin.trim().toUpperCase();
+  if (vin.length !== 17 || /[IOQ]/.test(vin)) return null;
+  const known = KNOWN_PATTERNS[vin.slice(0, 5)];
+  const year = YEAR_MAP[vin[9]];
+  return known && year ? { vin, year, ...known } : null;
 }

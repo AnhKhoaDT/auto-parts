@@ -55,8 +55,8 @@ export default function MaintenanceBookTab({
   const activeVehicle = vehicles.find((v) => v.id === selectedVehicleId) || defaultCar;
 
   // Odometer (ODO) state for active car
-  const [currentOdo, setCurrentOdo] = useState<number>(10500);
-  const [odoInput, setOdoInput] = useState<string>("10500");
+  const [currentOdo, setCurrentOdo] = useState<number | null>(null);
+  const [odoInput, setOdoInput] = useState<string>("");
 
   const cacheKey = `${activeVehicle?.make || "ALL"}_${activeVehicle?.model || "ALL"}`.toLowerCase();
   const vId = activeVehicle ? activeVehicle.id : "general";
@@ -76,7 +76,7 @@ export default function MaintenanceBookTab({
   const [isModalOpen, setIsModalOpen] = useState(false);
   useModalDismiss(isModalOpen, () => setIsModalOpen(false));
   const [logTitle, setLogTitle] = useState("");
-  const [logMileage, setLogMileage] = useState(10500);
+  const [logMileage, setLogMileage] = useState(0);
   const [logDate, setLogDate] = useState(new Date().toISOString().slice(0, 10));
   const [logItems, setLogItems] = useState("");
   const [logGarage, setLogGarage] = useState("");
@@ -85,6 +85,8 @@ export default function MaintenanceBookTab({
 
   // Sync vehicle ODO from local storage when active vehicle changes
   useEffect(() => {
+    setCurrentOdo(null);
+    setOdoInput("");
     if (activeVehicle) {
       const savedOdo = localStorage.getItem(`kv_odo_${activeVehicle.id}`);
       if (savedOdo) {
@@ -192,7 +194,7 @@ export default function MaintenanceBookTab({
       setLogItems(preset.items.join("\n"));
     } else {
       setLogTitle("");
-      setLogMileage(currentOdo);
+      setLogMileage(currentOdo ?? 0);
       setLogItems("");
     }
     setLogDate(new Date().toISOString().slice(0, 10));
@@ -286,7 +288,7 @@ export default function MaintenanceBookTab({
   };
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   return (
     <div className="space-y-6">
@@ -321,7 +323,7 @@ export default function MaintenanceBookTab({
         {/* Vehicle Quick Switcher if user has saved vehicles */}
         {vehicles.length > 0 && (
           <div className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 overflow-x-auto scroll-fade pb-1 sm:pb-0">
+            <div className="flex flex-wrap items-center gap-2 pb-1 sm:pb-0">
               <span className="text-xs font-bold text-slate-500 shrink-0">
                 {hp.selectVehicleToView}
               </span>
@@ -383,7 +385,7 @@ export default function MaintenanceBookTab({
           </h3>
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-500 font-mono">
-              {hp.currentOdoBadge} <strong className="text-slate-900">{currentOdo.toLocaleString("vi-VN")} KM</strong>
+              {hp.currentOdoBadge} <strong className="text-slate-900">{currentOdo === null ? hp.odoUnknown : `${currentOdo.toLocaleString("vi-VN")} KM`}</strong>
             </span>
             <button
               type="button"
@@ -409,9 +411,10 @@ export default function MaintenanceBookTab({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {milestones.map((m) => {
-              const isOverdue = currentOdo >= m.interval_km;
-              const kmUntilDue = m.interval_km - currentOdo;
-              const isUpcoming = !isOverdue && kmUntilDue <= 2500;
+              // Without a reading nothing can be called due.
+              const kmUntilDue = currentOdo === null ? null : m.interval_km - currentOdo;
+              const isOverdue = kmUntilDue !== null && kmUntilDue <= 0;
+              const isUpcoming = !isOverdue && kmUntilDue !== null && kmUntilDue <= 2500;
 
               return (
                 <div
@@ -448,17 +451,17 @@ export default function MaintenanceBookTab({
 
                       {/* Status Badge */}
                       {isOverdue ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 shrink-0">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 shrink-0">
                           <AlertTriangle className="h-3 w-3 text-amber-600" />
                           <span>{hp.statusOverdue}</span>
                         </span>
                       ) : isUpcoming ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 border border-sky-200 shrink-0">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 border border-sky-200 shrink-0">
                           <Clock className="h-3 w-3 text-sky-600" />
                           <span>{hp.statusUpcoming.replace("{km}", kmUntilDue.toLocaleString("vi-VN"))}</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 shrink-0">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 shrink-0">
                           <span>{hp.statusFuture}</span>
                         </span>
                       )}

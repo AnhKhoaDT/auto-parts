@@ -38,7 +38,7 @@ export default function GarageVehicleTab({
 
   const [make, setMake] = useState("Toyota");
   const [model, setModel] = useState("Vios");
-  const [year, setYear] = useState(2024);
+  const [year, setYear] = useState<number | "">("");
   const [engine, setEngine] = useState("1.5L 2NR-FE (Xăng)");
   const [licensePlate, setLicensePlate] = useState("");
   const [vin, setVin] = useState("");
@@ -96,6 +96,7 @@ export default function GarageVehicleTab({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (year === "") return;
     await onAddCar({
       make,
       model,
@@ -124,14 +125,17 @@ export default function GarageVehicleTab({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsAddingCar(!isAddingCar)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shrink-0 shadow-sm"
-          >
-            <Plus className="h-4 w-4" />
-            <span>{dict.hoSoPage.addNewCar}</span>
-          </button>
+          {/* The empty state below already offers this action. */}
+          {vehicles.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsAddingCar(!isAddingCar)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shrink-0 shadow-sm"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{dict.hoSoPage.addNewCar}</span>
+            </button>
+          )}
         </div>
 
         {carMessage && (
@@ -154,7 +158,7 @@ export default function GarageVehicleTab({
                 <input
                   type="number"
                   value={year}
-                  onChange={(e) => setYear(Number(e.target.value))}
+                  onChange={(e) => setYear(e.target.value ? Number(e.target.value) : "")}
                   min={1990}
                   max={2026}
                   required

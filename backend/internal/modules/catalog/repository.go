@@ -33,7 +33,7 @@ type Repository interface {
 	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, error)
 	ListAdminProducts(ctx context.Context, filter AdminProductFilter) (*PaginatedProducts, error)
 	CreateProduct(ctx context.Context, in CreateProductInput) (*Product, error)
-	BulkImportProducts(ctx context.Context, rows []ImportProductRow) (*ImportProductsResult, error)
+	BulkImportProducts(ctx context.Context, rows []ImportProductRow, dryRun bool) (*ImportProductsResult, error)
 	UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProductInput) (*Product, error)
 	AdjustProductStock(ctx context.Context, id uuid.UUID, in AdjustStockInput) (*Product, error)
 	DeleteProduct(ctx context.Context, id uuid.UUID) error
@@ -55,6 +55,8 @@ type Repository interface {
 	// Maintenance milestones and customer service logs
 	GetMilestones(ctx context.Context, make, model string) ([]MaintenanceMilestone, error)
 	CreateMilestone(ctx context.Context, in MaintenanceMilestone) (*MaintenanceMilestone, error)
+	UpdateMilestone(ctx context.Context, in MaintenanceMilestone) (*MaintenanceMilestone, error)
+	DeleteMilestone(ctx context.Context, id uuid.UUID) error
 	GetServiceLogs(ctx context.Context, userID uuid.UUID, vehicleID string) ([]VehicleServiceLog, error)
 	CreateServiceLog(ctx context.Context, userID uuid.UUID, in CreateServiceLogInput) (*VehicleServiceLog, error)
 	DeleteServiceLog(ctx context.Context, userID uuid.UUID, logID uuid.UUID) error
@@ -65,6 +67,10 @@ type Repository interface {
 	CreateBanner(ctx context.Context, in CreateBannerInput) (*MarketingBanner, error)
 	UpdateBanner(ctx context.Context, id uuid.UUID, in UpdateBannerInput) (*MarketingBanner, error)
 	DeleteBanner(ctx context.Context, id uuid.UUID) error
+
+	GetAnyProductByID(ctx context.Context, id uuid.UUID) (*Product, error)
+	ListPendingProducts(ctx context.Context) ([]ModerationItem, error)
+	ModerateProduct(ctx context.Context, id uuid.UUID, d ModerationDecision) error
 
 	// Website CMS and site settings
 	GetSiteSettings(ctx context.Context) (*SiteSettings, error)

@@ -10,6 +10,7 @@ import {
   Wrench,
   ChevronRight,
   MessageSquare,
+  History,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
@@ -24,9 +25,10 @@ import UserProfileTab from "@/features/garage/UserProfileTab";
 import OrdersHistoryTab, { UserOrder } from "@/features/garage/OrdersHistoryTab";
 import MaintenanceBookTab from "@/features/garage/MaintenanceBookTab";
 import QuoteHistoryTab from "@/features/garage/QuoteHistoryTab";
+import ActivityTab from "@/features/garage/ActivityTab";
 import AuthRequiredModal from "@/features/auth/AuthRequiredModal";
 
-type TabKey = "garage" | "profile" | "orders" | "maintenance" | "quotes";
+type TabKey = "garage" | "profile" | "orders" | "maintenance" | "quotes" | "activity";
 
 // HoSoPage renders member profile and composes decoupled garage and operations tabs.
 export default function HoSoPage() {
@@ -58,7 +60,7 @@ function HoSoContent() {
     catalogApi
       .getSettings()
       .then((res) => {
-        if (res?.settings?.feature_flags?.b2b_fast_quote === false) {
+        if (res?.settings?.b2b_available !== true || res.settings.feature_flags?.b2b_fast_quote === false) {
           setFastQuoteEnabled(false);
           setActiveTab((prev) => (prev === "quotes" ? "garage" : prev));
         }
@@ -314,8 +316,6 @@ function HoSoContent() {
                     className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap ${
                       user?.role === "ADMIN"
                         ? "bg-slate-900 text-white border-slate-700"
-                        : user?.role === "SELLER"
-                        ? "bg-amber-100 text-amber-900 border-amber-300"
                         : user?.role === "GARAGE"
                         ? "bg-amber-100 text-amber-900 border-amber-200"
                         : "bg-sky-100 text-sky-800 border-sky-200"
@@ -323,8 +323,6 @@ function HoSoContent() {
                   >
                     {user?.role === "ADMIN"
                       ? dict.hoSoPage.roleAdmin
-                      : user?.role === "SELLER"
-                      ? dict.storefrontSeller.sellerCenter
                       : user?.role === "GARAGE"
                       ? dict.hoSoPage.roleGarage
                       : dict.hoSoPage.roleCustomer}
@@ -336,14 +334,7 @@ function HoSoContent() {
               </div>
             </div>
 
-            {user?.role === "SELLER" ? (
-              <a
-                href={`${process.env.NEXT_PUBLIC_ADMIN_URL || "http://localhost:3001"}/seller/dang-nhap`}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-slate-900 px-4 text-xs font-bold text-amber-400 hover:bg-slate-800 transition"
-              >
-                {dict.storefrontSeller.sellerCenter}
-              </a>
-            ) : user?.role === "CUSTOMER" ? (
+            {user?.role === "CUSTOMER" ? (
               <Link
                 href="/ban-hang/dang-ky"
                 className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
@@ -450,6 +441,19 @@ function HoSoContent() {
                 <span>{dict.hoSoPage.tabQuotes}</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => handleTabChange("activity")}
+              className={`w-full min-h-[44px] flex items-center gap-2.5 px-4 py-3 text-xs font-bold transition text-left border-l-4 ${
+                activeTab === "activity"
+                  ? "border-l-sky-600 bg-sky-50/70 text-sky-900"
+                  : "border-l-transparent text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <History className="h-4 w-4" />
+              <span>{dict.activity.tab}</span>
+            </button>
           </div>
 
           {/* Active Tab Content Panel */}
@@ -481,6 +485,8 @@ function HoSoContent() {
             {fastQuoteEnabled && activeTab === "quotes" && (
               <QuoteHistoryTab dict={dict} quotes={userQuotes} />
             )}
+
+            {activeTab === "activity" && <ActivityTab dict={dict} />}
           </div>
         </div>
       </main>

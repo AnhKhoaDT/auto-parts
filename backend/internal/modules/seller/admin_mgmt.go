@@ -19,6 +19,7 @@ type FeeSettings struct {
 	DefaultMonthlyFee     int64      `json:"default_monthly_fee"`
 	FreeFrom              *time.Time `json:"free_from,omitempty"`
 	FreeUntil             *time.Time `json:"free_until,omitempty"`
+	FreeTrialDays         int        `json:"free_trial_days"`
 	UpdatedAt             time.Time  `json:"updated_at"`
 }
 
@@ -29,6 +30,7 @@ type UpdateFeeSettingsInput struct {
 	DefaultMonthlyFee     int64      `json:"default_monthly_fee"`
 	FreeFrom              *time.Time `json:"free_from,omitempty"`
 	FreeUntil             *time.Time `json:"free_until,omitempty"`
+	FreeTrialDays         int        `json:"free_trial_days"`
 }
 
 // SellerDetail includes full seller profile plus basic marketplace stats.
@@ -78,6 +80,9 @@ func validateFeeSettings(in *UpdateFeeSettingsInput) error {
 	if in.DefaultMonthlyFee < 0 {
 		return fmt.Errorf("%w: default_monthly_fee cannot be negative", ErrInvalidInput)
 	}
+	if in.FreeTrialDays < 0 || in.FreeTrialDays > 3650 {
+		return fmt.Errorf("%w: free_trial_days must be 0-3650", ErrInvalidInput)
+	}
 	if in.FreeFrom != nil && in.FreeUntil != nil && in.FreeUntil.Before(*in.FreeFrom) {
 		return fmt.Errorf("%w: free_until must be after free_from", ErrInvalidInput)
 	}
@@ -88,9 +93,9 @@ func validateFeeSettings(in *UpdateFeeSettingsInput) error {
 func (r *Repository) GetFeeSettings(ctx context.Context) (*FeeSettings, error) {
 	var fs FeeSettings
 	err := r.pool.QueryRow(ctx, `
-		SELECT id, fee_mode, default_commission_rate, default_monthly_fee, free_from, free_until, updated_at
+		SELECT id, fee_mode, default_commission_rate, default_monthly_fee, free_from, free_until, free_trial_days, updated_at
 		FROM platform_fee_settings WHERE id = 'default'
-	`).Scan(&fs.ID, &fs.FeeMode, &fs.DefaultCommissionRate, &fs.DefaultMonthlyFee, &fs.FreeFrom, &fs.FreeUntil, &fs.UpdatedAt)
+	`).Scan(&fs.ID, &fs.FeeMode, &fs.DefaultCommissionRate, &fs.DefaultMonthlyFee, &fs.FreeFrom, &fs.FreeUntil, &fs.FreeTrialDays, &fs.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("get fee settings: %w", err)
 	}
@@ -103,11 +108,11 @@ func (r *Repository) UpdateFeeSettings(ctx context.Context, in UpdateFeeSettings
 	err := r.pool.QueryRow(ctx, `
 		UPDATE platform_fee_settings
 		SET fee_mode = $1, default_commission_rate = $2, default_monthly_fee = $3,
-		    free_from = $4, free_until = $5, updated_at = NOW()
+		    free_from = $4, free_until = $5, free_trial_days = $6, updated_at = NOW()
 		WHERE id = 'default'
-		RETURNING id, fee_mode, default_commission_rate, default_monthly_fee, free_from, free_until, updated_at
-	`, in.FeeMode, in.DefaultCommissionRate, in.DefaultMonthlyFee, in.FreeFrom, in.FreeUntil).Scan(
-		&fs.ID, &fs.FeeMode, &fs.DefaultCommissionRate, &fs.DefaultMonthlyFee, &fs.FreeFrom, &fs.FreeUntil, &fs.UpdatedAt,
+		RETURNING id, fee_mode, default_commission_rate, default_monthly_fee, free_from, free_until, free_trial_days, updated_at
+	`, in.FeeMode, in.DefaultCommissionRate, in.DefaultMonthlyFee, in.FreeFrom, in.FreeUntil, in.FreeTrialDays).Scan(
+		&fs.ID, &fs.FeeMode, &fs.DefaultCommissionRate, &fs.DefaultMonthlyFee, &fs.FreeFrom, &fs.FreeUntil, &fs.FreeTrialDays, &fs.UpdatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("update fee settings: %w", err)
@@ -126,8 +131,8 @@ func (r *Repository) GetSellerDetail(ctx context.Context, sellerID uuid.UUID) (*
 			s.fee_mode, s.monthly_fee, s.free_until,
 			(SELECT COUNT(*) FROM products p WHERE p.seller_id = s.id),
 			(SELECT COUNT(*) FROM orders o WHERE o.seller_id = s.id),
-			(SELECT COALESCE(SUM(o.total_amount), 0) FROM orders o WHERE o.seller_id = s.id AND o.status <> 'DA_HUY'),
-			(SELECT COALESCE(SUM(o.commission_amount), 0) FROM orders o WHERE o.seller_id = s.id AND o.status <> 'DA_HUY')
+			(SELECT COALESCE(SUM(o.total_amount + o.platform_subsidy), 0) FROM orders o WHERE o.seller_id = s.id AND o.status = 'HOAN_THANH'),
+			(SELECT COALESCE(SUM(o.commission_amount), 0) FROM orders o WHERE o.seller_id = s.id AND o.status = 'HOAN_THANH')
 		FROM sellers s WHERE s.id = $1
 	`, sellerID).Scan(
 		&d.ID, &d.UserID, &d.Code, &d.ShopName, &d.Slug, &d.Phone, &d.Address, &d.Province,

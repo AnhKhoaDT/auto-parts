@@ -3,7 +3,9 @@
 import { useState, useEffect } from "react";
 import { User as UserIcon, Building2, CheckCircle2, ShieldCheck } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
-import type { User } from "@/lib/api";
+import { accountApi, type User } from "@/lib/api";
+import { useAuth } from "@/features/auth/useAuth";
+import AccountSecurity, { accountError } from "@/features/auth/AccountSecurity";
 
 interface UserProfileTabProps {
   dict: ReturnType<typeof getDictionary>;
@@ -14,6 +16,11 @@ interface UserProfileTabProps {
 export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
   const [address, setAddress] = useState("");
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [fullName, setFullName] = useState(user?.full_name || "");
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [saveError, setSaveError] = useState("");
+  const setUser = useAuth((s) => s.setUser);
+
 
   useEffect(() => {
     try {
@@ -24,18 +31,27 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
     }
   }, []);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       localStorage.setItem("kv_user_address", address);
     } catch {
       // Ignore storage error
     }
+    setSaveError("");
+    try {
+      const res = await accountApi.updateProfile({ full_name: fullName, phone });
+      setUser(res.user);
+    } catch (err) {
+      setSaveError(accountError(err, dict.account.errors));
+      return;
+    }
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 3000);
   };
 
   return (
+    <>
     <form onSubmit={handleSave} className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
         <div>
@@ -55,10 +71,14 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
           <label className="block text-xs font-bold text-slate-700 mb-1">{dict.auth.fullNameLabel}</label>
           <input
             type="text"
-            readOnly
-            value={user?.full_name || ""}
+            required
+            minLength={2}
+            maxLength={100}
+            autoComplete="name"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
             placeholder={dict.auth.fullNamePlaceholder}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 placeholder-slate-400"
+            className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 placeholder-slate-400 focus:border-sky-600 outline-none"
           />
         </div>
 
@@ -76,12 +96,20 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1">{dict.auth.phoneLabel}</label>
           <input
-            type="text"
-            readOnly
-            value={user?.phone || ""}
+            type="tel"
+            maxLength={15}
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
             placeholder={dict.auth.phonePlaceholder}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 placeholder-slate-400"
+            className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 placeholder-slate-400 focus:border-sky-600 outline-none"
           />
+          {user?.activated && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+              <CheckCircle2 className="h-4 w-4" />
+              {dict.phoneVerify.verified}
+            </p>
+          )}
         </div>
 
         <div>
@@ -118,14 +146,18 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
         />
       </div>
 
+      {saveError && <p role="alert" className="text-sm text-rose-700">{saveError}</p>}
+
       <div className="pt-2 flex justify-end">
         <button
           type="submit"
-          className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-sm"
+          className="min-h-[44px] px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-sm"
         >
           {dict.hoSoPage.saveProfile}
         </button>
       </div>
     </form>
+    <AccountSecurity dict={dict} />
+    </>
   );
 }

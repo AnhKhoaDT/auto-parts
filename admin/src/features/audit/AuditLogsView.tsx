@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/ToastProvider";
 import DateRangeFilter, {
   DateRangeValue,
   DEFAULT_DATE_RANGE,
-  matchesDateRange,
+  rangeToDates,
 } from "@/components/ui/DateRangeFilter";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
 
@@ -28,6 +28,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
   const [totalPages, setTotalPages] = useState(1);
   const [roleFilter, setRoleFilter] = useState("");
   const [entityFilter, setEntityFilter] = useState("");
+  const [actionFilter, setActionFilter] = useState("");
   const [dateRange, setDateRange] = useState<DateRangeValue>(DEFAULT_DATE_RANGE);
   const [search, setSearch] = useState("");
   const [selectedLog, setSelectedLog] = useState<AuditLogItem | null>(null);
@@ -42,6 +43,8 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
         role: roleFilter || undefined,
         entityType: entityFilter || undefined,
         search: search.trim() || undefined,
+        action: actionFilter || undefined,
+        ...rangeToDates(dateRange),
       })
       .then((res) => {
         setLogs(res.items || []);
@@ -57,7 +60,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
 
   useEffect(() => {
     loadLogs(page);
-  }, [page, roleFilter, entityFilter]);
+  }, [page, roleFilter, entityFilter, actionFilter, dateRange]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,7 +71,8 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
     }
   };
 
-  const filteredLogs = logs.filter((log) => matchesDateRange(log.createdAt, dateRange));
+  const actionNames: Record<string, string> = dict.activity.actions;
+  const actionName = (code: string) => actionNames[code] ?? code;
 
   return (
     <div className="space-y-6">
@@ -115,7 +119,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
             </div>
             <button
               type="submit"
-              className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
             >
               {dict.audit.searchBtn}
             </button>
@@ -129,13 +133,15 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
                 setPage(1);
                 setRoleFilter(e.target.value);
               }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
+              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
             >
               <option value="">{dict.audit.allRoles}</option>
               <option value="ADMIN">ADMIN</option>
+              <option value="SELLER">SELLER</option>
               <option value="CUSTOMER">CUSTOMER</option>
               <option value="GARAGE">GARAGE</option>
               <option value="GUEST">GUEST</option>
+              <option value="SYSTEM">SYSTEM</option>
             </select>
 
             <select
@@ -144,7 +150,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
                 setPage(1);
                 setEntityFilter(e.target.value);
               }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
+              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
             >
               <option value="">{dict.audit.allEntities}</option>
               <option value="USER">USER</option>
@@ -157,12 +163,37 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
               <option value="VEHICLE">VEHICLE</option>
               <option value="USER_VEHICLE">USER_VEHICLE</option>
               <option value="SETTINGS">SETTINGS</option>
+              {["SELLER", "POST", "COUPON", "REVIEW", "QUOTE", "WARRANTY", "WARRANTY_CLAIM", "MAINTENANCE", "SYSTEM"].map((v) => (
+                <option key={v} value={v}>{v}</option>
+              ))}
+            </select>
+
+            <select
+              value={actionFilter}
+              aria-label={dict.activity.typeLabel}
+              onChange={(e) => {
+                setPage(1);
+                setActionFilter(e.target.value);
+              }}
+              className="min-h-[44px] max-w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none"
+            >
+              <option value="">{dict.activity.allTypes}</option>
+              {Object.entries(actionNames).map(([code, name]) => (
+                <option key={code} value={code}>{name}</option>
+              ))}
             </select>
           </div>
         </div>
 
         <div className="pt-2 border-t border-slate-100">
-          <DateRangeFilter value={dateRange} onChange={setDateRange} labels={dict.filters} />
+          <DateRangeFilter
+            value={dateRange}
+            onChange={(next) => {
+              setPage(1);
+              setDateRange(next);
+            }}
+            labels={dict.filters}
+          />
         </div>
       </div>
 
@@ -191,14 +222,14 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
                     </div>
                   </td>
                 </tr>
-              ) : filteredLogs.length === 0 ? (
+              ) : logs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-slate-400">
                     {dict.audit.empty}
                   </td>
                 </tr>
               ) : (
-                filteredLogs.map((log) => (
+                logs.map((log) => (
                   <tr
                     key={log.id}
                     onClick={() => setSelectedLog(log)}
@@ -216,7 +247,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
                       </span>
                     </td>
                     <td className="py-3 px-4 font-mono font-bold text-sky-700 text-[11px]">
-                      {log.action}
+                      <span className="font-sans">{actionName(log.action)}</span>
                     </td>
                     <td className="py-3 px-4">
                       <span className="font-bold text-slate-700">{log.entityType}</span>
@@ -320,7 +351,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
                     {dict.audit.colAction}
                   </span>
                   <span className="font-mono font-bold text-sky-700 block mt-0.5">
-                    {selectedLog.action}
+                    {actionName(selectedLog.action)} ({selectedLog.action})
                   </span>
                 </div>
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
