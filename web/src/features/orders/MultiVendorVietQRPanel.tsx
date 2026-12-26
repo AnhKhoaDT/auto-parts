@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Building2, Banknote, Check, Copy, Info, QrCode, Store } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
+import { api } from "@/lib/api";
 
 export interface SubOrderPayment {
   orderCode: string;
@@ -15,26 +16,56 @@ export interface SubOrderPayment {
   bankName?: string;
   bankAccountNumber?: string;
   bankAccountName?: string;
+  status?: string;
+  paymentExpiresAt?: string;
+  transferReportedAt?: string;
 }
 
 interface MultiVendorVietQRPanelProps {
   groupCode: string;
   groupTotalAmount: number;
   subOrders: SubOrderPayment[];
+  onChanged?: () => void;
 }
 
 function formatVnd(amount: number): string {
   return `${new Intl.NumberFormat("vi-VN").format(amount)}đ`;
 }
 
-// MultiVendorVietQRPanel renders per-shop order totals and direct VietQR instructions.
+// MultiVendorVietQRPanel renders payment instructions and buyer actions for one or more shop orders.
 export default function MultiVendorVietQRPanel({
   groupCode,
   groupTotalAmount,
   subOrders,
+  onChanged,
 }: MultiVendorVietQRPanelProps) {
   const mdict = getDictionary("vi").multiVendorCheckout;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const [done, setDone] = useState<Record<string, "reported" | "cancelled">>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const act = async (code: string, kind: "reported" | "cancelled") => {
+    setBusy(code);
+    setFailed(null);
+    try {
+      await (kind === "reported" ? api.reportTransfer(code) : api.cancelMyOrder(code));
+      setDone((prev) => ({ ...prev, [code]: kind }));
+      onChanged?.();
+    } catch {
+      setFailed(code);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const handleCopy = (value: string, key: string) => {
     if (!value) return;
@@ -47,6 +78,7 @@ export default function MultiVendorVietQRPanel({
 
   return (
     <section className="space-y-4 text-left">
+      {subOrders.length > 1 && (
       <div className="rounded-xl bg-slate-900 text-white p-5 sm:p-6 border border-slate-800">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1.5">
@@ -58,7 +90,7 @@ export default function MultiVendorVietQRPanel({
             </div>
             <p className="text-xs text-slate-300 flex items-start gap-1.5">
               <Info className="h-3.5 w-3.5 text-amber-500 shrink-0 mt-0.5" />
-              <span>{mdict.directNotice}</span>
+              <span>{mdict.notice}</span>
             </p>
           </div>
 
@@ -80,8 +112,9 @@ export default function MultiVendorVietQRPanel({
           </div>
         </div>
       </div>
+      )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className={`grid grid-cols-1 gap-4 ${subOrders.length > 1 ? "md:grid-cols-2" : ""}`}>
         {subOrders.map((sub) => {
           const isVietQR = sub.paymentMethod === "VIETQR";
           const hasBankInfo = Boolean(sub.bankCode && sub.bankAccountNumber);
@@ -92,6 +125,9 @@ export default function MultiVendorVietQRPanel({
             : null;
           const accountKey = `${sub.orderCode}-account`;
           const contentKey = `${sub.orderCode}-content`;
+          const state = done[sub.orderCode] ?? (sub.transferReportedAt ? "reported" : undefined);
+          const secondsLeft = sub.paymentExpiresAt ? Math.floor((Date.parse(sub.paymentExpiresAt) - now) / 1000) : null;
+          const expired = !state && secondsLeft !== null && secondsLeft <= 0;
 
           return (
             <article
@@ -132,8 +168,24 @@ export default function MultiVendorVietQRPanel({
                   </div>
                 </dl>
 
-                {isVietQR ? (
+                {state || expired ? (
+                  <p
+                    role="status"
+                    className="mt-auto rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-xs font-bold text-amber-900"
+                  >
+                    {state === "reported" ? mdict.reported : state === "cancelled" ? mdict.cancelled : mdict.expired}
+                  </p>
+                ) : isVietQR ? (
                   <div className="mt-auto space-y-3 pt-3 border-t border-slate-100">
+                    {secondsLeft !== null && (
+                      <p className="text-center text-xs font-bold text-amber-800">
+                        {mdict.holdLeft}{" "}
+                        <span className="font-mono">
+                          {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
+                        </span>
+                      </p>
+                    )}
+                    {!hasBankInfo && <p className="text-xs font-bold text-rose-700">{mdict.noBank}</p>}
                     {qrUrl && (
                       <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 flex flex-col items-center">
                         <img
@@ -225,6 +277,26 @@ export default function MultiVendorVietQRPanel({
                         )}
                       </button>
                     </div>
+
+                    {failed === sub.orderCode && <p className="text-xs font-bold text-rose-700">{mdict.actionError}</p>}
+                    <button
+                      type="button"
+                      disabled={busy === sub.orderCode}
+                      onClick={() => void act(sub.orderCode, "reported")}
+                      className="w-full min-h-[44px] rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold transition"
+                    >
+                      {mdict.iPaid}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy === sub.orderCode}
+                      onClick={() =>
+                        confirmCancel === sub.orderCode ? void act(sub.orderCode, "cancelled") : setConfirmCancel(sub.orderCode)
+                      }
+                      className="w-full min-h-[44px] rounded-lg border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 disabled:opacity-50 text-xs font-bold transition"
+                    >
+                      {confirmCancel === sub.orderCode ? mdict.cancelAsk : mdict.cancelOrder}
+                    </button>
                   </div>
                 ) : (
                   <div className="mt-auto pt-3 border-t border-slate-100">

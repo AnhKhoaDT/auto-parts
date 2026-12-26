@@ -36,6 +36,8 @@ export interface AdminOrder {
   shippingFee?: number;
   discountAmount?: number;
   couponCode?: string | null;
+  transferReportedAt?: string;
+  platformSubsidy?: number;
   paymentMethod: "VIETQR" | "COD" | "DEBT";
   status: "CHO_THANH_TOAN" | "DANG_XU_LY" | "DANG_GIAO_2H" | "HOAN_THANH" | "DA_HUY";
 }

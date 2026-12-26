@@ -122,7 +122,8 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
       toast.success(t.savedOk);
       setModalOpen(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : sp.error);
+      const duplicate = (err as { code?: string }).code === "DUPLICATE_COUPON";
+      toast.error(duplicate ? t.duplicate : err instanceof Error ? err.message : sp.error);
     } finally {
       setSaving(false);
     }
@@ -519,6 +520,25 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                     setForm((f) => ({ ...f, usage_limit: Number(e.target.value) }))
                   }
                   className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="coupon-expiry" className="mb-1 block text-xs font-semibold text-slate-700">
+                  {t.expiresLabel}
+                </label>
+                <input
+                  id="coupon-expiry"
+                  type="date"
+                  value={form.expires_at ? new Date(form.expires_at).toLocaleDateString("en-CA") : ""}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      // The voucher stays valid through the whole chosen day.
+                      expires_at: e.target.value ? new Date(`${e.target.value}T23:59:59`).toISOString() : undefined,
+                    }))
+                  }
+                  className="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
                 />
               </div>
 

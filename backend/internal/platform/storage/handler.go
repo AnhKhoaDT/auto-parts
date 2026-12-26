@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"regexp"
@@ -230,6 +231,35 @@ func (h *MediaHandler) UploadCustomerProof(w http.ResponseWriter, r *http.Reques
 		"mediaType": mediaKind,
 		"provider":  provider,
 	})
+}
+
+// UploadChatImage stores one chat picture; callers are already authenticated by their portal routes.
+func (h *MediaHandler) UploadChatImage(w http.ResponseWriter, r *http.Request) {
+	// shortcut: R2 only, add Cloudinary if a deployment ever runs without R2.
+	if h.r2 == nil || !h.r2.IsConfigured() {
+		httpx.Error(w, http.StatusServiceUnavailable, "ERR_STORAGE_NOT_CONFIGURED", "Storage is not configured")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "FILE_TOO_LARGE", "An image of at most 5MB is required")
+		return
+	}
+	defer file.Close()
+
+	reader, ct, kind, err := DetectMediaType(file)
+	if err != nil || kind != "image" {
+		httpx.Error(w, http.StatusBadRequest, "UNSUPPORTED_MEDIA", "Only images are supported")
+		return
+	}
+	url, err := h.r2.UploadObject(r.Context(), reader, "chat/"+uuid.NewString()+safeExtensionForMIME(ct), ct)
+	if err != nil {
+		slog.Error("chat image upload", "error", err)
+		httpx.Error(w, http.StatusBadGateway, "UPLOAD_FAILED", "Could not store the image")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"url": url})
 }
 
 // Upload accepts multipart image or video files up to 50MB and stores them in R2 or Cloudinary.

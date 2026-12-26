@@ -52,12 +52,12 @@ export default function Pagination({
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-slate-50/70 border-t border-slate-200 text-xs">
       <span className="text-slate-500 font-medium font-mono">{summary}</span>
 
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         <button
           type="button"
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+          className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
           <span>{labelPrev}</span>
@@ -73,7 +73,7 @@ export default function Pagination({
               key={p}
               type="button"
               onClick={() => onPageChange(p)}
-              className={`min-w-[32px] h-8 px-2 rounded-lg font-mono font-bold transition cursor-pointer ${
+              className={`min-w-[44px] h-11 sm:min-w-[32px] sm:h-8 px-2 rounded-lg font-mono font-bold transition cursor-pointer ${
                 p === page
                   ? "bg-sky-600 text-white shadow-xs"
                   : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
@@ -88,7 +88,7 @@ export default function Pagination({
           type="button"
           onClick={() => onPageChange(page + 1)}
           disabled={page >= totalPages}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+          className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-bold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
         >
           <span>{labelNext}</span>
           <ChevronRight className="h-3.5 w-3.5" />

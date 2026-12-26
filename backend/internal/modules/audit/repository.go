@@ -38,18 +38,29 @@ func (r *Repository) Insert(ctx context.Context, in CreateLogInput) error {
 	}
 
 	query := `
-		INSERT INTO audit_logs (id, actor_id, actor_email, actor_role, action, entity_type, entity_id, description, metadata, ip_address, status, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		INSERT INTO audit_logs (id, actor_id, actor_email, actor_role, action, entity_type, entity_id, description, metadata, ip_address, status, created_at, subject_user_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 	`
 	_, err := r.pool.Exec(ctx, query,
 		uuid.New(), in.ActorID, in.ActorEmail, role, in.Action,
-		in.EntityType, in.EntityID, in.Description, metaBytes, in.IPAddress, status, time.Now().UTC(),
+		in.EntityType, in.EntityID, in.Description, metaBytes, in.IPAddress, status, time.Now().UTC(), in.SubjectUserID,
 	)
 	if err != nil {
 		return fmt.Errorf("insert audit log: %w", err)
 	}
 	return nil
 }
+
+// Every filter is optional; $5 pins the rows to one account (as actor or subject) and $7 is exclusive.
+const logFilter = `
+	WHERE ($1 = '' OR action = $1)
+	  AND ($2 = '' OR actor_role = $2)
+	  AND ($3 = '' OR entity_type = $3)
+	  AND ($4 = '' OR actor_email ILIKE '%' || $4 || '%' OR description ILIKE '%' || $4 || '%' OR entity_id ILIKE '%' || $4 || '%')
+	  AND ($5::uuid IS NULL OR actor_id = $5 OR subject_user_id = $5)
+	  AND ($6::timestamptz IS NULL OR created_at >= $6)
+	  AND ($7::timestamptz IS NULL OR created_at < $7)
+`
 
 // List returns paginated audit logs (default 50 per page) with optional filters.
 func (r *Repository) List(ctx context.Context, f ListFilter) (*PaginatedAuditLogs, error) {
@@ -71,15 +82,8 @@ func (r *Repository) List(ctx context.Context, f ListFilter) (*PaginatedAuditLog
 
 	go func() {
 		defer wg.Done()
-		countQuery := `
-			SELECT COUNT(*)
-			FROM audit_logs
-			WHERE ($1 = '' OR action = $1)
-			  AND ($2 = '' OR actor_role = $2)
-			  AND ($3 = '' OR entity_type = $3)
-			  AND ($4 = '' OR actor_email ILIKE '%' || $4 || '%' OR description ILIKE '%' || $4 || '%' OR entity_id ILIKE '%' || $4 || '%')
-		`
-		if err := r.pool.QueryRow(ctx, countQuery, f.Action, f.ActorRole, f.EntityType, f.Search).Scan(&total); err != nil {
+		countQuery := `SELECT COUNT(*) FROM audit_logs` + logFilter
+		if err := r.pool.QueryRow(ctx, countQuery, f.Action, f.ActorRole, f.EntityType, f.Search, f.ActorID, f.From, f.To).Scan(&total); err != nil {
 			countErr = fmt.Errorf("count audit logs: %w", err)
 		}
 	}()
@@ -88,15 +92,11 @@ func (r *Repository) List(ctx context.Context, f ListFilter) (*PaginatedAuditLog
 		defer wg.Done()
 		dataQuery := `
 			SELECT id, actor_id, actor_email, actor_role, action, entity_type, entity_id, description, metadata, ip_address, status, created_at
-			FROM audit_logs
-			WHERE ($1 = '' OR action = $1)
-			  AND ($2 = '' OR actor_role = $2)
-			  AND ($3 = '' OR entity_type = $3)
-			  AND ($4 = '' OR actor_email ILIKE '%' || $4 || '%' OR description ILIKE '%' || $4 || '%' OR entity_id ILIKE '%' || $4 || '%')
+			FROM audit_logs` + logFilter + `
 			ORDER BY created_at DESC
-			LIMIT $5 OFFSET $6
+			LIMIT $8 OFFSET $9
 		`
-		rows, err := r.pool.Query(ctx, dataQuery, f.Action, f.ActorRole, f.EntityType, f.Search, f.Limit, offset)
+		rows, err := r.pool.Query(ctx, dataQuery, f.Action, f.ActorRole, f.EntityType, f.Search, f.ActorID, f.From, f.To, f.Limit, offset)
 		if err != nil {
 			listErr = fmt.Errorf("query audit logs: %w", err)
 			return

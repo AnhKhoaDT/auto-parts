@@ -49,6 +49,7 @@ type Message struct {
 	SenderRole     string         `json:"sender_role"`
 	MessageType    string         `json:"message_type"`
 	Content        string         `json:"content"`
+	ImageURLs      []string       `json:"image_urls,omitempty"`
 	OrderCode      string         `json:"order_code,omitempty"`
 	OrderSnapshot  *OrderSnapshot `json:"order_snapshot,omitempty"`
 	ReplyToID      *uuid.UUID     `json:"reply_to_id,omitempty"`
@@ -59,6 +60,7 @@ type Message struct {
 // SendMessageInput defines the request body for posting a chat message.
 type SendMessageInput struct {
 	Content   string     `json:"content"`
+	ImageURLs []string   `json:"image_urls,omitempty"`
 	OrderCode string     `json:"order_code,omitempty"`
 	ReplyToID *uuid.UUID `json:"reply_to_id,omitempty"`
 }

@@ -45,12 +45,34 @@ func SetRedisClient(client RedisClient) {
 
 // InvalidateCache flushes all distributed ETag cache keys on Redis.
 func InvalidateCache() {
+	flushCache("etag:*")
+}
+
+// invalidationPattern limits what a write flushes: anonymous ones only clear their own resource.
+func invalidationPattern(r *http.Request) string {
+	rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/")
+	resource, _, _ := strings.Cut(rest, "/")
+	switch {
+	case !ok:
+		return "etag:*"
+	case strings.Contains(r.URL.Path, "/auth/"), strings.HasSuffix(r.URL.Path, "/validate-coupon"),
+		resource == "search", resource == "quotes" && !hasCredentials(r):
+		return ""
+	case hasCredentials(r):
+		return "etag:*"
+	case resource == "comments":
+		resource = "posts"
+	}
+	return "etag:/api/v1/" + resource + "*"
+}
+
+func flushCache(pattern string) {
 	redisClientMu.RLock()
 	client := activeRedis
 	redisClientMu.RUnlock()
 
 	if client != nil {
-		_ = client.FlushPattern(context.Background(), "etag:*")
+		_ = client.FlushPattern(context.Background(), pattern)
 	}
 }
 
@@ -91,25 +113,17 @@ func storeCachedEntry(ctx context.Context, key string, entry cacheEntry) {
 	}
 }
 
-// getCacheKey builds an isolated cache key combining path, query, and actor identity.
-func getCacheKey(r *http.Request) string {
-	key := r.URL.RequestURI()
-	if c, err := r.Cookie("kv_admin_access_token"); err == nil && c.Value != "" {
-		key += "|admin:" + quickSignature(c.Value)
-	} else if c, err := r.Cookie("kv_access_token"); err == nil && c.Value != "" {
-		key += "|user:" + quickSignature(c.Value)
-	} else if auth := r.Header.Get("Authorization"); auth != "" {
-		key += "|auth:" + quickSignature(auth)
+// hasCredentials reports whether the request carries any portal session.
+func hasCredentials(r *http.Request) bool {
+	if r.Header.Get("Authorization") != "" {
+		return true
 	}
-	return key
-}
-
-// quickSignature extracts a compact fingerprint from token strings.
-func quickSignature(s string) string {
-	if len(s) > 16 {
-		return s[len(s)-16:]
+	for _, c := range r.Cookies() {
+		if strings.HasSuffix(c.Name, "access_token") && c.Value != "" {
+			return true
+		}
 	}
-	return s
+	return false
 }
 
 // responseBuffer wraps http.ResponseWriter to capture payload for ETag calculation.
@@ -148,16 +162,18 @@ func ETag(next http.Handler) http.Handler {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			tracker := &statusTracker{ResponseWriter: w, statusCode: http.StatusOK}
 			next.ServeHTTP(tracker, r)
-			if tracker.statusCode < 400 {
-				InvalidateCache()
+			if pattern := invalidationPattern(r); tracker.statusCode < 400 && pattern != "" {
+				flushCache(pattern)
 			}
 			return
 		}
 
-		cacheKey := getCacheKey(r)
+		// Signed-in responses never touch the shared cache, so auth always runs first.
+		shared := !hasCredentials(r)
+		cacheKey := r.URL.RequestURI()
 		ifNoneMatch := r.Header.Get("If-None-Match")
 
-		if cached, found := fetchCachedEntry(r.Context(), cacheKey); found {
+		if cached, found := fetchCachedEntry(r.Context(), cacheKey); shared && found {
 			w.Header().Set("ETag", cached.ETag)
 			w.Header().Set("Cache-Control", "no-cache")
 
@@ -201,7 +217,9 @@ func ETag(next http.Handler) http.Handler {
 			StatusCode:  rb.statusCode,
 			CachedAt:    time.Now(),
 		}
-		storeCachedEntry(r.Context(), cacheKey, entry)
+		if shared {
+			storeCachedEntry(r.Context(), cacheKey, entry)
+		}
 
 		w.Header().Set("ETag", etag)
 		w.Header().Set("Cache-Control", "no-cache")

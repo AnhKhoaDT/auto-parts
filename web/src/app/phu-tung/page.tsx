@@ -1,4 +1,6 @@
 "use client";
+import { useB2B } from "@/features/settings/useB2B";
+import { useHotline } from "@/features/settings/useHotline";
 import { useEffect, useMemo, useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -8,7 +10,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
 import { triggerFlyToCart } from "@/lib/flyToCart";
 import { toast } from "@/components/ui/ToastProvider";
-import type { Product } from "@/lib/api";
+import { type Product } from "@/lib/api";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -36,13 +38,15 @@ function CatalogContent() {
   const [searchText, setSearchText] = useState(filters.q);
   const [onlyCompatible, setOnlyCompatible] = useState(false);
   const [activeCar, setActiveCar] = useState("");
+  const hotline = useHotline();
   const [headerSearchQuery, setHeaderSearchQuery] = useState("");
   const [headerSearchCategory, setHeaderSearchCategory] = useState("ALL");
 
   const refs = useCatalogRefs();
   const { products, loading, failed, retry } = useCatalogProducts(filters);
   const fitIds = useFitmentIds(activeCar, refs.vehicles);
-  const isGarage = user?.role === "GARAGE";
+  const b2b = useB2B();
+  const isGarage = user?.role === "GARAGE" && b2b;
 
   useEffect(() => {
     fetchUser();
@@ -90,6 +94,7 @@ function CatalogContent() {
       {
         id: p.id,
         slug: p.slug,
+        seller_id: p.seller_id,
         oem_number: p.oem_number,
         name: p.name,
         brand_name: p.brand_name || "",
@@ -224,13 +229,15 @@ function CatalogContent() {
                   >
                     {cp.clearAllFilters}
                   </button>
-                  <a
-                    href="tel:0973333217"
-                    className="px-5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 transition"
-                  >
-                    <Phone className="h-3.5 w-3.5" />
-                    <span>{cp.callConsultant}</span>
-                  </a>
+                  {hotline && (
+                    <a
+                      href={`tel:${hotline.replace(/[^0-9+]/g, "")}`}
+                      className="px-5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 transition"
+                    >
+                      <Phone className="h-3.5 w-3.5" />
+                      <span>{cp.callConsultant}</span>
+                    </a>
+                  )}
                 </div>
               </div>
             ) : (

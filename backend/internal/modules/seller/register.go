@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/mail"
 	"strings"
 	"unicode/utf8"
@@ -12,11 +13,15 @@ import (
 	"autoparts-backend/internal/platform/slug"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 )
 
-var ErrEmailExists = errors.New("email is already registered")
+var (
+	ErrEmailExists     = errors.New("email is already registered")
+	ErrConsentRequired = errors.New("the terms and privacy policy must be accepted")
+)
 
 // RegisterSellerInput creates both a user account and a PENDING seller shop in one step.
 type RegisterSellerInput struct {
@@ -33,6 +38,22 @@ type RegisterSellerInput struct {
 	BankAccountNumber string `json:"bank_account_number"`
 	BankAccountName   string `json:"bank_account_name"`
 	SupportsCOD       *bool  `json:"supports_cod"`
+	AcceptTerms       bool   `json:"accept_terms"`
+}
+
+func (in RegisterSellerInput) shop() ApplySellerInput {
+	return ApplySellerInput{
+		ShopName:          in.ShopName,
+		Phone:             in.Phone,
+		Address:           in.Address,
+		Province:          in.Province,
+		Description:       in.Description,
+		BankCode:          in.BankCode,
+		BankName:          in.BankName,
+		BankAccountNumber: in.BankAccountNumber,
+		BankAccountName:   in.BankAccountName,
+		SupportsCOD:       in.SupportsCOD,
+	}
 }
 
 func validateRegisterInput(in *RegisterSellerInput) error {
@@ -47,18 +68,10 @@ func validateRegisterInput(in *RegisterSellerInput) error {
 	if len(in.Password) < 8 || len(in.Password) > 72 {
 		return fmt.Errorf("%w: password must be 8-72 characters", ErrInvalidInput)
 	}
-	applyIn := ApplySellerInput{
-		ShopName:          in.ShopName,
-		Phone:             in.Phone,
-		Address:           in.Address,
-		Province:          in.Province,
-		Description:       in.Description,
-		BankCode:          in.BankCode,
-		BankName:          in.BankName,
-		BankAccountNumber: in.BankAccountNumber,
-		BankAccountName:   in.BankAccountName,
-		SupportsCOD:       in.SupportsCOD,
+	if !in.AcceptTerms {
+		return ErrConsentRequired
 	}
+	applyIn := in.shop()
 	if err := validateApplyInput(&applyIn); err != nil {
 		return err
 	}
@@ -137,6 +150,34 @@ func (r *Repository) RegisterWithAccount(ctx context.Context, in RegisterSellerI
 	return &s, nil
 }
 
+// applyWithPassword opens a shop for an existing account once its password proves ownership.
+func (s *Service) applyWithPassword(ctx context.Context, in RegisterSellerInput) (*Seller, error) {
+	userID, hash, err := s.repo.ActiveCredentials(ctx, in.Email)
+	if err != nil {
+		return nil, err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil {
+		return nil, ErrEmailExists
+	}
+	return s.repo.Apply(ctx, userID, in.shop())
+}
+
+// ActiveCredentials returns the password hash of an active account; locked ones stay "email taken".
+func (r *Repository) ActiveCredentials(ctx context.Context, email string) (uuid.UUID, string, error) {
+	var (
+		id   uuid.UUID
+		hash string
+	)
+	err := r.pool.QueryRow(ctx, `SELECT id, password_hash FROM users WHERE email = $1 AND is_active`, email).Scan(&id, &hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, "", ErrEmailExists
+	}
+	if err != nil {
+		return uuid.Nil, "", fmt.Errorf("read credentials: %w", err)
+	}
+	return id, hash, nil
+}
+
 // Register creates both user account and PENDING seller profile in one transaction.
 func (s *Service) Register(ctx context.Context, in RegisterSellerInput) (*Seller, error) {
 	if err := validateRegisterInput(&in); err != nil {
@@ -147,9 +188,13 @@ func (s *Service) Register(ctx context.Context, in RegisterSellerInput) (*Seller
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
 	created, err := s.repo.RegisterWithAccount(ctx, in, string(hash))
+	if errors.Is(err, ErrEmailExists) {
+		created, err = s.applyWithPassword(ctx, in)
+	}
 	if err != nil {
 		return nil, err
 	}
+	s.consent(ctx, created.UserID)
 	if s.audit != nil && created.UserID != nil {
 		s.audit.Log(audit.CreateLogInput{
 			ActorID:     created.UserID,
@@ -167,4 +212,19 @@ func (s *Service) Register(ctx context.Context, in RegisterSellerInput) (*Seller
 		s.onEvent(ctx, "APPLIED", created)
 	}
 	return created, nil
+}
+
+// SetConsentRecorder stores the accepted policy version on the owner's account.
+func (s *Service) SetConsentRecorder(record func(ctx context.Context, userID uuid.UUID) error) {
+	s.recordConsent = record
+}
+
+// The account already exists here, so a failed write is logged rather than failing the sign-up.
+func (s *Service) consent(ctx context.Context, userID *uuid.UUID) {
+	if s.recordConsent == nil || userID == nil {
+		return
+	}
+	if err := s.recordConsent(ctx, *userID); err != nil {
+		slog.Error("record seller consent", "user_id", *userID, "error", err)
+	}
 }

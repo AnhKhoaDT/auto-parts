@@ -22,6 +22,7 @@ type Post struct {
 	LikesCount            int         `json:"likesCount"`
 	LikedByMe             bool        `json:"likedByMe"`
 	CommentCount          int         `json:"commentCount"`
+	ImageURLs             []string    `json:"imageUrls,omitempty"`
 	IsPublished           bool        `json:"isPublished"`
 	CreatedAt             time.Time   `json:"createdAt"`
 	UpdatedAt             time.Time   `json:"updatedAt"`
@@ -46,6 +47,7 @@ type Comment struct {
 	AuthorName string     `json:"authorName"`
 	AuthorRole string     `json:"authorRole"`
 	Content    string     `json:"content"`
+	ImageURLs  []string   `json:"imageUrls"`
 	LikesCount int        `json:"likesCount"`
 	LikedByMe  bool       `json:"likedByMe"`
 	IsHidden   bool       `json:"isHidden"`
@@ -103,6 +105,7 @@ type UpsertPostInput struct {
 
 // CreateCommentInput defines user comment submission payload.
 type CreateCommentInput struct {
-	Content  string     `json:"content"`
-	ParentID *uuid.UUID `json:"parentId,omitempty"`
+	Content   string     `json:"content"`
+	ImageURLs []string   `json:"imageUrls,omitempty"`
+	ParentID  *uuid.UUID `json:"parentId,omitempty"`
 }

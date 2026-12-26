@@ -17,6 +17,7 @@ import {
 import { adminWarrantyApi, AdminWarrantyClaim, AdminWarrantyRecord, AdminClaimHistory } from "@/lib/api";
 import { toast } from "@/components/ui/ToastProvider";
 import type { getDictionary } from "@/lib/i18n";
+import { managingAsSeller } from "@/lib/api";
 
 interface WarrantyClaimsManagerProps {
   dict: ReturnType<typeof getDictionary>;
@@ -208,6 +209,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
 
   const handleUpdateWarrantyStatus = async () => {
     if (!selectedWarranty || busy || !pendingStatus) return;
+    if (managingAsSeller()) return void toast.info(dict.shopProfile.sharedEntry);
     setBusy(true);
     setWarrantyFeedback(null);
     try {
@@ -228,6 +230,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
 
   const handleDeleteWarranty = async () => {
     if (!selectedWarranty || busy) return;
+    if (managingAsSeller()) return void toast.info(dict.shopProfile.sharedEntry);
     setBusy(true);
     setWarrantyFeedback(null);
     try {
@@ -286,7 +289,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
         <button
           type="button"
           onClick={() => { setSubTab("claims"); localStorage.setItem("warranty_manager_tab", "claims"); }}

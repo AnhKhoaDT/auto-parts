@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
 
 type rateEntry struct {
@@ -96,7 +98,7 @@ func checkRedisRateLimit(r *http.Request, ip string, maxRequests int, window tim
 		windowSec = 1
 	}
 	bucket := now.Unix() / windowSec
-	key := fmt.Sprintf("rl:%s:%s:%d", r.URL.Path, ip, bucket)
+	key := fmt.Sprintf("rl:%s:%s:%d", routeKey(r), ip, bucket)
 	count, err := counter.IncrWithTTL(r.Context(), key, window+time.Second)
 	if err != nil {
 		return false, -1
@@ -109,6 +111,14 @@ func checkRedisRateLimit(r *http.Request, ip string, maxRequests int, window tim
 		return false, retryAfter
 	}
 	return true, 0
+}
+
+// routeKey uses the route pattern, so guessing codes in the path does not open fresh buckets.
+func routeKey(r *http.Request) string {
+	if rc := chi.RouteContext(r.Context()); rc != nil && rc.RoutePattern() != "" {
+		return rc.RoutePattern()
+	}
+	return r.URL.Path
 }
 
 func checkMemoryRateLimit(mu *sync.Mutex, buckets map[string]rateEntry, ip string, maxRequests int, window time.Duration, now time.Time) (bool, int) {
@@ -178,6 +188,14 @@ func ExtractClientIP(r *http.Request) string {
 		}
 	}
 	return remoteHost
+}
+
+// RealIP rewrites RemoteAddr to the client behind trusted proxies, so audit logs record it.
+func RealIP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.RemoteAddr = ExtractClientIP(r)
+		next.ServeHTTP(w, r)
+	})
 }
 
 func extractClientIP(r *http.Request) string {

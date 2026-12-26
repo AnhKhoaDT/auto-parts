@@ -177,7 +177,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-slate-900 text-sm">{b.name}</span>
                     <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                      className={`whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md ${
                         b.is_oem
                           ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                           : "bg-slate-100 text-slate-600 border border-slate-200"

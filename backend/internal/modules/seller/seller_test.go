@@ -2,14 +2,18 @@ package seller
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type fakeStore struct {
-	products map[uuid.UUID]SellerProduct
-	orders   map[string]SellerOrder
+	existingHash string
+	products     map[uuid.UUID]SellerProduct
+	orders       map[string]SellerOrder
 }
 
 func (f *fakeStore) Apply(ctx context.Context, userID uuid.UUID, in ApplySellerInput) (*Seller, error) {
@@ -27,7 +31,15 @@ func (f *fakeStore) GetPublicBySlug(ctx context.Context, slug string) (*PublicSh
 func (f *fakeStore) ListAdmin(ctx context.Context, status string) ([]Seller, error) {
 	return nil, nil
 }
-func (f *fakeStore) UpdateStatus(ctx context.Context, sellerID uuid.UUID, status string) (*Seller, string, error) {
+func (f *fakeStore) SubmissionState(context.Context, uuid.UUID) (bool, bool, string, error) {
+	return false, false, "", nil
+}
+
+func (f *fakeStore) ApplyFeeChange(_ context.Context, _ *uuid.UUID, change func() error) ([]FeeState, error) {
+	return nil, change()
+}
+
+func (f *fakeStore) UpdateStatus(ctx context.Context, sellerID uuid.UUID, status, _ string) (*Seller, string, error) {
 	return &Seller{ID: sellerID, ApprovalStatus: status}, "", nil
 }
 func (f *fakeStore) ListSellerProducts(ctx context.Context, sellerID uuid.UUID) ([]SellerProduct, error) {
@@ -55,7 +67,7 @@ func (f *fakeStore) DeleteSellerProduct(ctx context.Context, sellerID, productID
 	delete(f.products, productID)
 	return nil
 }
-func (f *fakeStore) ListSellerOrders(ctx context.Context, sellerID uuid.UUID, status string) ([]SellerOrder, error) {
+func (f *fakeStore) ListSellerOrders(ctx context.Context, sellerID uuid.UUID, filter OrderFilter) (*SellerOrderPage, error) {
 	return nil, nil
 }
 func (f *fakeStore) GetSellerOrderByCode(ctx context.Context, sellerID uuid.UUID, code string) (*SellerOrder, error) {
@@ -65,17 +77,8 @@ func (f *fakeStore) GetSellerOrderByCode(ctx context.Context, sellerID uuid.UUID
 	}
 	return &o, nil
 }
-func (f *fakeStore) UpdateSellerOrderStatus(ctx context.Context, sellerID uuid.UUID, code, status string) (*SellerOrder, error) {
-	o, ok := f.orders[code]
-	if !ok || o.SellerID != sellerID {
-		return nil, ErrNotFound
-	}
-	if !isValidOrderStatusTransition(o.Status, status) {
-		return nil, ErrInvalidStatus
-	}
-	o.Status = status
-	f.orders[code] = o
-	return &o, nil
+func (f *fakeStore) SellerOrderSummary(context.Context, uuid.UUID) (*SellerOrderSummary, error) {
+	return nil, nil
 }
 func (f *fakeStore) UpdateCommissionRate(ctx context.Context, sellerID uuid.UUID, rate float64) (*Seller, error) {
 	return &Seller{ID: sellerID, CommissionRate: rate}, nil
@@ -108,6 +111,9 @@ func (f *fakeStore) DeleteSeller(ctx context.Context, sellerID uuid.UUID) (*Sell
 	return &Seller{ID: sellerID}, nil
 }
 func (f *fakeStore) RegisterWithAccount(ctx context.Context, in RegisterSellerInput, passwordHash string) (*Seller, error) {
+	if f.existingHash != "" {
+		return nil, ErrEmailExists
+	}
 	return &Seller{ID: uuid.New(), ShopName: in.ShopName, ApprovalStatus: StatusPending}, nil
 }
 
@@ -142,16 +148,51 @@ func TestCrossSellerIDORIsolation(t *testing.T) {
 	if _, err := svc.GetOrderByCode(context.Background(), sellerA, "ORD-B1"); err != ErrNotFound {
 		t.Fatalf("seller A read seller B order, got err=%v", err)
 	}
-	if _, err := svc.UpdateOrderStatus(context.Background(), sellerA, "ORD-B1", "DANG_XU_LY"); err != ErrNotFound {
+	svc.SetOrderTransition(func(_ context.Context, shop uuid.UUID, code, _, _ string) error {
+		if store.orders[code].SellerID != shop {
+			return ErrNotFound
+		}
+		return nil
+	})
+	if _, err := svc.UpdateOrderStatus(context.Background(), sellerA, "ORD-B1", "DANG_XU_LY", ""); err != ErrNotFound {
 		t.Fatalf("seller A updated seller B order, got err=%v", err)
 	}
 }
 
-func TestValidateOrderTransitions(t *testing.T) {
-	if !isValidOrderStatusTransition("CHO_THANH_TOAN", "DANG_XU_LY") {
-		t.Fatal("expected CHO_THANH_TOAN -> DANG_XU_LY valid")
+func TestShopCancelNeedsReason(t *testing.T) {
+	svc := NewService(&fakeStore{}, nil)
+	if _, err := svc.UpdateOrderStatus(context.Background(), uuid.New(), "ORD-1", "DA_HUY", " "); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("cancel without reason: %v", err)
 	}
-	if isValidOrderStatusTransition("HOAN_THANH", "DANG_XU_LY") {
-		t.Fatal("expected HOAN_THANH -> DANG_XU_LY invalid")
+}
+
+func (f *fakeStore) ActiveCredentials(context.Context, string) (uuid.UUID, string, error) {
+	return uuid.New(), f.existingHash, nil
+}
+
+func TestRegisterWithExistingAccountNeedsItsPassword(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("Password123!"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
 	}
+	svc := NewService(&fakeStore{existingHash: string(hash)}, nil)
+	in := RegisterSellerInput{AcceptTerms: true, FullName: "Nguyen Van A", Email: "a@example.com", Password: "wrong-password", Phone: "0901234567", ShopName: "Shop A", Address: "1 Test"}
+
+	if _, err := svc.Register(context.Background(), in); !errors.Is(err, ErrEmailExists) {
+		t.Fatalf("wrong password must not open a shop, got %v", err)
+	}
+	in.Password = "Password123!"
+	if _, err := svc.Register(context.Background(), in); err != nil {
+		t.Fatalf("owner should open a shop, got %v", err)
+	}
+}
+
+func (f *fakeStore) UpdateProfile(context.Context, uuid.UUID, ApplySellerInput) error { return nil }
+
+func (f *fakeStore) GenerateStatements(context.Context, string, time.Time) error { return nil }
+func (f *fakeStore) ListStatements(context.Context, string, *uuid.UUID) ([]FeeStatement, error) {
+	return nil, nil
+}
+func (f *fakeStore) MarkStatementPaid(context.Context, uuid.UUID, uuid.UUID, string) error {
+	return nil
 }

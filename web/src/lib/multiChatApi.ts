@@ -1,4 +1,4 @@
-import { getApiUrl, type SupportMessage } from "@/lib/api";
+import { getApiUrl, type SupportMessage, authFetch } from "@/lib/api";
 
 export interface MultiConversation {
   id: string;
@@ -24,7 +24,7 @@ export interface MessagesPayload {
 }
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${getApiUrl()}${path}`, {
+  const res = await authFetch(`${getApiUrl()}${path}`, {
     ...init,
     credentials: "include",
     headers: {

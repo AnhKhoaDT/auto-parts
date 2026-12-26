@@ -29,8 +29,8 @@ type CatalogItemDTO struct {
 
 // SearchRequest is the payload accepted by POST /api/v1/search/ai.
 type SearchRequest struct {
-	Query     string     `json:"query"`
-	VehicleID *uuid.UUID `json:"vehicle_id,omitempty"`
+	Query   string `json:"query"`
+	Vehicle string `json:"vehicle,omitempty"`
 }
 
 // LLMRecommendation is the structured JSON contract returned by any LLM provider.

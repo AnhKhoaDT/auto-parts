@@ -49,6 +49,9 @@ type PublicSeller struct {
 	SupportsCOD     bool      `json:"supports_cod"`
 	IsPlatformOwned bool      `json:"is_platform_owned"`
 	CreatedAt       time.Time `json:"created_at"`
+	Verified        bool      `json:"verified"`
+	LegalName       string    `json:"legal_name,omitempty"`
+	LegalAddress    string    `json:"legal_address,omitempty"`
 }
 
 // ApplySellerInput captures seller onboarding form data.
@@ -69,27 +72,33 @@ type ApplySellerInput struct {
 // UpdateStatusInput carries admin approval decision.
 type UpdateStatusInput struct {
 	Status string `json:"status"`
+	Reason string `json:"reason"`
 }
 
 // SellerProduct represents a product owned by a specific seller.
 type SellerProduct struct {
-	ID             uuid.UUID `json:"id"`
-	SellerID       uuid.UUID `json:"seller_id"`
-	OEMNumber      string    `json:"oem_number"`
-	SKU            string    `json:"sku"`
-	Name           string    `json:"name"`
-	Slug           string    `json:"slug"`
-	BrandID        uuid.UUID `json:"brand_id"`
-	CategoryID     uuid.UUID `json:"category_id"`
-	Grade          string    `json:"grade"`
-	RetailPrice    int64     `json:"retail_price"`
-	StockQuantity  int       `json:"stock_quantity"`
-	WarrantyMonths int       `json:"warranty_months"`
-	ImageURL       string    `json:"image_url"`
-	Description    string    `json:"description"`
-	IsActive       bool      `json:"is_active"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ModerationStatus string    `json:"moderation_status,omitempty"`
+	ModerationReason string    `json:"moderation_reason,omitempty"`
+	ID               uuid.UUID `json:"id"`
+	SellerID         uuid.UUID `json:"seller_id"`
+	OEMNumber        string    `json:"oem_number"`
+	SKU              string    `json:"sku"`
+	Name             string    `json:"name"`
+	Slug             string    `json:"slug"`
+	BrandID          uuid.UUID `json:"brand_id"`
+	CategoryID       uuid.UUID `json:"category_id"`
+	Grade            string    `json:"grade"`
+	RetailPrice      int64     `json:"retail_price"`
+	StockQuantity    int       `json:"stock_quantity"`
+	WarrantyMonths   int       `json:"warranty_months"`
+	ImageURL         string    `json:"image_url"`
+	Description      string    `json:"description"`
+	IsActive         bool      `json:"is_active"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+	SoldCount        int       `json:"sold_count"`
+	RatingCount      int       `json:"rating_count"`
+	RatingAvg        float64   `json:"rating_avg"`
 }
 
 // UpsertSellerProductInput defines seller product creation/update payload.
@@ -109,21 +118,27 @@ type UpsertSellerProductInput struct {
 	VehicleIDs     []string  `json:"vehicle_ids"`
 }
 
-// SellerOrder summarizes a sub-order assigned to a seller.
+// SellerOrder is a sub-order assigned to a seller, with what is needed to pack it.
 type SellerOrder struct {
-	ID               uuid.UUID `json:"id"`
-	OrderCode        string    `json:"order_code"`
-	SellerID         uuid.UUID `json:"seller_id"`
-	CustomerName     string    `json:"customer_name"`
-	Phone            string    `json:"phone"`
-	Address          string    `json:"address"`
-	TotalAmount      int64     `json:"total_amount"`
-	ShippingFee      int64     `json:"shipping_fee"`
-	CommissionAmount int64     `json:"commission_amount"`
-	PaymentMethod    string    `json:"payment_method"`
-	Status           string    `json:"status"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	ID               uuid.UUID         `json:"id"`
+	OrderCode        string            `json:"order_code"`
+	SellerID         uuid.UUID         `json:"seller_id"`
+	CustomerName     string            `json:"customer_name"`
+	Phone            string            `json:"phone"`
+	Address          string            `json:"address"`
+	VINNote          string            `json:"vin_note"`
+	ShippingMethod   string            `json:"shipping_method"`
+	TotalAmount      int64             `json:"total_amount"`
+	ShippingFee      int64             `json:"shipping_fee"`
+	DiscountAmount   int64             `json:"discount_amount"`
+	PlatformSubsidy  int64             `json:"platform_subsidy"`
+	CommissionAmount int64             `json:"commission_amount"`
+	PaymentMethod    string            `json:"payment_method"`
+	Status           string            `json:"status"`
+	TransferredAt    *time.Time        `json:"transfer_reported_at,omitempty"`
+	Items            []SellerOrderItem `json:"items"`
+	CreatedAt        time.Time         `json:"created_at"`
+	UpdatedAt        time.Time         `json:"updated_at"`
 }
 
 // PublicShopResponse returns shop metadata alongside its active products.

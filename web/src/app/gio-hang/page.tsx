@@ -1,5 +1,7 @@
 "use client";
 
+import { useB2B } from "@/features/settings/useB2B";
+import { shippingTotal } from "@/lib/shipping.mjs";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -52,6 +54,8 @@ export default function CartPage() {
   const [freeThreshold, setFreeThreshold] = useState(1000000);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
+
+  const b2b = useB2B();
 
   useEffect(() => {
     fetchUser();
@@ -115,17 +119,17 @@ export default function CartPage() {
   const selectedRetail = selectedItems.reduce((sum, i) => sum + i.retail_price * i.quantity, 0);
   const selectedWholesale = selectedItems.reduce((sum, i) => sum + i.wholesale_price * i.quantity, 0);
 
-  const isGarageUser = user?.role === "GARAGE";
+  const isGarageUser = user?.role === "GARAGE" && b2b;
   const subtotal = isGarageUser ? selectedWholesale : selectedRetail;
   const wholesaleSavings = selectedRetail - selectedWholesale;
 
   // Same fee rules as checkout, which reads them from site settings.
-  const isFreeShipping = selectedItems.length > 0 && (subtotal >= freeThreshold || isGarageUser);
-  const shippingFee = selectedItems.length === 0 || isFreeShipping ? 0 : expressFee;
+  const shippingFee = isGarageUser ? 0 : shippingTotal(selectedItems, freeThreshold, expressFee);
+  const isFreeShipping = selectedItems.length > 0 && shippingFee === 0;
   const totalAmount = subtotal + shippingFee;
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   // Count items incompatible with active garage car
   const incompatibleItems = items.filter(
@@ -330,7 +334,7 @@ export default function CartPage() {
                         <div className="flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-1.5">
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                            className={`whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md ${
                               item.grade === "OEM_GENUINE"
                                 ? "bg-sky-50 text-sky-700 border border-sky-200"
                                 : item.grade === "GENUINE"

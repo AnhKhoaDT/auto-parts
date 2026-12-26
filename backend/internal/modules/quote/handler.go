@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
+	"autoparts-backend/internal/modules/audit"
 	"autoparts-backend/internal/platform/authz"
 	"autoparts-backend/internal/platform/httpx"
 
@@ -17,17 +19,22 @@ import (
 
 // Handler processes HTTP traffic for quote request submission and admin fulfillment.
 type Handler struct {
-	svc *Service
+	svc   *Service
+	audit *audit.Service
 }
 
 // NewHandler initializes quote HTTP handler.
-func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+func NewHandler(svc *Service, auditSvc ...*audit.Service) *Handler {
+	h := &Handler{svc: svc}
+	if len(auditSvc) > 0 {
+		h.audit = auditSvc[0]
+	}
+	return h
 }
 
 // RegisterRoutes wires public and customer quote endpoints into router.
 func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler, optionalAuth func(http.Handler) http.Handler) {
-	r.With(optionalAuth).Post("/quotes", h.CreateQuoteRequest)
+	r.With(httpx.RateLimit(5, time.Minute), optionalAuth).Post("/quotes", h.CreateQuoteRequest)
 	r.Group(func(cr chi.Router) {
 		cr.Use(authMiddleware)
 		cr.Get("/quotes/my", h.ListMyQuotes)
@@ -76,10 +83,19 @@ func (h *Handler) CreateQuoteRequest(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
 			return
 		}
+		if errors.Is(err, ErrUnsupportedImage) {
+			httpx.Error(w, http.StatusBadRequest, "UNSUPPORTED_MEDIA", err.Error())
+			return
+		}
 		log.Printf("quote: create request failed: %v", err)
+		if errors.Is(err, ErrImageUpload) {
+			httpx.Error(w, http.StatusBadGateway, "UPLOAD_FAILED", ErrImageUpload.Error())
+			return
+		}
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not create quote request")
 		return
 	}
+	h.audit.Record(r, "QUOTE_CREATE", "QUOTE", q.ID.String())
 	httpx.JSON(w, http.StatusCreated, map[string]any{"quote": q})
 }
 
@@ -153,5 +169,6 @@ func (h *Handler) AdminUpdateQuoteStatus(w http.ResponseWriter, r *http.Request)
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update quote status")
 		return
 	}
+	h.audit.Record(r, "QUOTE_STATUS_UPDATE", "QUOTE", chi.URLParam(r, "id"))
 	httpx.JSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }

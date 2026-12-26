@@ -8,15 +8,17 @@ import (
 
 // Category groups parts by automotive system.
 type Category struct {
-	ID          uuid.UUID `json:"id"`
-	Name        string    `json:"name"`
-	Slug        string    `json:"slug"`
-	Code        string    `json:"code"`
-	Description *string   `json:"description,omitempty"`
-	IconName    string    `json:"icon_name"`
-	SortOrder   int       `json:"sort_order"`
-	IsActive    bool      `json:"is_active"`
-	CreatedAt   time.Time `json:"created_at"`
+	// SellerID marks a shop-private entry; nil entries are shared and managed by Admin.
+	SellerID    *uuid.UUID `json:"seller_id,omitempty"`
+	ID          uuid.UUID  `json:"id"`
+	Name        string     `json:"name"`
+	Slug        string     `json:"slug"`
+	Code        string     `json:"code"`
+	Description *string    `json:"description,omitempty"`
+	IconName    string     `json:"icon_name"`
+	SortOrder   int        `json:"sort_order"`
+	IsActive    bool       `json:"is_active"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
 // CreateCategoryInput holds payload for creating a new component category.
@@ -72,14 +74,16 @@ type UpdateBrandInput struct {
 
 // Vehicle defines a specific automobile model and engine specification.
 type Vehicle struct {
-	ID        uuid.UUID `json:"id"`
-	Make      string    `json:"make"`
-	Model     string    `json:"model"`
-	YearFrom  int       `json:"year_from"`
-	YearTo    int       `json:"year_to"`
-	Engine    string    `json:"engine"`
-	FuelType  string    `json:"fuel_type"`
-	CreatedAt time.Time `json:"created_at"`
+	// SellerID marks a shop-private entry; nil entries are shared and managed by Admin.
+	SellerID  *uuid.UUID `json:"seller_id,omitempty"`
+	ID        uuid.UUID  `json:"id"`
+	Make      string     `json:"make"`
+	Model     string     `json:"model"`
+	YearFrom  int        `json:"year_from"`
+	YearTo    int        `json:"year_to"`
+	Engine    string     `json:"engine"`
+	FuelType  string     `json:"fuel_type"`
+	CreatedAt time.Time  `json:"created_at"`
 }
 
 // CreateVehicleInput holds payload for registering an automotive model specification.
@@ -104,6 +108,8 @@ type UpdateVehicleInput struct {
 
 // Product represents a sellable auto spare part with OEM and retail pricing.
 type Product struct {
+	ModerationStatus  string    `json:"moderation_status,omitempty"`
+	ModerationReason  string    `json:"moderation_reason,omitempty"`
 	ID                uuid.UUID `json:"id"`
 	OEMNumber         string    `json:"oem_number"`
 	SKU               string    `json:"sku"`
@@ -131,10 +137,14 @@ type Product struct {
 	IsActive          bool      `json:"is_active"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
+	SoldCount         int       `json:"sold_count"`
+	RatingCount       int       `json:"rating_count"`
+	RatingAvg         float64   `json:"rating_avg"`
 }
 
 // AdminProductFilter defines pagination and filters for inventory management.
 type AdminProductFilter struct {
+	SellerID    *uuid.UUID
 	CategoryID  *uuid.UUID
 	BrandID     *uuid.UUID
 	StockStatus string
@@ -165,9 +175,9 @@ type CreateProductInput struct {
 	WholesalePrice    int64     `json:"wholesale_price"`
 	OriginalPrice     int64     `json:"original_price"`
 	StockQuantity     int       `json:"stock_quantity"`
-	MinStockThreshold int       `json:"min_stock_threshold"`
+	MinStockThreshold *int      `json:"min_stock_threshold"`
 	WarehouseLocation string    `json:"warehouse_location"`
-	WarrantyMonths    int       `json:"warranty_months"`
+	WarrantyMonths    *int      `json:"warranty_months"`
 	ImageURL          *string   `json:"image_url,omitempty"`
 	VideoURL          *string   `json:"video_url,omitempty"`
 	Description       *string   `json:"description,omitempty"`
@@ -184,23 +194,25 @@ type ImportProductRow struct {
 	Grade             string `json:"grade"`
 	RetailPrice       int64  `json:"retail_price"`
 	WholesalePrice    int64  `json:"wholesale_price"`
-	StockQuantity     int    `json:"stock_quantity"`
+	StockQuantity     *int   `json:"stock_quantity"`
 	WarehouseLocation string `json:"warehouse_location"`
-	WarrantyMonths    int    `json:"warranty_months"`
+	WarrantyMonths    *int   `json:"warranty_months"`
 }
 
 // ImportProductError reports a row-level validation or lookup error during bulk import.
 type ImportProductError struct {
 	Row     int    `json:"row"`
 	SKU     string `json:"sku"`
+	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
 // ImportProductsResult summarizes a bulk product import execution.
 type ImportProductsResult struct {
-	Created int                  `json:"created"`
-	Updated int                  `json:"updated"`
-	Errors  []ImportProductError `json:"errors"`
+	UpdatedRows []int                `json:"updated_rows"`
+	Created     int                  `json:"created"`
+	Updated     int                  `json:"updated"`
+	Errors      []ImportProductError `json:"errors"`
 }
 
 // UpdateProductInput defines fields for editing an existing spare part SKU.
@@ -259,6 +271,7 @@ type ProductFilter struct {
 	VehicleID    *uuid.UUID `json:"vehicle_id"`
 	Make         *string    `json:"make"`
 	Model        *string    `json:"model"`
+	Year         int        `json:"year"`
 	CategorySlug *string    `json:"category_slug"`
 	BrandSlug    *string    `json:"brand_slug"`
 	Search       *string    `json:"search"`
@@ -453,58 +466,64 @@ type FooterLinkItem struct {
 
 // SiteSettings represents dynamic CMS configuration for website headers, footers, and commitments.
 type SiteSettings struct {
-	ID                   string           `json:"id"`
-	Hotline              string           `json:"hotline"`
-	Zalo                 string           `json:"zalo"`
-	WorkingHours         string           `json:"working_hours"`
-	Announcement         string           `json:"announcement"`
-	CompanyName          string           `json:"company_name"`
-	SupportEmail         string           `json:"support_email"`
-	HeadquartersAddress  string           `json:"headquarters_address"`
-	WarehouseAddress     string           `json:"warehouse_address"`
-	CopyrightText        string           `json:"copyright_text"`
-	PaymentDesc          string           `json:"payment_desc"`
-	PaymentMethods       []string         `json:"payment_methods"`
-	CustomerSupportLinks []FooterLinkItem `json:"customer_support_links"`
-	AboutLinks           []FooterLinkItem `json:"about_links"`
-	ValueProps           []ValuePropItem  `json:"value_props"`
-	ExpressShippingFee   int64            `json:"express_shipping_fee"`
-	StandardShippingFee  int64            `json:"standard_shipping_fee"`
-	FreeShipThreshold    int64            `json:"free_ship_threshold"`
-	BankCode             string           `json:"bank_code"`
-	BankName             string           `json:"bank_name"`
-	BankAccountNumber    string           `json:"bank_account_number"`
-	BankAccountName      string           `json:"bank_account_name"`
-	WarrantyPolicies     []string         `json:"warranty_policies"`
-	FeatureFlags         map[string]bool  `json:"feature_flags"`
-	UpdatedAt            time.Time        `json:"updated_at"`
+	ID                   string            `json:"id"`
+	Hotline              string            `json:"hotline"`
+	Zalo                 string            `json:"zalo"`
+	WorkingHours         string            `json:"working_hours"`
+	Announcement         string            `json:"announcement"`
+	CompanyName          string            `json:"company_name"`
+	SupportEmail         string            `json:"support_email"`
+	HeadquartersAddress  string            `json:"headquarters_address"`
+	WarehouseAddress     string            `json:"warehouse_address"`
+	CopyrightText        string            `json:"copyright_text"`
+	PaymentDesc          string            `json:"payment_desc"`
+	PaymentMethods       []string          `json:"payment_methods"`
+	CustomerSupportLinks []FooterLinkItem  `json:"customer_support_links"`
+	AboutLinks           []FooterLinkItem  `json:"about_links"`
+	ValueProps           []ValuePropItem   `json:"value_props"`
+	ExpressShippingFee   int64             `json:"express_shipping_fee"`
+	StandardShippingFee  int64             `json:"standard_shipping_fee"`
+	FreeShipThreshold    int64             `json:"free_ship_threshold"`
+	BankCode             string            `json:"bank_code"`
+	BankName             string            `json:"bank_name"`
+	BankAccountNumber    string            `json:"bank_account_number"`
+	BankAccountName      string            `json:"bank_account_name"`
+	WarrantyPolicies     []string          `json:"warranty_policies"`
+	FeatureFlags         map[string]bool   `json:"feature_flags"`
+	SMSAvailable         bool              `json:"sms_available"`
+	B2BAvailable         bool              `json:"b2b_available"`
+	LegalLinks           []FooterLinkItem  `json:"legal_links"`
+	LegalInfo            map[string]string `json:"legal_info"`
+	UpdatedAt            time.Time         `json:"updated_at"`
 }
 
 // UpdateSiteSettingsInput holds payload for updating website CMS configuration.
 type UpdateSiteSettingsInput struct {
-	Hotline              *string           `json:"hotline,omitempty"`
-	Zalo                 *string           `json:"zalo,omitempty"`
-	WorkingHours         *string           `json:"working_hours,omitempty"`
-	Announcement         *string           `json:"announcement,omitempty"`
-	CompanyName          *string           `json:"company_name,omitempty"`
-	SupportEmail         *string           `json:"support_email,omitempty"`
-	HeadquartersAddress  *string           `json:"headquarters_address,omitempty"`
-	WarehouseAddress     *string           `json:"warehouse_address,omitempty"`
-	CopyrightText        *string           `json:"copyright_text,omitempty"`
-	PaymentDesc          *string           `json:"payment_desc,omitempty"`
-	PaymentMethods       *[]string         `json:"payment_methods,omitempty"`
-	CustomerSupportLinks *[]FooterLinkItem `json:"customer_support_links,omitempty"`
-	AboutLinks           *[]FooterLinkItem `json:"about_links,omitempty"`
-	ValueProps           *[]ValuePropItem  `json:"value_props,omitempty"`
-	ExpressShippingFee   *int64            `json:"express_shipping_fee,omitempty"`
-	StandardShippingFee  *int64            `json:"standard_shipping_fee,omitempty"`
-	FreeShipThreshold    *int64            `json:"free_ship_threshold,omitempty"`
-	BankCode             *string           `json:"bank_code,omitempty"`
-	BankName             *string           `json:"bank_name,omitempty"`
-	BankAccountNumber    *string           `json:"bank_account_number,omitempty"`
-	BankAccountName      *string           `json:"bank_account_name,omitempty"`
-	WarrantyPolicies     *[]string         `json:"warranty_policies,omitempty"`
-	FeatureFlags         *map[string]bool  `json:"feature_flags,omitempty"`
+	Hotline              *string            `json:"hotline,omitempty"`
+	Zalo                 *string            `json:"zalo,omitempty"`
+	WorkingHours         *string            `json:"working_hours,omitempty"`
+	Announcement         *string            `json:"announcement,omitempty"`
+	CompanyName          *string            `json:"company_name,omitempty"`
+	SupportEmail         *string            `json:"support_email,omitempty"`
+	HeadquartersAddress  *string            `json:"headquarters_address,omitempty"`
+	WarehouseAddress     *string            `json:"warehouse_address,omitempty"`
+	CopyrightText        *string            `json:"copyright_text,omitempty"`
+	PaymentDesc          *string            `json:"payment_desc,omitempty"`
+	PaymentMethods       *[]string          `json:"payment_methods,omitempty"`
+	CustomerSupportLinks *[]FooterLinkItem  `json:"customer_support_links,omitempty"`
+	AboutLinks           *[]FooterLinkItem  `json:"about_links,omitempty"`
+	ValueProps           *[]ValuePropItem   `json:"value_props,omitempty"`
+	ExpressShippingFee   *int64             `json:"express_shipping_fee,omitempty"`
+	StandardShippingFee  *int64             `json:"standard_shipping_fee,omitempty"`
+	FreeShipThreshold    *int64             `json:"free_ship_threshold,omitempty"`
+	BankCode             *string            `json:"bank_code,omitempty"`
+	BankName             *string            `json:"bank_name,omitempty"`
+	BankAccountNumber    *string            `json:"bank_account_number,omitempty"`
+	BankAccountName      *string            `json:"bank_account_name,omitempty"`
+	WarrantyPolicies     *[]string          `json:"warranty_policies,omitempty"`
+	FeatureFlags         *map[string]bool   `json:"feature_flags,omitempty"`
+	LegalLinks           *[]FooterLinkItem  `json:"legal_links,omitempty"`
+	LegalInfo            *map[string]string `json:"legal_info,omitempty"`
 }
 
 // HomeOverview aggregates core storefront metadata into a single cached payload.

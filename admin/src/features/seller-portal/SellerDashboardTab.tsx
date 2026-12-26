@@ -1,5 +1,7 @@
 "use client";
 
+import { ShopNotices } from "@/features/compliance/ShopCompliance";
+import { complianceRequest, FeeState } from "@/features/compliance/api";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -19,6 +21,7 @@ import {
   sellerPortalApi,
   type SellerCoupon,
   type SellerOrder,
+  type SellerOrderSummary,
   type SellerProduct,
   type SellerProfile,
 } from "./sellerPortalApi";
@@ -48,23 +51,31 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
   const t = dict.sellerPortal;
   const [profile, setProfile] = useState<SellerProfile | null>(null);
   const [orders, setOrders] = useState<SellerOrder[]>([]);
+  const [summary, setSummary] = useState<SellerOrderSummary>({ total: 0, pending: 0, revenue: 0, commission: 0 });
   const [products, setProducts] = useState<SellerProduct[]>([]);
   const [coupons, setCoupons] = useState<SellerCoupon[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [chargedRate, setChargedRate] = useState<number | null>(null);
+  useEffect(() => {
+    complianceRequest<FeeState>("/seller/fee").then((fee) => setChargedRate(fee.current_rate)).catch(() => setChargedRate(null));
+  }, []);
+
   const loadDashboard = useCallback(async () => {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const [meRes, ordersRes, productsRes, couponsRes] = await Promise.all([
+      const [meRes, ordersRes, productsRes, couponsRes, summaryRes] = await Promise.all([
         sellerPortalApi.getMe(),
-        sellerPortalApi.listOrders(),
+        sellerPortalApi.listOrders({ limit: 5 }),
         sellerPortalApi.listProducts(),
         sellerPortalApi.listCoupons(),
+        sellerPortalApi.orderSummary(),
       ]);
       setProfile(meRes);
       setOrders(ordersRes.items || []);
+      setSummary(summaryRes);
       setProducts(productsRes.items || []);
       setCoupons(couponsRes.items || []);
     } catch (err) {
@@ -79,37 +90,19 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
   }, [loadDashboard]);
 
   const metrics = useMemo(() => {
-    const validOrders = orders.filter((order) => order.status !== "DA_HUY");
-    const revenue = validOrders.reduce((sum, order) => sum + (order.total_amount || 0), 0);
-    const commission = validOrders.reduce(
-      (sum, order) => sum + (order.commission_amount || 0),
-      0
-    );
-    const pendingOrders = orders.filter(
-      (order) => order.status === "CHO_THANH_TOAN" || order.status === "DANG_XU_LY"
-    ).length;
     const activeProducts = products.filter((product) => product.is_active).length;
     const activeCoupons = coupons.filter((coupon) => coupon.is_active).length;
     return {
-      revenue,
-      commission,
-      totalOrders: orders.length,
-      pendingOrders,
+      revenue: summary.revenue,
+      commission: summary.commission,
+      totalOrders: summary.total,
+      pendingOrders: summary.pending,
       activeProducts,
       activeCoupons,
     };
-  }, [orders, products, coupons]);
+  }, [summary, products, coupons]);
 
-  const recentOrders = useMemo(
-    () =>
-      [...orders]
-        .sort(
-          (a, b) =>
-            new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        )
-        .slice(0, 5),
-    [orders]
-  );
+  const recentOrders = orders;
 
   if (isLoading) {
     return (
@@ -148,7 +141,7 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
   const publicShopUrl = `${webBaseUrl}/shop/${profile.slug}`;
   const commissionNote = t.dashboard.commissionRateNote.replace(
     "{rate}",
-    String(profile.commission_rate)
+    String(chargedRate ?? profile.commission_rate)
   );
 
   return (
@@ -159,6 +152,7 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
             {profile.shop_name}
           </h1>
           <p className="text-sm text-slate-600">{t.dashboard.subtitle}</p>
+          <ShopNotices />
           <div className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">
             <Percent className="h-3.5 w-3.5 text-amber-600" />
             <span>{commissionNote}</span>
@@ -175,8 +169,8 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
         </a>
       </header>
 
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-900 bg-slate-900 p-5 text-white lg:col-span-5">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
+        <div className="rounded-xl border border-slate-900 bg-slate-900 p-5 text-white sm:col-span-2 lg:col-span-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wider text-slate-300">
               {t.dashboard.kpiRevenue}

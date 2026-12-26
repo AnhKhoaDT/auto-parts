@@ -231,7 +231,7 @@ func (r *Repository) CreateGarage(ctx context.Context, in CreateGarageInput) (*G
 	linkedUserID := in.UserID
 	if linkedUserID == nil && in.Email != nil && strings.TrimSpace(*in.Email) != "" {
 		cleanEmail := strings.ToLower(strings.TrimSpace(*in.Email))
-		rawPass := "GaraPassword2026@"
+		rawPass := uuid.NewString()
 		if in.Password != nil && strings.TrimSpace(*in.Password) != "" {
 			rawPass = strings.TrimSpace(*in.Password)
 		}

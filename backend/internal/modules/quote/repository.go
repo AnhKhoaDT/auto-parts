@@ -3,11 +3,13 @@ package quote
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -159,7 +161,7 @@ func (r *Repository) ListAdminQuotes(ctx context.Context, status, search string,
 }
 
 // UpdateQuoteStatus transitions quote state; sets replied_at when transitioning to REPLIED.
-func (r *Repository) UpdateQuoteStatus(ctx context.Context, id uuid.UUID, status, adminReply string) error {
+func (r *Repository) UpdateQuoteStatus(ctx context.Context, id uuid.UUID, status, adminReply string) (*uuid.UUID, string, error) {
 	query := `
 		UPDATE quote_requests
 		SET status = $2::varchar,
@@ -167,13 +169,16 @@ func (r *Repository) UpdateQuoteStatus(ctx context.Context, id uuid.UUID, status
 		    replied_at = CASE WHEN $2::varchar = 'REPLIED' AND NULLIF($3::text, '') IS NOT NULL THEN NOW() ELSE replied_at END,
 		    updated_at = NOW()
 		WHERE id = $1
+		RETURNING user_id, code
 	`
-	tag, err := r.pool.Exec(ctx, query, id, status, adminReply)
+	var userID *uuid.UUID
+	var code string
+	err := r.pool.QueryRow(ctx, query, id, status, adminReply).Scan(&userID, &code)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", ErrQuoteNotFound
+	}
 	if err != nil {
-		return fmt.Errorf("update quote status: %w", err)
+		return nil, "", fmt.Errorf("update quote status: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrQuoteNotFound
-	}
-	return nil
+	return userID, code, nil
 }

@@ -28,6 +28,8 @@ func isMissingUser(err error) bool {
 // Handler exposes HTTP endpoints for customer and admin support messaging.
 type Handler struct {
 	svc *Service
+
+	upload http.HandlerFunc
 }
 
 // NewHandler constructs a chat Handler.
@@ -46,17 +48,19 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 		cr.Get("/chat/conversations/{id}/messages", h.GetMyConversationMessages)
 		cr.Post("/chat/conversations/{id}/messages", h.SendMyConversationMessage)
 		cr.Get("/chat/stream", h.StreamMyChat)
+		h.mountUpload(cr, "/chat/upload")
 	})
 }
 
 // RegisterSellerRoutes mounts seller-scoped chat inbox endpoints under /api/v1/seller.
 func (h *Handler) RegisterSellerRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler, lookup authz.SellerLookupFunc) {
 	r.Route("/seller/chat", func(sr chi.Router) {
-		sr.Use(authMiddleware, authz.RequireRole("SELLER", "ADMIN"), authz.RequireApprovedSeller(lookup))
+		sr.Use(authMiddleware, authz.RequireApprovedSeller(lookup))
 		sr.Get("/conversations", h.SellerListConversations)
 		sr.Get("/conversations/{id}/messages", h.SellerGetMessages)
 		sr.Post("/conversations/{id}/messages", h.SellerSendMessage)
 		sr.Get("/stream", h.SellerStreamChat)
+		h.mountUpload(sr, "/upload")
 	})
 }
 
@@ -68,7 +72,14 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 		ar.Get("/chat/conversations/{id}/messages", h.AdminGetMessages)
 		ar.Post("/chat/conversations/{id}/messages", h.AdminSendMessage)
 		ar.Get("/chat/stream", h.AdminStreamChat)
+		h.mountUpload(ar, "/chat/upload")
 	})
+}
+
+func (h *Handler) mountUpload(r chi.Router, path string) {
+	if h.upload != nil {
+		r.With(httpx.RateLimit(20, time.Minute)).Post(path, h.upload)
+	}
 }
 
 func parseChatPagination(r *http.Request) (*time.Time, int) {

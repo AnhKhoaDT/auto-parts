@@ -14,6 +14,9 @@ var (
 	ErrNotFound       = errors.New("seller resource not found")
 	ErrForbidden      = errors.New("seller access forbidden")
 	ErrInvalidStatus  = errors.New("invalid status transition")
+	// ErrDuplicateCoupon marks a voucher code already taken by this shop or the platform.
+	ErrDuplicateCoupon = errors.New("voucher code already exists")
+	ErrWrongPassword   = errors.New("current password is required to change bank details")
 )
 
 func isSafeHTTPURL(raw string) bool {
@@ -93,13 +96,4 @@ func isValidApprovalStatus(status string) bool {
 	default:
 		return false
 	}
-}
-
-func isValidOrderStatusTransition(from, to string) bool {
-	allowed := map[string]map[string]bool{
-		"CHO_THANH_TOAN": {"DANG_XU_LY": true, "DA_HUY": true},
-		"DANG_XU_LY":     {"DANG_GIAO": true, "DA_HUY": true},
-		"DANG_GIAO":      {"HOAN_THANH": true, "DA_HUY": true},
-	}
-	return allowed[strings.ToUpper(from)][strings.ToUpper(to)]
 }

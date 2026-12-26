@@ -39,11 +39,15 @@ func RequestLogger(next http.Handler) http.Handler {
 	})
 }
 
-// Cors middleware enables credentialed requests from approved web and admin origins.
-func Cors(next http.Handler) http.Handler {
+// Cors enables credentialed requests from ALLOWED_ORIGINS, plus local and LAN origins in development.
+func Cors(isDev bool) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler { return cors(next, isDev) }
+}
+
+func cors(next http.Handler, isDev bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		if isAllowedOrigin(origin) {
+		if isAllowedOrigin(origin, isDev) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
@@ -67,6 +71,7 @@ func SecurityHeaders(isProd bool) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("X-Frame-Options", "DENY")
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 			w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 			w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 			if isProd {
@@ -77,8 +82,8 @@ func SecurityHeaders(isProd bool) func(http.Handler) http.Handler {
 	}
 }
 
-// isAllowedOrigin permits local loopbacks, private network IPs, and ALLOWED_ORIGINS entries.
-func isAllowedOrigin(origin string) bool {
+// isAllowedOrigin permits ALLOWED_ORIGINS entries, and in development loopback and private IPs.
+func isAllowedOrigin(origin string, isDev bool) bool {
 	if origin == "" {
 		return false
 	}
@@ -92,7 +97,7 @@ func isAllowedOrigin(origin string) bool {
 	}
 
 	u, err := url.Parse(origin)
-	if err != nil {
+	if err != nil || !isDev {
 		return false
 	}
 

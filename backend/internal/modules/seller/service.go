@@ -2,12 +2,15 @@ package seller
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"html"
 	"log/slog"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"autoparts-backend/internal/modules/audit"
+	"autoparts-backend/internal/platform/authz"
 
 	"github.com/google/uuid"
 )
@@ -22,18 +25,25 @@ type NotificationMailer interface {
 type Store interface {
 	Apply(ctx context.Context, userID uuid.UUID, in ApplySellerInput) (*Seller, error)
 	GetByUserID(ctx context.Context, userID uuid.UUID) (*Seller, error)
+	ActiveCredentials(ctx context.Context, email string) (uuid.UUID, string, error)
+	UpdateProfile(ctx context.Context, sellerID uuid.UUID, in ApplySellerInput) error
 	LookupApprovedSellerID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)
 	GetPublicBySlug(ctx context.Context, shopSlug string) (*PublicShopResponse, error)
 	ListAdmin(ctx context.Context, status string) ([]Seller, error)
-	UpdateStatus(ctx context.Context, sellerID uuid.UUID, newStatus string) (*Seller, string, error)
+	UpdateStatus(ctx context.Context, sellerID uuid.UUID, newStatus, reason string) (*Seller, string, error)
+	SubmissionState(ctx context.Context, sellerID uuid.UUID) (bool, bool, string, error)
+	ApplyFeeChange(ctx context.Context, sellerID *uuid.UUID, change func() error) ([]FeeState, error)
 	ListSellerProducts(ctx context.Context, sellerID uuid.UUID) ([]SellerProduct, error)
 	CreateSellerProduct(ctx context.Context, sellerID uuid.UUID, in UpsertSellerProductInput) (*SellerProduct, error)
 	UpdateSellerProduct(ctx context.Context, sellerID, productID uuid.UUID, in UpsertSellerProductInput) (*SellerProduct, error)
 	DeleteSellerProduct(ctx context.Context, sellerID, productID uuid.UUID) error
-	ListSellerOrders(ctx context.Context, sellerID uuid.UUID, status string) ([]SellerOrder, error)
+	ListSellerOrders(ctx context.Context, sellerID uuid.UUID, f OrderFilter) (*SellerOrderPage, error)
 	GetSellerOrderByCode(ctx context.Context, sellerID uuid.UUID, code string) (*SellerOrder, error)
-	UpdateSellerOrderStatus(ctx context.Context, sellerID uuid.UUID, code, newStatus string) (*SellerOrder, error)
+	SellerOrderSummary(ctx context.Context, sellerID uuid.UUID) (*SellerOrderSummary, error)
 	UpdateCommissionRate(ctx context.Context, sellerID uuid.UUID, rate float64) (*Seller, error)
+	GenerateStatements(ctx context.Context, month string, start time.Time) error
+	ListStatements(ctx context.Context, month string, sellerID *uuid.UUID) ([]FeeStatement, error)
+	MarkStatementPaid(ctx context.Context, id, adminID uuid.UUID, currentMonth string) error
 	ListSellerCoupons(ctx context.Context, sellerID uuid.UUID) ([]SellerCoupon, error)
 	CreateSellerCoupon(ctx context.Context, sellerID uuid.UUID, in UpsertSellerCouponInput) (*SellerCoupon, error)
 	UpdateSellerCoupon(ctx context.Context, sellerID, couponID uuid.UUID, in UpsertSellerCouponInput) (*SellerCoupon, error)
@@ -51,10 +61,16 @@ type SellerEventHook func(ctx context.Context, eventType string, s *Seller)
 
 // Service implements business rules for seller onboarding and portal management.
 type Service struct {
-	repo    Store
-	audit   *audit.Service
-	mailer  NotificationMailer
-	onEvent SellerEventHook
+	recordConsent func(ctx context.Context, userID uuid.UUID) error
+
+	repo   Store
+	audit  *audit.Service
+	mailer NotificationMailer
+
+	portalURL string
+	onEvent   SellerEventHook
+
+	transition OrderTransition
 }
 
 // SetEventHook attaches an optional realtime notification callback.
@@ -68,8 +84,8 @@ func NewService(repo Store, auditSvc *audit.Service) *Service {
 }
 
 // SetMailer attaches an optional SMTP mailer for approval notifications.
-func (s *Service) SetMailer(m NotificationMailer) {
-	s.mailer = m
+func (s *Service) SetMailer(m NotificationMailer, portalURL string) {
+	s.mailer, s.portalURL = m, portalURL
 }
 
 func (s *Service) Apply(ctx context.Context, userID uuid.UUID, in ApplySellerInput) (*Seller, error) {
@@ -81,8 +97,10 @@ func (s *Service) Apply(ctx context.Context, userID uuid.UUID, in ApplySellerInp
 		return nil, err
 	}
 	if s.audit != nil {
+		actor, _ := authz.GetActor(ctx) // only for the email shown to admins
 		s.audit.Log(audit.CreateLogInput{
 			ActorID:     &userID,
+			ActorEmail:  actor.Email,
 			ActorRole:   "CUSTOMER",
 			Action:      "SELLER_APPLY",
 			EntityType:  "SELLER",
@@ -106,6 +124,18 @@ func (s *Service) LookupApprovedSellerID(ctx context.Context, userID uuid.UUID) 
 	return s.repo.LookupApprovedSellerID(ctx, userID)
 }
 
+// ApprovalStatus reports the shop state of an account, empty when it never applied.
+func (s *Service) ApprovalStatus(ctx context.Context, userID uuid.UUID) (string, error) {
+	shop, err := s.repo.GetByUserID(ctx, userID)
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return shop.ApprovalStatus, nil
+}
+
 func (s *Service) GetPublicBySlug(ctx context.Context, shopSlug string) (*PublicShopResponse, error) {
 	if strings.TrimSpace(shopSlug) == "" {
 		return nil, ErrNotFound
@@ -117,12 +147,20 @@ func (s *Service) ListAdmin(ctx context.Context, status string) ([]Seller, error
 	return s.repo.ListAdmin(ctx, status)
 }
 
-func (s *Service) UpdateStatus(ctx context.Context, actorID uuid.UUID, actorEmail string, sellerID uuid.UUID, status string) (*Seller, error) {
+func (s *Service) UpdateStatus(ctx context.Context, actorID uuid.UUID, actorEmail string, sellerID uuid.UUID, status, reason string) (*Seller, error) {
 	normalized := strings.ToUpper(strings.TrimSpace(status))
 	if !isValidApprovalStatus(normalized) {
 		return nil, fmt.Errorf("%w: invalid approval status", ErrInvalidInput)
 	}
-	updated, ownerEmail, err := s.repo.UpdateStatus(ctx, sellerID, normalized)
+	reason = strings.TrimSpace(reason)
+	punitive := normalized == StatusRejected || normalized == StatusSuspended
+	if punitive && (reason == "" || utf8.RuneCountInString(reason) > 500) {
+		return nil, fmt.Errorf("%w: a reason is required", ErrInvalidInput)
+	}
+	if !punitive {
+		reason = ""
+	}
+	updated, ownerEmail, err := s.repo.UpdateStatus(ctx, sellerID, normalized, reason)
 	if err != nil {
 		return nil, err
 	}
@@ -139,9 +177,8 @@ func (s *Service) UpdateStatus(ctx context.Context, actorID uuid.UUID, actorEmai
 			Status:      "SUCCESS",
 		})
 	}
-	if s.mailer != nil && s.mailer.IsConfigured() && ownerEmail != "" && (normalized == StatusApproved || normalized == StatusRejected) {
-		subject := "Cập nhật hồ sơ gian hàng - Phụ Tùng Ô Tô KV"
-		body := fmt.Sprintf(`<p>Xin chào,</p><p>Hồ sơ gian hàng <b>%s</b> đã chuyển sang trạng thái: <b>%s</b>.</p>`, html.EscapeString(updated.ShopName), html.EscapeString(normalized))
+	if s.mailer != nil && s.mailer.IsConfigured() && ownerEmail != "" && (normalized == StatusApproved || punitive) {
+		subject, body := approvalMail(updated.ShopName, normalized, ownerEmail, s.portalURL, reason)
 		if mailErr := s.mailer.SendNotification(ownerEmail, subject, body); mailErr != nil {
 			slog.Warn("failed to send seller status email", "seller_id", updated.ID, "error", mailErr)
 		}
@@ -160,6 +197,9 @@ func (s *Service) CreateProduct(ctx context.Context, sellerID uuid.UUID, in Upse
 	if err := validateProductInput(&in); err != nil {
 		return nil, err
 	}
+	if err := s.CanSubmitProducts(ctx, sellerID); err != nil {
+		return nil, err
+	}
 	return s.repo.CreateSellerProduct(ctx, sellerID, in)
 }
 
@@ -174,26 +214,19 @@ func (s *Service) DeleteProduct(ctx context.Context, sellerID, productID uuid.UU
 	return s.repo.DeleteSellerProduct(ctx, sellerID, productID)
 }
 
-func (s *Service) ListOrders(ctx context.Context, sellerID uuid.UUID, status string) ([]SellerOrder, error) {
-	return s.repo.ListSellerOrders(ctx, sellerID, status)
-}
-
-func (s *Service) GetOrderByCode(ctx context.Context, sellerID uuid.UUID, code string) (*SellerOrder, error) {
-	return s.repo.GetSellerOrderByCode(ctx, sellerID, code)
-}
-
-func (s *Service) UpdateOrderStatus(ctx context.Context, sellerID uuid.UUID, code, status string) (*SellerOrder, error) {
-	return s.repo.UpdateSellerOrderStatus(ctx, sellerID, code, status)
-}
-
 func (s *Service) UpdateCommissionRate(ctx context.Context, actorID uuid.UUID, actorEmail string, sellerID uuid.UUID, rate float64) (*Seller, error) {
 	if rate < 0 || rate > 50 {
 		return nil, fmt.Errorf("%w: commission_rate must be between 0 and 50", ErrInvalidInput)
 	}
-	updated, err := s.repo.UpdateCommissionRate(ctx, sellerID, rate)
+	var updated *Seller
+	notices, err := s.repo.ApplyFeeChange(ctx, &sellerID, func() (err error) {
+		updated, err = s.repo.UpdateCommissionRate(ctx, sellerID, rate)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
+	s.sendFeeNotices(notices)
 	if s.audit != nil {
 		s.audit.Log(audit.CreateLogInput{
 			ActorID:     &actorID,
@@ -240,10 +273,15 @@ func (s *Service) UpdateFeeSettings(ctx context.Context, actorID uuid.UUID, acto
 	if err := validateFeeSettings(&in); err != nil {
 		return nil, err
 	}
-	updated, err := s.repo.UpdateFeeSettings(ctx, in)
+	var updated *FeeSettings
+	notices, err := s.repo.ApplyFeeChange(ctx, nil, func() (err error) {
+		updated, err = s.repo.UpdateFeeSettings(ctx, in)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
+	s.sendFeeNotices(notices)
 	if s.audit != nil {
 		s.audit.Log(audit.CreateLogInput{
 			ActorID:     &actorID,
@@ -257,6 +295,7 @@ func (s *Service) UpdateFeeSettings(ctx context.Context, actorID uuid.UUID, acto
 				"fee_mode":                updated.FeeMode,
 				"default_commission_rate": updated.DefaultCommissionRate,
 				"default_monthly_fee":     updated.DefaultMonthlyFee,
+				"free_trial_days":         updated.FreeTrialDays,
 			},
 			Status: "SUCCESS",
 		})
@@ -269,10 +308,15 @@ func (s *Service) GetSellerDetail(ctx context.Context, sellerID uuid.UUID) (*Sel
 }
 
 func (s *Service) AdminUpdateSeller(ctx context.Context, actorID uuid.UUID, actorEmail string, sellerID uuid.UUID, in AdminUpdateSellerInput) (*SellerDetail, error) {
-	updated, err := s.repo.AdminUpdateSeller(ctx, sellerID, in)
+	var updated *SellerDetail
+	notices, err := s.repo.ApplyFeeChange(ctx, &sellerID, func() (err error) {
+		updated, err = s.repo.AdminUpdateSeller(ctx, sellerID, in)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
+	s.sendFeeNotices(notices)
 	if s.audit != nil {
 		s.audit.Log(audit.CreateLogInput{
 			ActorID:     &actorID,
@@ -282,7 +326,7 @@ func (s *Service) AdminUpdateSeller(ctx context.Context, actorID uuid.UUID, acto
 			EntityType:  "SELLER",
 			EntityID:    sellerID.String(),
 			Description: "Updated seller profile: " + updated.ShopName,
-			Metadata:    map[string]any{"shop_name": updated.ShopName, "fee_mode": updated.FeeMode, "commission_rate": updated.CommissionRate},
+			Metadata:    map[string]any{"shop_name": updated.ShopName, "fee_mode": updated.FeeMode, "commission_rate": updated.CommissionRate, "bank_code": updated.BankCode, "account_suffix": lastFour(updated.BankAccountNumber)},
 			Status:      "SUCCESS",
 		})
 	}
