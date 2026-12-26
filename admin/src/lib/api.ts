@@ -439,7 +439,6 @@ export interface SiteSettings {
   warranty_policies?: string[];
   feature_flags?: Record<string, boolean>;
   sms_available?: boolean;
-  b2b_available?: boolean;
   legal_links?: FooterLinkItem[];
   legal_info?: Record<string, string>;
   updated_at: string;

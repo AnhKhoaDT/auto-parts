@@ -678,7 +678,7 @@
     "featureForumTitle": "Diễn đàn cộng đồng",
     "featureForumDesc": "Mở diễn đàn cho khách và gian hàng đăng bài, bình luận. Đang tắt thì chỉ quản trị viên quản lý được bài.",
     "featureB2bGarageTitle": "Garage B2B & Công nợ",
-    "featureB2bGarageDesc": "Hiển thị mục Garage B2B trong Admin và phương thức thanh toán Công nợ Gara khi đặt hàng.",
+    "featureB2bGarageDesc": "Bật giá sỉ cho tài khoản Gara, mục Garage B2B trong Admin và thanh toán công nợ.",
     "featureB2bQuoteTitle": "Báo giá nhanh B2B",
     "featureB2bQuoteDesc": "Hiển thị trang Chính sách giá sỉ Gara (/bao-gia-si), tab Lịch sử báo giá và mục Báo giá nhanh B2B trong Admin.",
     "bankOptions": [
@@ -751,7 +751,9 @@
     "savedStatus": "Cấu hình đã được lưu",
     "unsavedStatus": "Đang có thay đổi chưa lưu",
     "undoButton": "Hoàn Tác Thay Đổi",
-    "saving": "Đang lưu cấu hình..."
+    "saving": "Đang lưu cấu hình...",
+    "featureAiTitle": "Tìm kiếm bằng AI",
+    "featureAiDesc": "Gợi ý phụ tùng bằng AI. Đang tắt thì chỉ còn tìm kiếm thường."
   },
   "notifications": {
     "title": "Trung Tâm Thông Báo & Cảnh Báo Điều Hành",

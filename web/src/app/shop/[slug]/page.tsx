@@ -14,7 +14,6 @@ import {
   Truck,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
-import { FEATURE_FLAGS } from "@/lib/featureFlags";
 import { multiChatApi } from "@/lib/multiChatApi";
 import { getPublicShop, SellerApiError, type PublicShopResponse } from "@/lib/sellerApi";
 import { toast } from "@/components/ui/ToastProvider";
@@ -179,8 +178,7 @@ export default function PublicShopPage() {
                 </div>
               </div>
 
-              {FEATURE_FLAGS.multiPartyChat && (
-                <button
+              <button
                   type="button"
                   onClick={() => void handleOpenChat()}
                   disabled={openingChat}
@@ -193,7 +191,6 @@ export default function PublicShopPage() {
                   )}
                   <span>{dict.sellerCoupons.chatWithShop}</span>
                 </button>
-              )}
             </div>
           </header>
 

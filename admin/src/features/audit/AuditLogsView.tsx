@@ -13,6 +13,7 @@ import DateRangeFilter, {
   rangeToDates,
 } from "@/components/ui/DateRangeFilter";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
+import { useB2B } from "@/features/settings/useB2B";
 
 interface AuditLogsViewProps {
   dict: ReturnType<typeof getDictionary>;
@@ -20,6 +21,7 @@ interface AuditLogsViewProps {
 
 // AuditLogsView displays paginated (50/page) system, authentication, and admin activity logs.
 export default function AuditLogsView({ dict }: AuditLogsViewProps) {
+  const b2b = useB2B();
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
@@ -139,7 +141,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
               <option value="ADMIN">ADMIN</option>
               <option value="SELLER">SELLER</option>
               <option value="CUSTOMER">CUSTOMER</option>
-              <option value="GARAGE">GARAGE</option>
+              {b2b && <option value="GARAGE">GARAGE</option>}
               <option value="GUEST">GUEST</option>
               <option value="SYSTEM">SYSTEM</option>
             </select>
@@ -159,7 +161,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
               <option value="CATEGORY">CATEGORY</option>
               <option value="BRAND">BRAND</option>
               <option value="BANNER">BANNER</option>
-              <option value="GARAGE">GARAGE</option>
+              {b2b && <option value="GARAGE">GARAGE</option>}
               <option value="VEHICLE">VEHICLE</option>
               <option value="USER_VEHICLE">USER_VEHICLE</option>
               <option value="SETTINGS">SETTINGS</option>

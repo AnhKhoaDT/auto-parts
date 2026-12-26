@@ -678,7 +678,7 @@
     "featureForumTitle": "Community forum",
     "featureForumDesc": "Open the forum to members and shops. While off, only administrators manage posts.",
     "featureB2bGarageTitle": "B2B Garage & Credit Debt",
-    "featureB2bGarageDesc": "Show B2B Garage management in Admin and credit debt payment option during checkout.",
+    "featureB2bGarageDesc": "Wholesale prices for garage accounts, the Garage B2B admin section and debt checkout.",
     "featureB2bQuoteTitle": "B2B Fast Quote",
     "featureB2bQuoteDesc": "Show Wholesale Quote page (/bao-gia-si), Quote History tab, and Admin B2B Quotes inbox.",
     "bankOptions": [
@@ -751,7 +751,9 @@
     "savedStatus": "Settings up to date",
     "unsavedStatus": "Unsaved changes",
     "undoButton": "Undo Changes",
-    "saving": "Saving settings..."
+    "saving": "Saving settings...",
+    "featureAiTitle": "AI search",
+    "featureAiDesc": "AI part suggestions. While off, only regular search remains."
   },
   "notifications": {
     "title": "Operations Notification & Alert Center",

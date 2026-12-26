@@ -9,7 +9,7 @@ export function useB2B() {
   useEffect(() => {
     fetch(`${getApiUrl()}/settings`)
       .then((res) => res.json())
-      .then(({ settings }) => setEnabled(settings?.b2b_available === true && settings.feature_flags?.b2b_garage !== false))
+      .then(({ settings }) => setEnabled(settings?.feature_flags?.b2b_garage === true))
       .catch(() => {});
   }, []);
   return enabled;

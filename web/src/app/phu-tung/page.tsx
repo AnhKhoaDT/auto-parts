@@ -1,5 +1,5 @@
 "use client";
-import { useB2B } from "@/features/settings/useB2B";
+import { useFeature } from "@/features/settings/useFeature";
 import { useHotline } from "@/features/settings/useHotline";
 import { useEffect, useMemo, useState, Suspense } from "react";
 import Link from "next/link";
@@ -45,7 +45,7 @@ function CatalogContent() {
   const refs = useCatalogRefs();
   const { products, loading, failed, retry } = useCatalogProducts(filters);
   const fitIds = useFitmentIds(activeCar, refs.vehicles);
-  const b2b = useB2B();
+  const b2b = useFeature("b2b_garage");
   const isGarage = user?.role === "GARAGE" && b2b;
 
   useEffect(() => {

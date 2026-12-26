@@ -14,50 +14,34 @@ import (
 
 // Config holds runtime configuration parsed strictly from environment variables.
 type Config struct {
-	DatabaseURL             string
-	RedisURL                string
-	Port                    string
-	JWTSecret               string
-	RefreshSecret           string
-	Environment             string
-	TrustedProxies          []string
-	EnableB2BWholesale      bool
-	EnableSellerMarketplace bool
-	EnableMultiPartyChat    bool
-	EnableAISearch          bool
-	AIProvider              string
-	AIModel                 string
-	GeminiAPIKey            string
-	OpenAIAPIKey            string
-	DailyAIBudgetUSD        float64
-	CloudinaryCloudName     string
-	CloudinaryAPIKey        string
-	CloudinaryAPISecret     string
-	CloudinaryUploadPreset  string
-	R2AccountID             string
-	R2AccessKeyID           string
-	R2SecretAccessKey       string
-	R2BucketName            string
-	R2PublicBaseURL         string
-	SMTPHost                string
-	SMTPPort                string
-	SMTPUser                string
-	SMTPPass                string
-	SMTPFrom                string
-	SellerPortalURL         string
-	ESMS                    otpsms.Config
-}
-
-func envBool(key string, fallback bool) bool {
-	val := strings.TrimSpace(strings.ToLower(os.Getenv(key)))
-	switch val {
-	case "true", "1", "yes":
-		return true
-	case "false", "0", "no":
-		return false
-	default:
-		return fallback
-	}
+	DatabaseURL            string
+	RedisURL               string
+	Port                   string
+	JWTSecret              string
+	RefreshSecret          string
+	Environment            string
+	TrustedProxies         []string
+	AIProvider             string
+	AIModel                string
+	GeminiAPIKey           string
+	OpenAIAPIKey           string
+	DailyAIBudgetUSD       float64
+	CloudinaryCloudName    string
+	CloudinaryAPIKey       string
+	CloudinaryAPISecret    string
+	CloudinaryUploadPreset string
+	R2AccountID            string
+	R2AccessKeyID          string
+	R2SecretAccessKey      string
+	R2BucketName           string
+	R2PublicBaseURL        string
+	SMTPHost               string
+	SMTPPort               string
+	SMTPUser               string
+	SMTPPass               string
+	SMTPFrom               string
+	SellerPortalURL        string
+	ESMS                   otpsms.Config
 }
 
 func envFloat(key string, fallback float64) float64 {
@@ -166,37 +150,33 @@ func Load() (*Config, error) {
 	}
 
 	return &Config{
-		DatabaseURL:             dbURL,
-		RedisURL:                redisURL,
-		Port:                    port,
-		JWTSecret:               jwtSecret,
-		RefreshSecret:           refreshSecret,
-		Environment:             env,
-		TrustedProxies:          envList("TRUSTED_PROXIES"),
-		EnableB2BWholesale:      envBool("ENABLE_B2B_WHOLESALE", false),
-		EnableSellerMarketplace: envBool("ENABLE_SELLER_MARKETPLACE", true),
-		EnableMultiPartyChat:    envBool("ENABLE_MULTI_PARTY_CHAT", true),
-		EnableAISearch:          envBool("ENABLE_AI_SEARCH", true),
-		AIProvider:              aiProvider,
-		AIModel:                 aiModel,
-		GeminiAPIKey:            strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
-		OpenAIAPIKey:            strings.TrimSpace(os.Getenv("OPENAI_API_KEY")),
-		DailyAIBudgetUSD:        envFloat("DAILY_AI_BUDGET_USD", 2.0),
-		CloudinaryCloudName:     os.Getenv("CLOUDINARY_CLOUD_NAME"),
-		CloudinaryAPIKey:        os.Getenv("CLOUDINARY_API_KEY"),
-		CloudinaryAPISecret:     os.Getenv("CLOUDINARY_API_SECRET"),
-		CloudinaryUploadPreset:  os.Getenv("CLOUDINARY_UPLOAD_PRESET"),
-		R2AccountID:             os.Getenv("R2_ACCOUNT_ID"),
-		R2AccessKeyID:           os.Getenv("R2_ACCESS_KEY_ID"),
-		R2SecretAccessKey:       os.Getenv("R2_SECRET_ACCESS_KEY"),
-		R2BucketName:            os.Getenv("R2_BUCKET_NAME"),
-		R2PublicBaseURL:         os.Getenv("R2_PUBLIC_BASE_URL"),
-		SMTPHost:                os.Getenv("SMTP_HOST"),
-		SMTPPort:                smtpPort,
-		SMTPUser:                os.Getenv("SMTP_USER"),
-		SMTPPass:                os.Getenv("SMTP_PASS"),
-		SMTPFrom:                os.Getenv("SMTP_FROM"),
-		SellerPortalURL:         cmp.Or(os.Getenv("SELLER_PORTAL_URL"), "http://localhost:3001"),
+		DatabaseURL:            dbURL,
+		RedisURL:               redisURL,
+		Port:                   port,
+		JWTSecret:              jwtSecret,
+		RefreshSecret:          refreshSecret,
+		Environment:            env,
+		TrustedProxies:         envList("TRUSTED_PROXIES"),
+		AIProvider:             aiProvider,
+		AIModel:                aiModel,
+		GeminiAPIKey:           strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		OpenAIAPIKey:           strings.TrimSpace(os.Getenv("OPENAI_API_KEY")),
+		DailyAIBudgetUSD:       envFloat("DAILY_AI_BUDGET_USD", 2.0),
+		CloudinaryCloudName:    os.Getenv("CLOUDINARY_CLOUD_NAME"),
+		CloudinaryAPIKey:       os.Getenv("CLOUDINARY_API_KEY"),
+		CloudinaryAPISecret:    os.Getenv("CLOUDINARY_API_SECRET"),
+		CloudinaryUploadPreset: os.Getenv("CLOUDINARY_UPLOAD_PRESET"),
+		R2AccountID:            os.Getenv("R2_ACCOUNT_ID"),
+		R2AccessKeyID:          os.Getenv("R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey:      os.Getenv("R2_SECRET_ACCESS_KEY"),
+		R2BucketName:           os.Getenv("R2_BUCKET_NAME"),
+		R2PublicBaseURL:        os.Getenv("R2_PUBLIC_BASE_URL"),
+		SMTPHost:               os.Getenv("SMTP_HOST"),
+		SMTPPort:               smtpPort,
+		SMTPUser:               os.Getenv("SMTP_USER"),
+		SMTPPass:               os.Getenv("SMTP_PASS"),
+		SMTPFrom:               os.Getenv("SMTP_FROM"),
+		SellerPortalURL:        cmp.Or(os.Getenv("SELLER_PORTAL_URL"), "http://localhost:3001"),
 		ESMS: otpsms.Config{
 			Channel:     os.Getenv("OTP_CHANNEL"), // empty means zns
 			APIKey:      os.Getenv("ESMS_API_KEY"),

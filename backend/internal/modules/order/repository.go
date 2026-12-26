@@ -24,18 +24,12 @@ var (
 
 // Repository handles database transactions for automotive order processing.
 type Repository struct {
-	pool       *pgxpool.Pool
-	b2bEnabled bool
+	pool *pgxpool.Pool
 }
 
 // NewRepository initializes a Repository with database connection pool.
 func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
-}
-
-// SetB2BWholesaleEnabled controls whether GARAGE accounts receive wholesale pricing and DEBT checkout.
-func (r *Repository) SetB2BWholesaleEnabled(enabled bool) {
-	r.b2bEnabled = enabled
 }
 
 func isGarageEligible(b2bEnabled bool, role string) bool {
@@ -72,11 +66,10 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 
 	// Compute dynamic shipping fee from system_settings.
 	var expressFee, standardFee, freeThreshold int64 = 45000, 25000, 1000000
-	b2bSwitch := true
-	_ = tx.QueryRow(ctx, `SELECT COALESCE(express_shipping_fee, 45000), COALESCE(standard_shipping_fee, 25000), COALESCE(free_ship_threshold, 1000000), COALESCE((feature_flags->>'b2b_garage')::boolean, true) FROM system_settings WHERE id = 'default' LIMIT 1`).Scan(&expressFee, &standardFee, &freeThreshold, &b2bSwitch)
+	b2bOn := false
+	_ = tx.QueryRow(ctx, `SELECT COALESCE(express_shipping_fee, 45000), COALESCE(standard_shipping_fee, 25000), COALESCE(free_ship_threshold, 1000000), COALESCE((feature_flags->>'b2b_garage')::boolean, false) FROM system_settings WHERE id = 'default' LIMIT 1`).Scan(&expressFee, &standardFee, &freeThreshold, &b2bOn)
 
 	isGarage := false
-	b2bOn := r.b2bEnabled && b2bSwitch
 	if b2bOn && userID != nil {
 		var role string
 		if err := tx.QueryRow(ctx, `SELECT role FROM users WHERE id = $1`, *userID).Scan(&role); err == nil {

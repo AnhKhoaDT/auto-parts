@@ -57,7 +57,7 @@ func defaultFallbackSettings() *SiteSettings {
 			"Bảo hành đúng thông số tải và điều kiện vận hành chuẩn của hãng xe",
 		},
 		FeatureFlags: map[string]bool{
-			"b2b_garage":     true,
+			"b2b_garage":     false,
 			"b2b_fast_quote": true,
 		},
 		LegalLinks: defaultLegalLinks(),
@@ -88,7 +88,7 @@ func (r *pgRepo) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 			express_shipping_fee, standard_shipping_fee, free_ship_threshold,
 			COALESCE(bank_code, 'ICB'), COALESCE(bank_name, ''), COALESCE(bank_account_number, ''), COALESCE(bank_account_name, ''),
 			COALESCE(warranty_policies, '[]'::jsonb),
-			COALESCE(feature_flags, '{"b2b_garage": true, "b2b_fast_quote": true}'::jsonb),
+			COALESCE(feature_flags, '{"b2b_garage": false, "b2b_fast_quote": true}'::jsonb),
 			COALESCE(legal_links, '[]'::jsonb), COALESCE(legal_info, '{}'::jsonb),
 			updated_at
 		FROM system_settings
@@ -135,7 +135,7 @@ func (r *pgRepo) GetSiteSettings(ctx context.Context) (*SiteSettings, error) {
 	}
 	if s.FeatureFlags == nil {
 		s.FeatureFlags = map[string]bool{
-			"b2b_garage":     true,
+			"b2b_garage":     false,
 			"b2b_fast_quote": true,
 		}
 	}
@@ -363,7 +363,7 @@ func (r *pgRepo) ensureSettingsTable(ctx context.Context) {
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_account_number VARCHAR(64) NOT NULL DEFAULT '102876693333';
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS bank_account_name VARCHAR(150) NOT NULL DEFAULT 'CONG TY TNHH PHU TUNG O TO KV';
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS warranty_policies JSONB NOT NULL DEFAULT '["1 đổi 1 ngay lập tức trong 7 ngày nếu phụ tùng có lỗi kỹ thuật từ nhà sản xuất","Bảo hành điện tử minh bạch theo số serial và tem QR, không cần giữ lại vỏ hộp hay giấy tờ","Hỗ trợ kiểm tra kỹ thuật tại Gara đối tác","Bảo hành đúng thông số tải và điều kiện vận hành chuẩn của hãng xe"]'::jsonb;
-	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS feature_flags JSONB NOT NULL DEFAULT '{"b2b_garage": true, "b2b_fast_quote": true}'::jsonb;
+	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS feature_flags JSONB NOT NULL DEFAULT '{"b2b_garage": false, "b2b_fast_quote": true}'::jsonb;
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS legal_links JSONB NOT NULL DEFAULT '[]'::jsonb;
 	ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS legal_info JSONB NOT NULL DEFAULT '{}'::jsonb;
 

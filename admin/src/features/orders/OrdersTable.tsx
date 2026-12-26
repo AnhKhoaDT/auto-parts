@@ -15,6 +15,7 @@ import Pagination from "@/components/ui/Pagination";
 import DateRangeFilter, { DateRangeValue, DEFAULT_DATE_RANGE } from "@/components/ui/DateRangeFilter";
 import { formatVnd } from "./formatVnd";
 import { useAdminOrders, ORDERS_PAGE_SIZE } from "./useAdminOrders";
+import { useB2B } from "@/features/settings/useB2B";
 
 interface OrdersTableProps {
   dict: ReturnType<typeof getDictionary>;
@@ -47,6 +48,7 @@ export default function OrdersTable({
   onOrderUpdated,
   onOrderDeleted,
 }: OrdersTableProps) {
+  const b2b = useB2B();
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlStatus = searchParams.get("status") || "ALL";
@@ -216,7 +218,7 @@ export default function OrdersTable({
               <option value="ALL">{dict.filters.allPayments}</option>
               <option value="VIETQR">{od.payVietqr}</option>
               <option value="COD">{od.payCod}</option>
-              <option value="DEBT">{od.payDebt}</option>
+              {b2b && <option value="DEBT">{od.payDebt}</option>}
             </select>
           </div>
           <div className="flex items-center gap-2 shrink-0">

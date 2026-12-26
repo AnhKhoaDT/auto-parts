@@ -20,7 +20,6 @@ import (
 // Handler processes HTTP requests for catalog search and customer garage.
 type Handler struct {
 	smsAvailable bool
-	b2bAvailable bool
 
 	service Service
 	audit   *audit.Service
@@ -908,12 +907,9 @@ func (h *Handler) GetSiteSettings(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve site settings")
 		return
 	}
-	settings.SMSAvailable, settings.B2BAvailable = h.smsAvailable, h.b2bAvailable
+	settings.SMSAvailable = h.smsAvailable
 	httpx.JSON(w, http.StatusOK, map[string]any{"settings": settings})
 }
-
-// SetB2BAvailable tells clients whether wholesale pricing can be offered at all.
-func (h *Handler) SetB2BAvailable(v bool) { h.b2bAvailable = v }
 
 // SetSMSAvailable tells clients whether phone activation can be offered at all.
 func (h *Handler) SetSMSAvailable(v bool) { h.smsAvailable = v }
@@ -931,7 +927,7 @@ func (h *Handler) AdminGetSiteSettings(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve site settings")
 		return
 	}
-	settings.SMSAvailable, settings.B2BAvailable = h.smsAvailable, h.b2bAvailable
+	settings.SMSAvailable = h.smsAvailable
 	httpx.JSON(w, http.StatusOK, map[string]any{"settings": settings})
 }
 

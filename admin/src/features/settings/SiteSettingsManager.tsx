@@ -64,7 +64,7 @@ const EMPTY_SETTINGS: SiteSettings = {
   bank_account_number: "102876693333",
   bank_account_name: "CONG TY TNHH PHU TUNG O TO KV",
   warranty_policies: [],
-  feature_flags: { b2b_garage: true, b2b_fast_quote: true },
+  feature_flags: {},
   updated_at: "",
 };
 
@@ -406,6 +406,11 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
               {(
                 [
                   {
+                    key: "ai_search",
+                    title: dict.siteSettings.featureAiTitle,
+                    desc: dict.siteSettings.featureAiDesc,
+                  },
+                  {
                     key: "forum",
                     title: dict.siteSettings.featureForumTitle,
                     desc: dict.siteSettings.featureForumDesc,
@@ -426,11 +431,8 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
                     desc: dict.siteSettings.featureB2bQuoteDesc,
                   },
                 ] as const
-              ).filter((item) => (item.key !== "sms_activation" || formSettings.sms_available) && (!item.key.startsWith("b2b_") || formSettings.b2b_available)).map((item) => {
-                // The forum and SMS activation are opt-in; the older flags are on until switched off.
-                const enabled = item.key === "forum" || item.key === "sms_activation"
-                  ? formSettings.feature_flags?.[item.key] === true
-                  : formSettings.feature_flags?.[item.key] !== false;
+              ).filter((item) => (item.key !== "sms_activation" || formSettings.sms_available) && (item.key !== "b2b_fast_quote" || formSettings.feature_flags?.b2b_garage === true)).map((item) => {
+                const enabled = formSettings.feature_flags?.[item.key] === true;
                 return (
                   <label
                     key={item.key}
