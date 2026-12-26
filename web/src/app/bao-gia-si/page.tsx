@@ -28,7 +28,7 @@ export default function WholesaleQuotePage() {
     catalogApi
       .getSettings()
       .then((res) => {
-        if (res?.settings?.feature_flags?.b2b_fast_quote === false) {
+        if (res?.settings?.b2b_available !== true || res.settings.feature_flags?.b2b_fast_quote === false) {
           setFeatureEnabled(false);
         }
       })

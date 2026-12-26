@@ -95,10 +95,11 @@ export function useFitmentIds(activeCar: string, vehicles: Vehicle[]): Set<strin
     : undefined;
   const make = match?.make;
   const model = match?.model;
+  const year = Number(lower.match(/\((\d{4})\)/)?.[1]) || undefined;
   useEffect(() => {
     if (!make || !model) return;
     let cancelled = false;
-    fetchAllProducts({ make, model })
+    fetchAllProducts({ make, model, year })
       .then((list) => {
         if (!cancelled) setIds(new Set(list.map((p) => p.id)));
       })
@@ -108,6 +109,6 @@ export function useFitmentIds(activeCar: string, vehicles: Vehicle[]): Set<strin
     return () => {
       cancelled = true;
     };
-  }, [make, model]);
+  }, [make, model, year]);
   return make && model ? ids : null;
 }

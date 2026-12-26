@@ -72,13 +72,15 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 
 	// Compute dynamic shipping fee from system_settings.
 	var expressFee, standardFee, freeThreshold int64 = 45000, 25000, 1000000
-	_ = tx.QueryRow(ctx, `SELECT COALESCE(express_shipping_fee, 45000), COALESCE(standard_shipping_fee, 25000), COALESCE(free_ship_threshold, 1000000) FROM system_settings WHERE id = 'default' LIMIT 1`).Scan(&expressFee, &standardFee, &freeThreshold)
+	b2bSwitch := true
+	_ = tx.QueryRow(ctx, `SELECT COALESCE(express_shipping_fee, 45000), COALESCE(standard_shipping_fee, 25000), COALESCE(free_ship_threshold, 1000000), COALESCE((feature_flags->>'b2b_garage')::boolean, true) FROM system_settings WHERE id = 'default' LIMIT 1`).Scan(&expressFee, &standardFee, &freeThreshold, &b2bSwitch)
 
 	isGarage := false
-	if r.b2bEnabled && userID != nil {
+	b2bOn := r.b2bEnabled && b2bSwitch
+	if b2bOn && userID != nil {
 		var role string
 		if err := tx.QueryRow(ctx, `SELECT role FROM users WHERE id = $1`, *userID).Scan(&role); err == nil {
-			isGarage = isGarageEligible(r.b2bEnabled, role)
+			isGarage = isGarageEligible(b2bOn, role)
 		}
 	}
 	// Reserve/decrement tier or product stock atomically; prices always come from the database.
@@ -105,7 +107,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 			var retail, wholesale int64
 			var availableStock int
 			err := tx.QueryRow(ctx, `SELECT t.product_id, p.seller_id, t.retail_price, t.wholesale_price, t.stock_quantity, p.name, p.oem_number
-				FROM product_tiers t JOIN products p ON p.id = t.product_id WHERE t.id = $1 AND p.is_active AND EXISTS (SELECT 1 FROM sellers s WHERE s.id = p.seller_id AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)) FOR UPDATE OF t`, *it.TierID).
+				FROM product_tiers t JOIN products p ON p.id = t.product_id WHERE t.id = $1 AND p.moderation_status = 'APPROVED' AND p.is_active AND EXISTS (SELECT 1 FROM sellers s WHERE s.id = p.seller_id AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)) FOR UPDATE OF t`, *it.TierID).
 				Scan(&tierProduct, &sellerID, &retail, &wholesale, &availableStock, &name, &oem)
 			if err != nil {
 				return nil, fmt.Errorf("%w: unknown product tier", ErrInvalidOrder)
@@ -125,7 +127,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		} else if productID != nil {
 			var retail, wholesale int64
 			var availableStock int
-			err := tx.QueryRow(ctx, `SELECT seller_id, retail_price, wholesale_price, stock_quantity, name, oem_number FROM products WHERE id = $1 AND is_active AND EXISTS (SELECT 1 FROM sellers s WHERE s.id = products.seller_id AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)) FOR UPDATE`, *productID).
+			err := tx.QueryRow(ctx, `SELECT seller_id, retail_price, wholesale_price, stock_quantity, name, oem_number FROM products WHERE id = $1 AND moderation_status = 'APPROVED' AND is_active AND EXISTS (SELECT 1 FROM sellers s WHERE s.id = products.seller_id AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)) FOR UPDATE`, *productID).
 				Scan(&sellerID, &retail, &wholesale, &availableStock, &name, &oem)
 			if err != nil {
 				return nil, fmt.Errorf("%w: unknown product", ErrInvalidOrder)
@@ -165,6 +167,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 	// Validate and apply coupon if provided.
 	var discountAmount int64
 	var appliedCoupon *string
+	var pickedID uuid.UUID
 	var couponSeller *uuid.UUID
 	groups := GroupItemsBySeller(items)
 	cleanCode := strings.ToUpper(strings.TrimSpace(input.CouponCode))
@@ -187,6 +190,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		}
 		discountAmount = calcDiscount
 		appliedCoupon = &picked.coupon.Code
+		pickedID = picked.coupon.ID
 		couponSeller = picked.sellerID
 	}
 
@@ -274,12 +278,13 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 			id, order_code, parent_order_id, seller_id, user_id, garage_id,
 			customer_name, phone, address, vin_note, total_amount, shipping_method,
 			shipping_fee, discount_amount, coupon_code, commission_rate, commission_amount,
-			payment_flow, payment_method, status, payment_expires_at, vat_info, created_at, updated_at
+			payment_flow, payment_method, status, payment_expires_at, vat_info, created_at, updated_at,
+			coupon_id, platform_subsidy, idempotency_key
 		) VALUES (
 			$1, $2, $3, $4, $5, $6,
 			$7, $8, $9, $10, $11, $12,
 			$13, $14, $15, $16, $17,
-			'DIRECT_SELLER', $18, $19, $20, $21, $22, $23
+			'DIRECT_SELLER', $18, $19, $20, $21, $22, $23, $24, $25, $26
 		)
 	`
 	itemQuery := `
@@ -320,21 +325,34 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 		}
 		subTotal += subShip
 
-		var shopName, bankCode, bankName, bankAccNo, bankAccName string
-		var policy feePolicy
+		subsidy, commissionBase := splitFunding(g.Subtotal, subDisc, couponSeller == nil)
+		var couponID *uuid.UUID
+		if subCoupon != nil && subDisc > 0 {
+			couponID = &pickedID
+		}
+		var idemKey *string
+		if idx == 0 && userID != nil && input.IdempotencyKey != "" {
+			idemKey = &input.IdempotencyKey
+		}
+
+		payee, err := loadPayee(ctx, tx, g.SellerID)
+		if err != nil {
+			return nil, err
+		}
+		var policy FeePolicy
+		var holdRate *float64
+		var holdUntil *time.Time
 		if err := tx.QueryRow(ctx, `
-			SELECT s.shop_name, s.bank_code, s.bank_name, s.bank_account_number, s.bank_account_name,
-				s.is_platform_owned, s.fee_mode, s.commission_rate, s.free_until,
-				f.fee_mode, f.default_commission_rate, f.free_from, f.free_until
+			SELECT s.is_platform_owned, s.fee_mode, s.commission_rate, s.free_until,
+				f.fee_mode, f.default_commission_rate, f.free_from, f.free_until, s.commission_hold_rate, s.commission_hold_until
 			FROM sellers s CROSS JOIN platform_fee_settings f
 			WHERE s.id = $1 AND f.id = 'default'
-		`, g.SellerID).Scan(&shopName, &bankCode, &bankName, &bankAccNo, &bankAccName,
-			&policy.platformOwned, &policy.sellerMode, &policy.sellerRate, &policy.sellerFreeUntil,
-			&policy.defaultMode, &policy.defaultRate, &policy.freeFrom, &policy.freeUntil); err != nil {
+		`, g.SellerID).Scan(&policy.PlatformOwned, &policy.SellerMode, &policy.SellerRate, &policy.SellerFreeUntil,
+			&policy.DefaultMode, &policy.DefaultRate, &policy.FreeFrom, &policy.FreeUntil, &holdRate, &holdUntil); err != nil {
 			return nil, fmt.Errorf("load seller fee policy: %w", err)
 		}
-		commRate := effectiveCommissionRate(now, policy)
-		commAmt := ComputeCommission(g.Subtotal-subDisc, commRate)
+		commRate := ChargedRate(now, policy, holdRate, holdUntil)
+		commAmt := ComputeCommission(commissionBase, commRate)
 
 		if _, err := tx.Exec(
 			ctx, orderQuery,
@@ -342,6 +360,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 			input.CustomerName, input.Phone, input.Address, input.VINNote, subTotal, shippingMethod,
 			subShip, subDisc, subCoupon, commRate, commAmt,
 			input.PaymentMethod, status, paymentExpiresAt, vatJSON, now, now,
+			couponID, subsidy, idemKey,
 		); err != nil {
 			return nil, fmt.Errorf("insert order header: %w", err)
 		}
@@ -371,11 +390,11 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 			CommissionRate:   commRate,
 			CommissionAmount: commAmt,
 			PaymentFlow:      "DIRECT_SELLER",
-			ShopName:         shopName,
-			BankCode:         bankCode,
-			BankName:         bankName,
-			BankAccountNo:    bankAccNo,
-			BankAccountName:  bankAccName,
+			ShopName:         payee.ShopName,
+			BankCode:         payee.BankCode,
+			BankName:         payee.BankName,
+			BankAccountNo:    payee.AccountNo,
+			BankAccountName:  payee.AccountName,
 			UserID:           userID,
 			CustomerName:     input.CustomerName,
 			Phone:            input.Phone,
@@ -389,6 +408,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 			PaymentMethod:    input.PaymentMethod,
 			Status:           status,
 			PaymentExpiresAt: paymentExpiresAt,
+			PlatformSubsidy:  subsidy,
 			VATInfo:          input.VATInfo,
 			Items:            subItems,
 			CreatedAt:        now,
@@ -412,7 +432,7 @@ func (r *Repository) CreateOrder(ctx context.Context, input CreateOrderInput, us
 // ListOrders fetches orders for admin portal with optional status filter and search query.
 func (r *Repository) ListOrders(ctx context.Context, status, search string) ([]Order, error) {
 	query := `
-		SELECT o.id, o.order_code, o.user_id, o.customer_name, o.phone, o.address, o.vin_note, o.total_amount, COALESCE(o.shipping_method, 'EXPRESS'), COALESCE(o.shipping_fee, 0), COALESCE(o.discount_amount, 0), o.coupon_code, o.payment_method, o.status, o.payment_expires_at, o.vat_info, o.created_at, o.updated_at
+		SELECT ` + orderCols + `
 		FROM orders o
 		WHERE ($1 = '' OR o.status = $1)
 		  AND ($2 = '' OR o.order_code ILIKE '%' || $2 || '%' OR o.customer_name ILIKE '%' || $2 || '%' OR o.phone ILIKE '%' || $2 || '%')
@@ -428,7 +448,7 @@ func (r *Repository) ListOrders(ctx context.Context, status, search string) ([]O
 	for rows.Next() {
 		var o Order
 		var vatBytes []byte
-		err := rows.Scan(&o.ID, &o.OrderCode, &o.UserID, &o.CustomerName, &o.Phone, &o.Address, &o.VINNote, &o.TotalAmount, &o.ShippingMethod, &o.ShippingFee, &o.DiscountAmount, &o.CouponCode, &o.PaymentMethod, &o.Status, &o.PaymentExpiresAt, &vatBytes, &o.CreatedAt, &o.UpdatedAt)
+		err := scanOrder(rows, &o, &vatBytes)
 		if err != nil {
 			return nil, fmt.Errorf("scan order: %w", err)
 		}
@@ -492,7 +512,7 @@ func (r *Repository) ListOrdersPaginated(ctx context.Context, status, search str
 	go func() {
 		defer wg.Done()
 		query := `
-			SELECT o.id, o.order_code, o.user_id, o.customer_name, o.phone, o.address, o.vin_note, o.total_amount, COALESCE(o.shipping_method, 'EXPRESS'), COALESCE(o.shipping_fee, 0), COALESCE(o.discount_amount, 0), o.coupon_code, o.payment_method, o.status, o.payment_expires_at, o.vat_info, o.created_at, o.updated_at
+			SELECT ` + orderCols + `
 			FROM orders o
 			WHERE ($1 = '' OR o.status = $1)
 			  AND ($2 = '' OR o.order_code ILIKE '%' || $2 || '%' OR o.customer_name ILIKE '%' || $2 || '%' OR o.phone ILIKE '%' || $2 || '%' OR o.vin_note ILIKE '%' || $2 || '%')
@@ -509,7 +529,7 @@ func (r *Repository) ListOrdersPaginated(ctx context.Context, status, search str
 		for rows.Next() {
 			var o Order
 			var vatBytes []byte
-			if err := rows.Scan(&o.ID, &o.OrderCode, &o.UserID, &o.CustomerName, &o.Phone, &o.Address, &o.VINNote, &o.TotalAmount, &o.ShippingMethod, &o.ShippingFee, &o.DiscountAmount, &o.CouponCode, &o.PaymentMethod, &o.Status, &o.PaymentExpiresAt, &vatBytes, &o.CreatedAt, &o.UpdatedAt); err != nil {
+			if err := scanOrder(rows, &o, &vatBytes); err != nil {
 				listErr = fmt.Errorf("scan order: %w", err)
 				return
 			}
@@ -559,7 +579,7 @@ func (r *Repository) ListOrdersPaginated(ctx context.Context, status, search str
 // ListUserOrders returns order history for an authenticated customer or garage.
 func (r *Repository) ListUserOrders(ctx context.Context, userID uuid.UUID) ([]Order, error) {
 	query := `
-		SELECT o.id, o.order_code, o.user_id, o.customer_name, o.phone, o.address, o.vin_note, o.total_amount, COALESCE(o.shipping_method, 'EXPRESS'), COALESCE(o.shipping_fee, 0), COALESCE(o.discount_amount, 0), o.coupon_code, o.payment_method, o.status, o.payment_expires_at, o.vat_info, o.created_at, o.updated_at
+		SELECT ` + orderCols + `
 		FROM orders o
 		WHERE o.user_id = $1
 		ORDER BY o.created_at DESC
@@ -574,7 +594,7 @@ func (r *Repository) ListUserOrders(ctx context.Context, userID uuid.UUID) ([]Or
 	for rows.Next() {
 		var o Order
 		var vatBytes []byte
-		err := rows.Scan(&o.ID, &o.OrderCode, &o.UserID, &o.CustomerName, &o.Phone, &o.Address, &o.VINNote, &o.TotalAmount, &o.ShippingMethod, &o.ShippingFee, &o.DiscountAmount, &o.CouponCode, &o.PaymentMethod, &o.Status, &o.PaymentExpiresAt, &vatBytes, &o.CreatedAt, &o.UpdatedAt)
+		err := scanOrder(rows, &o, &vatBytes)
 		if err != nil {
 			return nil, fmt.Errorf("scan user order: %w", err)
 		}
@@ -637,13 +657,13 @@ func (r *Repository) batchLoadOrderItems(ctx context.Context, orderIDs []uuid.UU
 // GetOrderByCode fetches a single order and its items by human-readable order code.
 func (r *Repository) GetOrderByCode(ctx context.Context, code string) (*Order, error) {
 	query := `
-		SELECT id, order_code, user_id, customer_name, phone, address, vin_note, total_amount, COALESCE(shipping_method, 'EXPRESS'), COALESCE(shipping_fee, 0), COALESCE(discount_amount, 0), coupon_code, payment_method, status, payment_expires_at, vat_info, created_at, updated_at
+		SELECT ` + orderCols + `
 		FROM orders
 		WHERE order_code = $1
 	`
 	var o Order
 	var vatBytes []byte
-	err := r.pool.QueryRow(ctx, query, code).Scan(&o.ID, &o.OrderCode, &o.UserID, &o.CustomerName, &o.Phone, &o.Address, &o.VINNote, &o.TotalAmount, &o.ShippingMethod, &o.ShippingFee, &o.DiscountAmount, &o.CouponCode, &o.PaymentMethod, &o.Status, &o.PaymentExpiresAt, &vatBytes, &o.CreatedAt, &o.UpdatedAt)
+	err := scanOrder(r.pool.QueryRow(ctx, query, code), &o, &vatBytes)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -665,6 +685,13 @@ func (r *Repository) GetOrderByCode(ctx context.Context, code string) (*Order, e
 		return nil, err
 	}
 	o.History = history
+
+	payee, err := loadPayee(ctx, r.pool, o.SellerID)
+	if err != nil {
+		return nil, err
+	}
+	o.ShopName, o.BankCode, o.BankName = payee.ShopName, payee.BankCode, payee.BankName
+	o.BankAccountNo, o.BankAccountName = payee.AccountNo, payee.AccountName
 
 	return &o, nil
 }
@@ -692,65 +719,6 @@ func (r *Repository) loadOrderHistory(ctx context.Context, orderID uuid.UUID) ([
 		entries = append(entries, h)
 	}
 	return entries, nil
-}
-
-// UpdateOrderStatus transitions fulfillment status and reconciles reserved/restored stock.
-func (r *Repository) UpdateOrderStatus(ctx context.Context, orderCode, newStatus string) (uuid.UUID, error) {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("begin status tx: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	var orderID uuid.UUID
-	var prevStatus, paymentMethod string
-	var totalAmount int64
-	var garageID *uuid.UUID
-	if err := tx.QueryRow(ctx, `SELECT id, status, payment_method, total_amount, garage_id FROM orders WHERE order_code = $1 FOR UPDATE`, orderCode).Scan(&orderID, &prevStatus, &paymentMethod, &totalAmount, &garageID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, ErrOrderNotFound
-		}
-		return uuid.Nil, fmt.Errorf("lock order: %w", err)
-	}
-
-	if prevStatus != newStatus && !allowedTransitions[prevStatus][newStatus] {
-		return uuid.Nil, ErrInvalidTransition
-	}
-	if _, err := tx.Exec(ctx, `UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2`, newStatus, orderID); err != nil {
-		return uuid.Nil, fmt.Errorf("update order status: %w", err)
-	}
-
-	if prevStatus != newStatus {
-		if _, err := tx.Exec(
-			ctx,
-			`INSERT INTO order_status_history (order_id, status, note, actor) VALUES ($1, $2, $3, 'ADMIN')`,
-			orderID, newStatus, fmt.Sprintf("%s -> %s", prevStatus, newStatus),
-		); err != nil {
-			return uuid.Nil, fmt.Errorf("record status history: %w", err)
-		}
-	}
-
-	if newStatus == "DA_HUY" && prevStatus != "DA_HUY" && paymentMethod == "DEBT" && garageID != nil {
-		if _, err := tx.Exec(
-			ctx,
-			`UPDATE b2b_garages SET current_debt = GREATEST(0, current_debt - $1), updated_at = NOW() WHERE id = $2`,
-			totalAmount, *garageID,
-		); err != nil {
-			return uuid.Nil, fmt.Errorf("revert garage debt: %w", err)
-		}
-	}
-
-	// Adjust reserved_quantity and restore stock_quantity if cancelled.
-	if prevStatus != newStatus && (prevStatus == "CHO_THANH_TOAN" || newStatus == "DA_HUY") {
-		if err := reconcileOrderItemsStockTx(ctx, tx, orderID, prevStatus, newStatus); err != nil {
-			return uuid.Nil, err
-		}
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return uuid.Nil, err
-	}
-	return orderID, nil
 }
 
 // UpdateOrderDetails updates editable customer and shipping details on an existing order.
@@ -865,56 +833,6 @@ func reconcileOrderItemsStockTx(ctx context.Context, tx pgx.Tx, orderID uuid.UUI
 	return nil
 }
 
-// ExpireUnpaidOrders cancels CHO_THANH_TOAN orders past payment_expires_at and restores stock.
-func (r *Repository) ExpireUnpaidOrders(ctx context.Context) ([]uuid.UUID, error) {
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin expire tx: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	rows, err := tx.Query(
-		ctx,
-		`SELECT id FROM orders WHERE status = 'CHO_THANH_TOAN' AND payment_expires_at IS NOT NULL AND payment_expires_at < NOW() FOR UPDATE SKIP LOCKED LIMIT 50`,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("query expired orders: %w", err)
-	}
-	var expiredIDs []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err == nil {
-			expiredIDs = append(expiredIDs, id)
-		}
-	}
-	rows.Close()
-
-	if len(expiredIDs) == 0 {
-		return nil, nil
-	}
-
-	for _, id := range expiredIDs {
-		if _, err := tx.Exec(ctx, `UPDATE orders SET status = 'DA_HUY', updated_at = NOW() WHERE id = $1`, id); err != nil {
-			return nil, fmt.Errorf("cancel expired order: %w", err)
-		}
-		if _, err := tx.Exec(
-			ctx,
-			`INSERT INTO order_status_history (order_id, status, note, actor) VALUES ($1, 'DA_HUY', 'PAYMENT_EXPIRED', 'SYSTEM')`,
-			id,
-		); err != nil {
-			return nil, fmt.Errorf("record expired order history: %w", err)
-		}
-		if err := reconcileOrderItemsStockTx(ctx, tx, id, "CHO_THANH_TOAN", "DA_HUY"); err != nil {
-			return nil, err
-		}
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit expire tx: %w", err)
-	}
-	return expiredIDs, nil
-}
-
 // loadOrderItems retrieves line items for an order header.
 func (r *Repository) loadOrderItems(ctx context.Context, orderID uuid.UUID) ([]OrderItem, error) {
 	query := `
@@ -970,8 +888,8 @@ func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverv
 				COUNT(*) FILTER (WHERE status = 'DANG_GIAO_2H') AS dispatching,
 				COUNT(*) FILTER (WHERE status = 'HOAN_THANH') AS completed,
 				COUNT(*) FILTER (WHERE status = 'DA_HUY') AS cancelled,
-				COALESCE(SUM(total_amount) FILTER (WHERE status != 'DA_HUY'), 0) AS revenue,
-				COALESCE(SUM(total_amount) FILTER (WHERE status != 'DA_HUY' AND (garage_id IS NOT NULL OR payment_method = 'DEBT')), 0) AS b2b_revenue
+				COALESCE(SUM(total_amount + platform_subsidy) FILTER (WHERE status = 'HOAN_THANH'), 0) AS revenue,
+				COALESCE(SUM(total_amount + platform_subsidy) FILTER (WHERE status = 'HOAN_THANH' AND (garage_id IS NOT NULL OR payment_method = 'DEBT')), 0) AS b2b_revenue
 			FROM orders
 		`
 		if err := r.pool.QueryRow(ctx, query).Scan(&total, &pending, &dispatching, &completed, &cancelled, &revenue, &b2bRevenue); err != nil {
@@ -986,7 +904,7 @@ func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverv
 			SELECT 
 				TO_CHAR(d, 'DD/MM') AS date_label,
 				TO_CHAR(d, 'YYYY-MM-DD') AS iso_date,
-				COALESCE(SUM(o.total_amount), 0) AS daily_rev,
+				COALESCE(SUM(o.total_amount + o.platform_subsidy) FILTER (WHERE o.status = 'HOAN_THANH'), 0) AS daily_rev,
 				COUNT(o.id) AS daily_orders
 			FROM generate_series((NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - (($1::int - 1) * INTERVAL '1 day'), (NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, '1 day'::interval) d
 			LEFT JOIN orders o ON DATE(o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = DATE(d) AND o.status != 'DA_HUY'
@@ -1016,7 +934,7 @@ func (r *Repository) GetAdminMetrics(ctx context.Context, days int) (*AdminOverv
 				c.id,
 				c.code,
 				c.name,
-				COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity * oi.unit_price ELSE 0 END), 0) AS cat_revenue,
+				COALESCE(SUM(CASE WHEN o.status = 'HOAN_THANH' THEN oi.quantity * oi.unit_price ELSE 0 END), 0) AS cat_revenue,
 				COUNT(DISTINCT o.id) AS order_count,
 				COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity ELSE 0 END), 0) AS items_sold
 			FROM categories c
@@ -1204,11 +1122,13 @@ func (r *Repository) ValidateCoupon(ctx context.Context, code string, subtotal i
 
 // ListCoupons returns all coupons (or only active/available ones when activeOnly is true).
 func (r *Repository) ListCoupons(ctx context.Context, activeOnly bool) ([]Coupon, error) {
+	// Shop codes are masked so a leaked admin screen cannot be used to spend a shop's voucher.
 	query := `
-		SELECT id, code, description, discount_type, discount_value, max_discount, min_order_amount,
-		       usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at
+		SELECT id, CASE WHEN seller_id IS NULL THEN code ELSE LEFT(code, 2) || '****' END, description, discount_type, discount_value, max_discount, min_order_amount,
+		       usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at,
+		       COALESCE((SELECT shop_name FROM sellers s WHERE s.id = coupons.seller_id), '')
 		FROM coupons
-		WHERE seller_id IS NULL
+		WHERE ($1 = FALSE OR seller_id IS NULL)
 		  AND ($1 = FALSE OR (is_active = TRUE AND (expires_at IS NULL OR expires_at > NOW()) AND (usage_limit = 0 OR used_count < usage_limit)))
 		ORDER BY created_at DESC
 	`
@@ -1224,7 +1144,7 @@ func (r *Repository) ListCoupons(ctx context.Context, activeOnly bool) ([]Coupon
 		if err := rows.Scan(
 			&c.ID, &c.Code, &c.Description, &c.DiscountType, &c.DiscountValue, &c.MaxDiscount,
 			&c.MinOrderAmount, &c.UsageLimit, &c.UsedCount, &c.StartsAt, &c.ExpiresAt,
-			&c.IsActive, &c.CreatedAt, &c.UpdatedAt,
+			&c.IsActive, &c.CreatedAt, &c.UpdatedAt, &c.ShopName,
 		); err != nil {
 			return nil, fmt.Errorf("scan coupon: %w", err)
 		}
@@ -1265,7 +1185,7 @@ func (r *Repository) UpdateCoupon(ctx context.Context, id uuid.UUID, in UpsertCo
 			code = $2, description = $3, discount_type = $4, discount_value = $5,
 			max_discount = $6, min_order_amount = $7, usage_limit = $8,
 			starts_at = $9, expires_at = $10, is_active = $11, updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND seller_id IS NULL
 		RETURNING id, code, description, discount_type, discount_value, max_discount, min_order_amount,
 		          usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at
 	`

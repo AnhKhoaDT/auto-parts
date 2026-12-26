@@ -44,13 +44,49 @@ body {
 th {
   white-space: nowrap;
 }
+@media (max-width: 639px) {
+  table[data-cards],
+  table[data-cards] tbody,
+  table[data-cards] tr,
+  table[data-cards] td {
+    display: block;
+    width: 100%;
+  }
+  table[data-cards] thead {
+    display: none;
+  }
+  table[data-cards] tr {
+    padding: 8px 0;
+  }
+  table[data-cards] td {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 12px;
+    padding: 6px 12px;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  table[data-cards] td::before {
+    content: attr(data-label);
+    text-align: left;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+  table[data-cards] td > * {
+    justify-self: end;
+  }
+}
+
 /* Long placeholders end with an ellipsis instead of being cut mid-letter. */
 input,
 textarea {
   text-overflow: ellipsis;
 }
 button,
-[role="button"] {
+[role="button"]:not(div) {
   white-space: nowrap;
 }
 @media (max-width: 480px) {

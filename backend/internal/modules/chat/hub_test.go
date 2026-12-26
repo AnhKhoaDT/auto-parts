@@ -20,6 +20,9 @@ func TestHubIsolatesSellerStreams(t *testing.T) {
 	chU, unsubU := hub.SubscribeUser(userID)
 	defer unsubU()
 
+	chAdmin, unsubAdmin := hub.SubscribeAdmin()
+	defer unsubAdmin()
+
 	hub.PublishToSeller(sellerA, userID, &Conversation{}, &Message{Content: "hello A"})
 
 	select {
@@ -43,6 +46,12 @@ func TestHubIsolatesSellerStreams(t *testing.T) {
 	select {
 	case evt := <-chB:
 		t.Fatalf("seller B leaked event meant for seller A: %+v", evt)
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	select {
+	case evt := <-chAdmin:
+		t.Fatalf("admin received a private shop message: %+v", evt)
 	case <-time.After(30 * time.Millisecond):
 	}
 }

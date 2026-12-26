@@ -107,7 +107,8 @@ export default function VinScannerModal({
         setDecoded(res);
         return;
       }
-      toast.error(vdict.invalidVin);
+      setDecoded(null);
+      toast.error(vdict.notRecognised);
     }
 
     if (clean.length > 0 && clean.length !== 17) {

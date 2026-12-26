@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/google/uuid"
 	"autoparts-backend/internal/platform/slug"
+	"github.com/google/uuid"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -38,19 +38,20 @@ func (r *pgRepo) ListProducts(ctx context.Context, f ProductFilter) ([]Product, 
 		JOIN sellers s ON p.seller_id = s.id
 		LEFT JOIN product_vehicle_compatibilities pvc ON p.id = pvc.product_id
 		LEFT JOIN vehicles v ON pvc.vehicle_id = v.id
-		WHERE p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
+		WHERE p.moderation_status = 'APPROVED' AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
 		  AND ($1::uuid IS NULL OR pvc.vehicle_id = $1)
 		  AND ($2::text IS NULL OR c.slug = $2)
 		  AND ($3::text IS NULL OR b.slug = $3)
 		  AND ($4::text IS NULL OR p.name ILIKE '%' || $4 || '%' OR p.oem_number ILIKE '%' || $4 || '%' OR p.sku ILIKE '%' || $4 || '%')
 		  AND ($7::text IS NULL OR LOWER(v.make) = LOWER($7))
 		  AND ($8::text IS NULL OR LOWER(v.model) = LOWER($8))
+		  AND ($9::int = 0 OR $9 BETWEEN v.year_from AND v.year_to)
 		GROUP BY p.id, b.name, c.name, s.shop_name, s.slug
 		ORDER BY p.created_at DESC
 		LIMIT $5 OFFSET $6
 	`
 
-	rows, err := r.pool.Query(ctx, query, f.VehicleID, f.CategorySlug, f.BrandSlug, f.Search, limit, offset, f.Make, f.Model)
+	rows, err := r.pool.Query(ctx, query, f.VehicleID, f.CategorySlug, f.BrandSlug, f.Search, limit, offset, f.Make, f.Model, f.Year)
 	if err != nil {
 		return nil, fmt.Errorf("list products: %w", err)
 	}
@@ -70,6 +71,9 @@ func (r *pgRepo) ListProducts(ctx context.Context, f ProductFilter) ([]Product, 
 		}
 		products = append(products, p)
 	}
+	if err := r.attachStats(ctx, pointers(products)); err != nil {
+		return nil, err
+	}
 	return products, nil
 }
 
@@ -82,6 +86,9 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 		f.Limit = 50
 	}
 	offset := (f.Page - 1) * f.Limit
+	if shop := sellerScope(ctx); shop != nil {
+		f.SellerID = shop
+	}
 
 	var (
 		total             int
@@ -98,6 +105,7 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 			FROM products p
 			WHERE ($1::uuid IS NULL OR p.category_id = $1)
 			  AND ($4::uuid IS NULL OR p.brand_id = $4)
+			  AND ($5::uuid IS NULL OR p.seller_id = $5)
 			  AND ($2 = '' OR (
 				($2 = 'OUT' AND p.stock_quantity <= 0) OR
 				($2 = 'LOW' AND p.stock_quantity > 0 AND p.stock_quantity <= p.min_stock_threshold) OR
@@ -105,7 +113,7 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 			  ))
 			  AND ($3 = '' OR p.name ILIKE '%' || $3 || '%' OR p.oem_number ILIKE '%' || $3 || '%' OR p.sku ILIKE '%' || $3 || '%' OR p.warehouse_location ILIKE '%' || $3 || '%')
 		`
-		if err := r.pool.QueryRow(ctx, countQuery, f.CategoryID, f.StockStatus, f.Search, f.BrandID).Scan(&total); err != nil {
+		if err := r.pool.QueryRow(ctx, countQuery, f.CategoryID, f.StockStatus, f.Search, f.BrandID, f.SellerID).Scan(&total); err != nil {
 			countErr = fmt.Errorf("count admin products: %w", err)
 		}
 	}()
@@ -115,15 +123,18 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 		dataQuery := `
 			SELECT 
 				p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
-				p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
+				p.category_id, c.name AS category_name,
+				COALESCE(p.seller_id, '00000000-0000-0000-0000-000000000000'), COALESCE(s.shop_name, ''), COALESCE(s.slug, ''), p.grade, p.retail_price, p.wholesale_price,
 				COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.min_stock_threshold, p.warehouse_location,
 				p.warranty_months, p.image_url, p.video_url, p.description, p.is_active,
-				p.created_at, p.updated_at
+				p.created_at, p.updated_at, p.moderation_status, p.moderation_reason
 			FROM products p
 			JOIN brands b ON p.brand_id = b.id
 			JOIN categories c ON p.category_id = c.id
+			LEFT JOIN sellers s ON p.seller_id = s.id
 			WHERE ($1::uuid IS NULL OR p.category_id = $1)
 			  AND ($6::uuid IS NULL OR p.brand_id = $6)
+			  AND ($7::uuid IS NULL OR p.seller_id = $7)
 			  AND ($2 = '' OR (
 				($2 = 'OUT' AND p.stock_quantity <= 0) OR
 				($2 = 'LOW' AND p.stock_quantity > 0 AND p.stock_quantity <= p.min_stock_threshold) OR
@@ -133,7 +144,7 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 			ORDER BY p.updated_at DESC
 			LIMIT $4 OFFSET $5
 		`
-		rows, err := r.pool.Query(ctx, dataQuery, f.CategoryID, f.StockStatus, f.Search, f.Limit, offset, f.BrandID)
+		rows, err := r.pool.Query(ctx, dataQuery, f.CategoryID, f.StockStatus, f.Search, f.Limit, offset, f.BrandID, f.SellerID)
 		if err != nil {
 			listErr = fmt.Errorf("query admin products: %w", err)
 			return
@@ -144,10 +155,10 @@ func (r *pgRepo) ListAdminProducts(ctx context.Context, f AdminProductFilter) (*
 			var p Product
 			if err := rows.Scan(
 				&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
-				&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
+				&p.CategoryID, &p.CategoryName, &p.SellerID, &p.SellerName, &p.SellerSlug, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
 				&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.MinStockThreshold, &p.WarehouseLocation,
 				&p.WarrantyMonths, &p.ImageURL, &p.VideoURL, &p.Description, &p.IsActive,
-				&p.CreatedAt, &p.UpdatedAt,
+				&p.CreatedAt, &p.UpdatedAt, &p.ModerationStatus, &p.ModerationReason,
 			); err != nil {
 				listErr = fmt.Errorf("scan admin product: %w", err)
 				return
@@ -182,14 +193,16 @@ func (r *pgRepo) CreateProduct(ctx context.Context, in CreateProductInput) (*Pro
 	if in.Grade == "" {
 		in.Grade = "OEM_GENUINE"
 	}
-	if in.MinStockThreshold <= 0 {
-		in.MinStockThreshold = 10
+	if in.MinStockThreshold == nil {
+		threshold := 10
+		in.MinStockThreshold = &threshold
 	}
 	if in.WarehouseLocation == "" {
 		in.WarehouseLocation = "HCM-A1-K01"
 	}
-	if in.WarrantyMonths <= 0 {
-		in.WarrantyMonths = 12
+	if in.WarrantyMonths == nil {
+		months := 12
+		in.WarrantyMonths = &months
 	}
 	slug := strings.TrimSpace(in.Slug)
 	if slug == "" {
@@ -200,15 +213,16 @@ func (r *pgRepo) CreateProduct(ctx context.Context, in CreateProductInput) (*Pro
 		INSERT INTO products (
 			oem_number, sku, name, slug, brand_id, category_id, grade,
 			retail_price, wholesale_price, original_price, stock_quantity, min_stock_threshold,
-			warehouse_location, warranty_months, image_url, video_url, description
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+			warehouse_location, warranty_months, image_url, video_url, description, seller_id, moderation_status
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, COALESCE($18, platform_seller_id()),
+			CASE WHEN $18::uuid IS NULL OR $18::uuid = platform_seller_id() THEN 'APPROVED' ELSE 'PENDING' END)
 		RETURNING id
 	`
 	var id uuid.UUID
 	err := r.pool.QueryRow(ctx, query,
 		in.OEMNumber, in.SKU, in.Name, slug, in.BrandID, in.CategoryID, in.Grade,
 		in.RetailPrice, in.WholesalePrice, in.OriginalPrice, in.StockQuantity, in.MinStockThreshold,
-		in.WarehouseLocation, in.WarrantyMonths, in.ImageURL, in.VideoURL, in.Description,
+		in.WarehouseLocation, in.WarrantyMonths, in.ImageURL, in.VideoURL, in.Description, sellerScope(ctx),
 	).Scan(&id)
 	if err != nil {
 		return nil, fmt.Errorf("insert product: %w", err)
@@ -237,6 +251,12 @@ func (r *pgRepo) UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProdu
 			video_url = COALESCE($16, video_url),
 			description = COALESCE($17, description),
 			is_active = COALESCE($18, is_active),
+			moderation_status = CASE WHEN $19::boolean AND seller_id <> platform_seller_id() AND (
+					COALESCE($4, name) <> name
+					OR COALESCE($15, image_url, '') <> COALESCE(image_url, '')
+					OR COALESCE($16, video_url, '') <> COALESCE(video_url, '')
+					OR COALESCE($17, description, '') <> COALESCE(description, ''))
+				THEN 'PENDING' ELSE moderation_status END,
 			updated_at = NOW()
 		WHERE id = $1
 		RETURNING id
@@ -245,7 +265,7 @@ func (r *pgRepo) UpdateProduct(ctx context.Context, id uuid.UUID, in UpdateProdu
 	err := r.pool.QueryRow(ctx, query,
 		id, in.OEMNumber, in.SKU, in.Name, in.BrandID, in.CategoryID, in.Grade,
 		in.RetailPrice, in.WholesalePrice, in.OriginalPrice, in.StockQuantity, in.MinStockThreshold,
-		in.WarehouseLocation, in.WarrantyMonths, in.ImageURL, in.VideoURL, in.Description, in.IsActive,
+		in.WarehouseLocation, in.WarrantyMonths, in.ImageURL, in.VideoURL, in.Description, in.IsActive, sellerScope(ctx) != nil,
 	).Scan(&updatedID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -310,22 +330,24 @@ func (r *pgRepo) getAdminProductByID(ctx context.Context, id uuid.UUID) (*Produc
 	query := `
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
-			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
+			p.category_id, c.name AS category_name,
+				COALESCE(p.seller_id, '00000000-0000-0000-0000-000000000000'), COALESCE(s.shop_name, ''), COALESCE(s.slug, ''), p.grade, p.retail_price, p.wholesale_price,
 			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.min_stock_threshold, p.warehouse_location,
 			p.warranty_months, p.image_url, p.video_url, p.description, p.is_active,
-			p.created_at, p.updated_at
+			p.created_at, p.updated_at, p.moderation_status, p.moderation_reason
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
 		JOIN categories c ON p.category_id = c.id
+		LEFT JOIN sellers s ON p.seller_id = s.id
 		WHERE p.id = $1
 	`
 	var p Product
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
-		&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
+		&p.CategoryID, &p.CategoryName, &p.SellerID, &p.SellerName, &p.SellerSlug, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
 		&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.MinStockThreshold, &p.WarehouseLocation,
 		&p.WarrantyMonths, &p.ImageURL, &p.VideoURL, &p.Description, &p.IsActive,
-		&p.CreatedAt, &p.UpdatedAt,
+		&p.CreatedAt, &p.UpdatedAt, &p.ModerationStatus, &p.ModerationReason,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get admin product by id: %w", err)
@@ -357,9 +379,9 @@ func (r *pgRepo) ListFitmentMatrix(ctx context.Context, search string, page, lim
 		countQuery := `
 			SELECT COUNT(*)
 			FROM products p
-			WHERE ($1 = '' OR p.name ILIKE '%' || $1 || '%' OR p.oem_number ILIKE '%' || $1 || '%' OR p.sku ILIKE '%' || $1 || '%')
+			WHERE ($1 = '' OR p.name ILIKE '%' || $1 || '%' OR p.oem_number ILIKE '%' || $1 || '%' OR p.sku ILIKE '%' || $1 || '%') AND ($2::uuid IS NULL OR p.seller_id = $2)
 		`
-		if err := r.pool.QueryRow(ctx, countQuery, search).Scan(&total); err != nil {
+		if err := r.pool.QueryRow(ctx, countQuery, search, sellerScope(ctx)).Scan(&total); err != nil {
 			countErr = fmt.Errorf("count fitment products: %w", err)
 		}
 	}()
@@ -376,11 +398,11 @@ func (r *pgRepo) ListFitmentMatrix(ctx context.Context, search string, page, lim
 			FROM products p
 			JOIN brands b ON p.brand_id = b.id
 			JOIN categories c ON p.category_id = c.id
-			WHERE ($1 = '' OR p.name ILIKE '%' || $1 || '%' OR p.oem_number ILIKE '%' || $1 || '%' OR p.sku ILIKE '%' || $1 || '%')
+			WHERE ($1 = '' OR p.name ILIKE '%' || $1 || '%' OR p.oem_number ILIKE '%' || $1 || '%' OR p.sku ILIKE '%' || $1 || '%') AND ($4::uuid IS NULL OR p.seller_id = $4)
 			ORDER BY p.updated_at DESC
 			LIMIT $2 OFFSET $3
 		`
-		rows, err := r.pool.Query(ctx, dataQuery, search, limit, offset)
+		rows, err := r.pool.Query(ctx, dataQuery, search, limit, offset, sellerScope(ctx))
 		if err != nil {
 			listErr = fmt.Errorf("query fitment products: %w", err)
 			return
@@ -488,19 +510,19 @@ func (r *pgRepo) GetProductByID(ctx context.Context, id uuid.UUID) (*Product, er
 	query := `
 		SELECT 
 			p.id, p.oem_number, p.sku, p.name, p.slug, p.brand_id, b.name AS brand_name,
-			p.category_id, c.name AS category_name, p.grade, p.retail_price, p.wholesale_price,
+			p.category_id, c.name AS category_name, p.seller_id, p.grade, p.retail_price, p.wholesale_price,
 			COALESCE(p.original_price, 0), p.stock_quantity, COALESCE(p.reserved_quantity, 0), p.warranty_months, p.image_url, p.description, p.is_active,
 			p.created_at, p.updated_at
 		FROM products p
 		JOIN brands b ON p.brand_id = b.id
 		JOIN categories c ON p.category_id = c.id
 		JOIN sellers s ON p.seller_id = s.id
-		WHERE p.id = $1 AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
+		WHERE p.id = $1 AND p.moderation_status = 'APPROVED' AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
 	`
 	var p Product
 	err := r.pool.QueryRow(ctx, query, id).Scan(
 		&p.ID, &p.OEMNumber, &p.SKU, &p.Name, &p.Slug, &p.BrandID, &p.BrandName,
-		&p.CategoryID, &p.CategoryName, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
+		&p.CategoryID, &p.CategoryName, &p.SellerID, &p.Grade, &p.RetailPrice, &p.WholesalePrice,
 		&p.OriginalPrice, &p.StockQuantity, &p.ReservedQuantity, &p.WarrantyMonths, &p.ImageURL, &p.Description, &p.IsActive,
 		&p.CreatedAt, &p.UpdatedAt,
 	)
@@ -526,7 +548,7 @@ func (r *pgRepo) GetProductBySlug(ctx context.Context, slug string) (*ProductDet
 		JOIN brands b ON p.brand_id = b.id
 		JOIN categories c ON p.category_id = c.id
 		JOIN sellers s ON p.seller_id = s.id
-		WHERE p.slug = $1 AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
+		WHERE p.slug = $1 AND p.moderation_status = 'APPROVED' AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
 	`
 	var detail ProductDetail
 	var p Product
@@ -578,6 +600,9 @@ func (r *pgRepo) GetProductBySlug(ctx context.Context, slug string) (*ProductDet
 		detail.Tiers = make([]ProductTier, 0)
 	}
 
+	if err := r.attachStats(ctx, []*Product{&detail.Product}); err != nil {
+		return nil, err
+	}
 	return &detail, nil
 }
 
@@ -775,7 +800,7 @@ func (r *pgRepo) ListRelatedProducts(ctx context.Context, categoryID uuid.UUID, 
 		JOIN brands b ON p.brand_id = b.id
 		JOIN categories c ON p.category_id = c.id
 		JOIN sellers s ON p.seller_id = s.id
-		WHERE p.category_id = $1 AND p.id != $2 AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
+		WHERE p.category_id = $1 AND p.id != $2 AND p.moderation_status = 'APPROVED' AND p.is_active = TRUE AND (s.approval_status = 'APPROVED' OR s.is_platform_owned)
 		ORDER BY p.created_at DESC
 		LIMIT $3
 	`
@@ -799,12 +824,15 @@ func (r *pgRepo) ListRelatedProducts(ctx context.Context, categoryID uuid.UUID, 
 		}
 		products = append(products, p)
 	}
+	if err := r.attachStats(ctx, pointers(products)); err != nil {
+		return nil, err
+	}
 	return products, nil
 }
 
-// BulkImportProducts upserts spare part rows matched by SKU and returns per-row errors.
-func (r *pgRepo) BulkImportProducts(ctx context.Context, rows []ImportProductRow) (*ImportProductsResult, error) {
-	result := &ImportProductsResult{Errors: make([]ImportProductError, 0)}
+// BulkImportProducts upserts rows matched by SKU within a shop; dryRun only reports what would change.
+func (r *pgRepo) BulkImportProducts(ctx context.Context, rows []ImportProductRow, dryRun bool) (*ImportProductsResult, error) {
+	result := &ImportProductsResult{Errors: make([]ImportProductError, 0), UpdatedRows: make([]int, 0)}
 	brands := make(map[string]uuid.UUID)
 	if bRows, err := r.pool.Query(ctx, `SELECT id, LOWER(name), LOWER(slug) FROM brands`); err == nil {
 		for bRows.Next() {
@@ -819,7 +847,7 @@ func (r *pgRepo) BulkImportProducts(ctx context.Context, rows []ImportProductRow
 	}
 
 	cats := make(map[string]uuid.UUID)
-	if cRows, err := r.pool.Query(ctx, `SELECT id, LOWER(name), LOWER(slug) FROM categories`); err == nil {
+	if cRows, err := r.pool.Query(ctx, `SELECT id, LOWER(name), LOWER(slug) FROM categories WHERE seller_id IS NULL OR seller_id = $1`, sellerScope(ctx)); err == nil {
 		for cRows.Next() {
 			var id uuid.UUID
 			var name, slug string
@@ -831,84 +859,153 @@ func (r *pgRepo) BulkImportProducts(ctx context.Context, rows []ImportProductRow
 		cRows.Close()
 	}
 
+	seen := make(map[string]bool, len(rows))
 	for _, row := range rows {
 		sku := strings.TrimSpace(row.SKU)
 		oem := strings.TrimSpace(row.OEMNumber)
 		name := strings.TrimSpace(row.Name)
-		if sku == "" || oem == "" || name == "" {
-			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: "missing sku, oem_number, or name"})
+		fail := func(code, message string) {
+			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Code: code, Message: message})
+		}
+		if code, message := validateImportRow(row); code != "" {
+			fail(code, message)
 			continue
 		}
-		if row.RetailPrice < 0 || row.StockQuantity < 0 {
-			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: "price and stock cannot be negative"})
+		if seen[sku] {
+			fail("DUPLICATE_IN_FILE", "sku appears more than once in this file")
 			continue
 		}
+		seen[sku] = true
 		brandID, ok := brands[strings.ToLower(strings.TrimSpace(row.Brand))]
 		if !ok {
-			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: "brand not found: " + row.Brand})
+			fail("BRAND_NOT_FOUND", "brand not found: "+row.Brand)
 			continue
 		}
 		catID, ok := cats[strings.ToLower(strings.TrimSpace(row.Category))]
 		if !ok {
-			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: "category not found: " + row.Category})
+			fail("CATEGORY_NOT_FOUND", "category not found: "+row.Category)
 			continue
 		}
 		grade := strings.ToUpper(strings.TrimSpace(row.Grade))
-		if grade == "" {
-			grade = "OEM"
-		}
-		wholesale := row.WholesalePrice
-		if wholesale <= 0 {
-			wholesale = row.RetailPrice
-		}
-		warranty := row.WarrantyMonths
-		if warranty <= 0 {
-			warranty = 12
-		}
 
-		var existingID uuid.UUID
-		err := r.pool.QueryRow(ctx, `SELECT id FROM products WHERE sku = $1 LIMIT 1`, sku).Scan(&existingID)
+		existingID, err := r.findImportTarget(ctx, sku, sellerScope(ctx))
+		if errors.Is(err, errAmbiguousSKU) {
+			fail("AMBIGUOUS_SKU", err.Error())
+			continue
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("find sku %s: %w", sku, err)
+		}
 		if err == nil {
-			if _, uErr := r.pool.Exec(
-				ctx,
-				`UPDATE products
-				 SET oem_number = $2, name = $3, brand_id = $4, category_id = $5, grade = $6,
-				     retail_price = $7, wholesale_price = $8, stock_quantity = $9,
-				     warehouse_location = $10, warranty_months = $11, updated_at = NOW()
-				 WHERE id = $1`,
-				existingID, oem, name, brandID, catID, grade,
-				row.RetailPrice, wholesale, row.StockQuantity,
-				strings.TrimSpace(row.WarehouseLocation), warranty,
-			); uErr != nil {
-				result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: uErr.Error()})
-				continue
+			if !dryRun {
+				if _, uErr := r.pool.Exec(
+					ctx,
+					`UPDATE products
+					 SET oem_number = $2, name = $3::text, brand_id = $4, category_id = $5, grade = COALESCE(NULLIF($6, ''), grade),
+					     retail_price = $7, wholesale_price = LEAST(COALESCE(NULLIF($8::bigint, 0), wholesale_price), $7),
+					     stock_quantity = COALESCE($9, stock_quantity),
+					     warehouse_location = COALESCE(NULLIF($10, ''), warehouse_location),
+					     warranty_months = COALESCE($11, warranty_months), updated_at = NOW(),
+					     moderation_status = CASE WHEN $12::boolean AND seller_id <> platform_seller_id() AND name <> $3::text
+					       THEN 'PENDING' ELSE moderation_status END
+					 WHERE id = $1`,
+					existingID, oem, name, brandID, catID, grade,
+					row.RetailPrice, row.WholesalePrice, row.StockQuantity,
+					strings.TrimSpace(row.WarehouseLocation), row.WarrantyMonths, sellerScope(ctx) != nil,
+				); uErr != nil {
+					fail("SAVE_FAILED", "could not save this row")
+					continue
+				}
 			}
 			result.Updated++
+			result.UpdatedRows = append(result.UpdatedRows, row.Row)
 			continue
 		}
 
-		slug := slugifyProduct(name, sku)
+		if dryRun {
+			result.Created++
+			continue
+		}
+		if grade == "" {
+			grade = "OEM"
+		}
+		wholesale, stock, warranty := row.WholesalePrice, 0, 12
+		if wholesale == 0 {
+			wholesale = row.RetailPrice
+		}
+		if row.StockQuantity != nil {
+			stock = *row.StockQuantity
+		}
+		if row.WarrantyMonths != nil {
+			warranty = *row.WarrantyMonths
+		}
+		// Two shops may sell the same name and SKU, but the public slug stays unique.
+		productSlug := slugifyProduct(name, sku)
+		var taken bool
+		if err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM products WHERE slug = $1)`, productSlug).Scan(&taken); err != nil {
+			return nil, fmt.Errorf("check slug: %w", err)
+		}
+		if taken {
+			productSlug += "-" + uuid.NewString()[:6]
+		}
 		if _, iErr := r.pool.Exec(
 			ctx,
 			`INSERT INTO products (
 				id, oem_number, sku, name, slug, brand_id, category_id, grade,
 				retail_price, wholesale_price, original_price, stock_quantity,
-				warehouse_location, warranty_months, is_active, created_at, updated_at
+				warehouse_location, warranty_months, is_active, created_at, updated_at, seller_id, moderation_status
 			) VALUES (
 				$1, $2, $3, $4, $5, $6, $7, $8,
 				$9, $10, $11, $12,
-				$13, $14, true, NOW(), NOW()
+				$13, $14, true, NOW(), NOW(), COALESCE($15, platform_seller_id()),
+				CASE WHEN $15::uuid IS NULL OR $15::uuid = platform_seller_id() THEN 'APPROVED' ELSE 'PENDING' END
 			)`,
-			uuid.New(), oem, sku, name, slug, brandID, catID, grade,
-			row.RetailPrice, wholesale, row.RetailPrice, row.StockQuantity,
-			strings.TrimSpace(row.WarehouseLocation), warranty,
+			uuid.New(), oem, sku, name, productSlug, brandID, catID, grade,
+			row.RetailPrice, wholesale, row.RetailPrice, stock,
+			strings.TrimSpace(row.WarehouseLocation), warranty, sellerScope(ctx),
 		); iErr != nil {
-			result.Errors = append(result.Errors, ImportProductError{Row: row.Row, SKU: sku, Message: iErr.Error()})
+			fail("SAVE_FAILED", "could not save this row")
 			continue
 		}
 		result.Created++
 	}
 	return result, nil
+}
+
+var errAmbiguousSKU = errors.New("several shops use this sku, edit it from the shop account")
+
+// findImportTarget matches inside one shop; admin prefers the platform row, else the only shop using the SKU.
+func (r *pgRepo) findImportTarget(ctx context.Context, sku string, shop *uuid.UUID) (uuid.UUID, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT id, seller_id = platform_seller_id() FROM products
+		WHERE sku = $1 AND ($2::uuid IS NULL OR seller_id = $2)
+		ORDER BY 2 DESC LIMIT 2`, sku, shop)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer rows.Close()
+	var id uuid.UUID
+	var platform bool
+	matches := 0
+	for rows.Next() {
+		var next uuid.UUID
+		var isPlatform bool
+		if err := rows.Scan(&next, &isPlatform); err != nil {
+			return uuid.Nil, err
+		}
+		if matches++; matches == 1 {
+			id, platform = next, isPlatform
+		}
+	}
+	switch {
+	case rows.Err() != nil:
+		return uuid.Nil, rows.Err()
+	case matches == 0:
+		return uuid.Nil, pgx.ErrNoRows
+	case matches > 1 && !platform:
+		return uuid.Nil, errAmbiguousSKU
+	}
+	return id, nil
 }
 
 func slugifyProduct(name, sku string) string {

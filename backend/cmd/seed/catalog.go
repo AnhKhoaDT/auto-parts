@@ -86,7 +86,7 @@ func (s *seeder) seedCatalog() error {
 				created_at, updated_at)
 			VALUES ($1,$2,$3,$4,$5,(SELECT id FROM brands WHERE slug=$6),(SELECT id FROM categories WHERE code=$7),$8,$9,$10,
 				$11,$12,$13,true,$14,$15,$16,$17,$17)
-			ON CONFLICT (sku) DO UPDATE SET name = EXCLUDED.name, retail_price = EXCLUDED.retail_price,
+			ON CONFLICT (seller_id, sku) DO UPDATE SET name = EXCLUDED.name, retail_price = EXCLUDED.retail_price,
 				wholesale_price = EXCLUDED.wholesale_price, description = EXCLUDED.description`,
 			sid("product", p.sku), p.oem, p.sku, p.name, strings.ToLower(p.sku), p.brand, p.cat, p.grade, p.retail, p.wholesale,
 			p.stock, p.warranty, describe(p), p.minStock, p.loc, p.retail*115/100, s.daysAgo(100, 10, 0))

@@ -1,4 +1,4 @@
-import { getApiUrl } from "@/lib/api";
+import { getApiUrl, authFetch } from "@/lib/api";
 
 export interface AISearchProduct {
   id: string;
@@ -26,15 +26,15 @@ export interface AISearchResponse {
 
 export async function searchPartsWithAI(
   query: string,
-  vehicleId?: string
+  vehicle?: string
 ): Promise<AISearchResponse> {
-  const res = await fetch(`${getApiUrl()}/search/ai`, {
+  const res = await authFetch(`${getApiUrl()}/search/ai`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
     body: JSON.stringify({
       query,
-      ...(vehicleId ? { vehicle_id: vehicleId } : {}),
+      ...(vehicle ? { vehicle } : {}),
     }),
   });
   if (!res.ok) {

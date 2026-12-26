@@ -3,10 +3,12 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // GetMilestones retrieves curated vehicle maintenance milestones matching make/model or falling back to general schedule.
@@ -16,6 +18,7 @@ func (r *pgRepo) GetMilestones(ctx context.Context, make, model string) ([]Maint
 		FROM maintenance_milestones
 		WHERE (LOWER(make) = LOWER($1) AND (LOWER(model) = LOWER($2) OR model = 'ALL'))
 		   OR (make = 'ALL' AND model = 'ALL')
+		   OR ($1 = '' AND $2 = '')
 		ORDER BY interval_km ASC, is_major ASC
 	`
 	rows, err := r.pool.Query(ctx, query, make, model)
@@ -36,6 +39,7 @@ func (r *pgRepo) GetMilestones(ctx context.Context, make, model string) ([]Maint
 			return nil, fmt.Errorf("scan milestone: %w", err)
 		}
 		_ = json.Unmarshal(itemsRaw, &m.Items)
+		m.Items = nonNil(m.Items)
 		_ = json.Unmarshal(partsRaw, &m.RecommendedParts)
 		milestones = append(milestones, m)
 	}
@@ -44,6 +48,7 @@ func (r *pgRepo) GetMilestones(ctx context.Context, make, model string) ([]Maint
 
 // CreateMilestone allows administrators to register custom periodic milestones for specific car lines.
 func (r *pgRepo) CreateMilestone(ctx context.Context, in MaintenanceMilestone) (*MaintenanceMilestone, error) {
+	in.Items = nonNil(in.Items)
 	itemsJSON, _ := json.Marshal(in.Items)
 	partsJSON, _ := json.Marshal(in.RecommendedParts)
 
@@ -60,6 +65,45 @@ func (r *pgRepo) CreateMilestone(ctx context.Context, in MaintenanceMilestone) (
 		return nil, fmt.Errorf("insert milestone: %w", err)
 	}
 	return &m, nil
+}
+
+// UpdateMilestone replaces one curated milestone.
+func (r *pgRepo) UpdateMilestone(ctx context.Context, in MaintenanceMilestone) (*MaintenanceMilestone, error) {
+	in.Items = nonNil(in.Items)
+	itemsJSON, err := json.Marshal(in.Items)
+	if err != nil {
+		return nil, fmt.Errorf("encode items: %w", err)
+	}
+	partsJSON, err := json.Marshal(in.RecommendedParts)
+	if err != nil {
+		return nil, fmt.Errorf("encode parts: %w", err)
+	}
+	m := in
+	err = r.pool.QueryRow(ctx, `
+		UPDATE maintenance_milestones SET make = $2, model = $3, interval_km = $4, title = $5, description = $6,
+			items = $7, recommended_parts = $8, is_major = $9, updated_at = NOW()
+		WHERE id = $1 RETURNING created_at, updated_at`,
+		in.ID, in.Make, in.Model, in.IntervalKM, in.Title, in.Description, itemsJSON, partsJSON, in.IsMajor,
+	).Scan(&m.CreatedAt, &m.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("update milestone: %w", err)
+	}
+	return &m, nil
+}
+
+// DeleteMilestone removes one curated milestone.
+func (r *pgRepo) DeleteMilestone(ctx context.Context, id uuid.UUID) error {
+	res, err := r.pool.Exec(ctx, `DELETE FROM maintenance_milestones WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("delete milestone: %w", err)
+	}
+	if res.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // GetServiceLogs returns historical maintenance entries recorded by a user for a specific vehicle.
@@ -135,4 +179,12 @@ func (r *pgRepo) DeleteServiceLog(ctx context.Context, userID uuid.UUID, logID u
 		return ErrNotFound
 	}
 	return nil
+}
+
+// nonNil stores and returns [] instead of null, which the service book cannot render.
+func nonNil(items []string) []string {
+	if items == nil {
+		return []string{}
+	}
+	return items
 }

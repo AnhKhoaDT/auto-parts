@@ -169,7 +169,7 @@ func (r *Repository) GetPostBySlug(ctx context.Context, slug, visitorKey string)
 		pQuery := `
 			SELECT id, name, slug, oem_number, retail_price, image_url
 			FROM products
-			WHERE id = ANY($1) AND is_active = TRUE AND EXISTS (SELECT 1 FROM sellers s WHERE s.id = products.seller_id AND (s.approval_status = 'APPROVED' OR s.is_platform_owned))
+			WHERE id = ANY($1) AND moderation_status = 'APPROVED' AND is_active = TRUE AND EXISTS (SELECT 1 FROM sellers s WHERE s.id = products.seller_id AND (s.approval_status = 'APPROVED' OR s.is_platform_owned))
 		`
 		if pRows, err := r.pool.Query(ctx, pQuery, p.RecommendedProductIDs); err == nil {
 			defer pRows.Close()
@@ -194,6 +194,7 @@ func (r *Repository) GetPostBySlug(ctx context.Context, slug, visitorKey string)
 
 	wg.Wait()
 	p.CommentCount = len(comments)
+	p.ImageURLs = r.PostImages(ctx, p.ID)
 
 	return &PostDetail{
 		Post:                p,
@@ -284,7 +285,7 @@ func (r *Repository) GetAdminPostDetail(ctx context.Context, postID uuid.UUID) (
 		pQuery := `
 			SELECT id, name, slug, oem_number, retail_price, image_url
 			FROM products
-			WHERE id = ANY($1)
+			WHERE id = ANY($1) AND moderation_status = 'APPROVED'
 		`
 		if pRows, err := r.pool.Query(ctx, pQuery, p.RecommendedProductIDs); err == nil {
 			defer pRows.Close()
@@ -336,6 +337,7 @@ func (r *Repository) GetAdminPostDetail(ctx context.Context, postID uuid.UUID) (
 
 	wg.Wait()
 	p.CommentCount = len(comments)
+	p.ImageURLs = r.PostImages(ctx, p.ID)
 
 	return &AdminPostDetail{
 		Post:                p,
@@ -364,7 +366,7 @@ func (r *Repository) ListComments(ctx context.Context, postID uuid.UUID, visible
 		SELECT c.id, c.post_id, c.parent_id, c.user_id, c.author_name, c.author_role, c.content,
 		       c.likes_count,
 		       CASE WHEN $3 <> '' THEN EXISTS(SELECT 1 FROM community_comment_likes cl WHERE cl.comment_id = c.id AND cl.visitor_key = $3) ELSE FALSE END AS liked_by_me,
-		       c.is_hidden, c.created_at
+		       c.is_hidden, c.created_at, c.image_urls
 		FROM post_comments c
 		WHERE c.post_id = $1 AND ($2 = FALSE OR c.is_hidden = FALSE)
 		ORDER BY c.created_at ASC
@@ -378,7 +380,7 @@ func (r *Repository) ListComments(ctx context.Context, postID uuid.UUID, visible
 	list := make([]Comment, 0)
 	for rows.Next() {
 		var c Comment
-		if err := rows.Scan(&c.ID, &c.PostID, &c.ParentID, &c.UserID, &c.AuthorName, &c.AuthorRole, &c.Content, &c.LikesCount, &c.LikedByMe, &c.IsHidden, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.PostID, &c.ParentID, &c.UserID, &c.AuthorName, &c.AuthorRole, &c.Content, &c.LikesCount, &c.LikedByMe, &c.IsHidden, &c.CreatedAt, &c.ImageURLs); err != nil {
 			return nil, fmt.Errorf("scan comment: %w", err)
 		}
 		list = append(list, c)
@@ -387,7 +389,10 @@ func (r *Repository) ListComments(ctx context.Context, postID uuid.UUID, visible
 }
 
 // CreateComment inserts a new user/technician comment (or reply) on a post identified by slug.
-func (r *Repository) CreateComment(ctx context.Context, slug string, userID uuid.UUID, authorName, authorRole, content string, parentID *uuid.UUID) (*Comment, error) {
+func (r *Repository) CreateComment(ctx context.Context, slug string, userID uuid.UUID, authorName, authorRole, content string, parentID *uuid.UUID, imageURLs []string) (*Comment, error) {
+	if imageURLs == nil {
+		imageURLs = []string{}
+	}
 	var postID uuid.UUID
 	if err := r.pool.QueryRow(ctx, `SELECT id FROM community_posts WHERE slug = $1 AND is_published = TRUE`, slug).Scan(&postID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -404,13 +409,13 @@ func (r *Repository) CreateComment(ctx context.Context, slug string, userID uuid
 	}
 
 	query := `
-		INSERT INTO post_comments (post_id, parent_id, user_id, author_name, author_role, content)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id, post_id, parent_id, user_id, author_name, author_role, content, likes_count, is_hidden, created_at
+		INSERT INTO post_comments (post_id, parent_id, user_id, author_name, author_role, content, image_urls)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, post_id, parent_id, user_id, author_name, author_role, content, likes_count, is_hidden, created_at, image_urls
 	`
 	var c Comment
-	err := r.pool.QueryRow(ctx, query, postID, parentID, userID, authorName, authorRole, content).Scan(
-		&c.ID, &c.PostID, &c.ParentID, &c.UserID, &c.AuthorName, &c.AuthorRole, &c.Content, &c.LikesCount, &c.IsHidden, &c.CreatedAt,
+	err := r.pool.QueryRow(ctx, query, postID, parentID, userID, authorName, authorRole, content, imageURLs).Scan(
+		&c.ID, &c.PostID, &c.ParentID, &c.UserID, &c.AuthorName, &c.AuthorRole, &c.Content, &c.LikesCount, &c.IsHidden, &c.CreatedAt, &c.ImageURLs,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("insert comment: %w", err)

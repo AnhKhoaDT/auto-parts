@@ -16,6 +16,7 @@ import type { getDictionary } from "@/lib/i18n";
 import type { AdminTab } from "@/components/layout/AdminSidebar";
 import type { AdminOrder } from "@/features/orders/PackingSlipModal";
 import type { InventoryPart } from "@/features/fitment/FitmentMatrixTable";
+import EnableNotifications from "@/features/notifications/EnableNotifications";
 import AdminUniversalSearch from "@/features/search/AdminUniversalSearch";
 
 interface AdminTopHeaderProps {
@@ -128,6 +129,8 @@ export default function AdminTopHeader({
             <span className="font-semibold">{timeString} (GMT+7)</span>
           </div>
         )}
+
+        <EnableNotifications />
 
         {/* Operations notifications button */}
         <div className="relative">

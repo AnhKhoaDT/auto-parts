@@ -29,6 +29,15 @@ interface SiteSettingsManagerProps {
 
 type TabKey = "general" | "company" | "footer" | "value_props" | "features";
 
+type LinkListKey = "customer_support_links" | "about_links" | "legal_links";
+
+// Keys must match legalInfoKeys in the backend settings validation.
+const LEGAL_INFO_KEYS = [
+  "legal_representative", "business_reg_number", "business_reg_date", "business_reg_place", "tax_code",
+  "moit_registration", "data_protection_contact", "data_retention", "complaint_response_time",
+  "complaint_resolve_time", "return_window", "refund_time", "delivery_estimate", "recruitment_info",
+] as const;
+
 const EMPTY_SETTINGS: SiteSettings = {
   id: "",
   hotline: "",
@@ -44,6 +53,8 @@ const EMPTY_SETTINGS: SiteSettings = {
   payment_methods: [],
   customer_support_links: [],
   about_links: [],
+  legal_links: [],
+  legal_info: {},
   value_props: [],
   express_shipping_fee: 45000,
   standard_shipping_fee: 25000,
@@ -109,6 +120,8 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
             payment_methods: res.settings.payment_methods || [],
             customer_support_links: res.settings.customer_support_links || [],
             about_links: res.settings.about_links || [],
+            legal_links: res.settings.legal_links || [],
+            legal_info: res.settings.legal_info || {},
             value_props: res.settings.value_props || [],
           };
           setSavedSettings(loaded);
@@ -148,13 +161,13 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
   };
 
   const handleLinkChange = (
-    listType: "customer_support_links" | "about_links",
+    listType: LinkListKey,
     index: number,
     field: keyof FooterLinkItem,
     val: string
   ) => {
     setFormSettings((prev) => {
-      const nextList = [...prev[listType]];
+      const nextList = [...(prev[listType] ?? [])];
       if (nextList[index]) {
         nextList[index] = { ...nextList[index], [field]: val };
       }
@@ -162,17 +175,17 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
     });
   };
 
-  const handleAddLink = (listType: "customer_support_links" | "about_links") => {
+  const handleAddLink = (listType: LinkListKey) => {
     setFormSettings((prev) => ({
       ...prev,
-      [listType]: [...prev[listType], { title: "", url: "#" }],
+      [listType]: [...(prev[listType] ?? []), { title: "", url: "#" }],
     }));
   };
 
-  const handleDeleteLink = (listType: "customer_support_links" | "about_links", index: number) => {
+  const handleDeleteLink = (listType: LinkListKey, index: number) => {
     setFormSettings((prev) => ({
       ...prev,
-      [listType]: prev[listType].filter((_, idx) => idx !== index),
+      [listType]: (prev[listType] ?? []).filter((_, idx) => idx !== index),
     }));
   };
 
@@ -312,7 +325,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
         <option value="value_props">{dict.siteSettings.tabValueProps}</option>
         <option value="features">{dict.siteSettings.tabFeatures}</option>
       </select>
-      <div className="hidden sm:flex overflow-x-auto scroll-fade border-b border-slate-200 gap-2">
+      <div className="hidden sm:flex flex-wrap border-b border-slate-200 gap-2">
         <button
           type="button"
           onClick={() => setActiveTab("general")}
@@ -393,6 +406,16 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
               {(
                 [
                   {
+                    key: "forum",
+                    title: dict.siteSettings.featureForumTitle,
+                    desc: dict.siteSettings.featureForumDesc,
+                  },
+                  {
+                    key: "sms_activation",
+                    title: dict.siteSettings.featureSmsTitle,
+                    desc: dict.siteSettings.featureSmsDesc,
+                  },
+                  {
                     key: "b2b_garage",
                     title: dict.siteSettings.featureB2bGarageTitle,
                     desc: dict.siteSettings.featureB2bGarageDesc,
@@ -403,8 +426,11 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
                     desc: dict.siteSettings.featureB2bQuoteDesc,
                   },
                 ] as const
-              ).map((item) => {
-                const enabled = formSettings.feature_flags?.[item.key] !== false;
+              ).filter((item) => (item.key !== "sms_activation" || formSettings.sms_available) && (!item.key.startsWith("b2b_") || formSettings.b2b_available)).map((item) => {
+                // The forum and SMS activation are opt-in; the older flags are on until switched off.
+                const enabled = item.key === "forum" || item.key === "sms_activation"
+                  ? formSettings.feature_flags?.[item.key] === true
+                  : formSettings.feature_flags?.[item.key] !== false;
                 return (
                   <label
                     key={item.key}
@@ -901,6 +927,89 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
                     </div>
                   ))
                 )}
+              </div>
+            </div>
+
+            {/* Column 4: Legal Links */}
+            <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-emerald-600" />
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                    {dict.siteSettings.legalSection}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleAddLink("legal_links")}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-bold transition cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{dict.siteSettings.addLink}</span>
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {(formSettings.legal_links ?? []).length === 0 ? (
+                  <p className="text-xs text-slate-400 italic py-2">{dict.siteSettings.noLinks}</p>
+                ) : (
+                  (formSettings.legal_links ?? []).map((link, idx) => (
+                    <div key={idx} className="flex items-center gap-3 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          placeholder={dict.siteSettings.linkTitle}
+                          value={link.title}
+                          onChange={(e) => handleLinkChange("legal_links", idx, "title", e.target.value)}
+                          className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-slate-200 focus:outline-none focus:border-sky-600"
+                        />
+                        <input
+                          type="text"
+                          placeholder={dict.siteSettings.linkUrl}
+                          value={link.url}
+                          onChange={(e) => handleLinkChange("legal_links", idx, "url", e.target.value)}
+                          className="text-xs font-mono px-3 py-1.5 rounded-lg bg-white border border-slate-200 focus:outline-none focus:border-sky-600 text-slate-600"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLink("legal_links", idx)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                        title={dict.siteSettings.deleteLink}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+              <div className="pb-3 border-b border-slate-100">
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                  {dict.siteSettings.legalInfoSection}
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">{dict.siteSettings.legalInfoHint}</p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {LEGAL_INFO_KEYS.map((key) => (
+                  <label key={key} className="block text-[11px] font-bold text-slate-700">
+                    {dict.siteSettings.legalInfo[key]}
+                    <input
+                      type="text"
+                      maxLength={500}
+                      value={formSettings.legal_info?.[key] ?? ""}
+                      onChange={(e) =>
+                        setFormSettings({
+                          ...formSettings,
+                          legal_info: { ...formSettings.legal_info, [key]: e.target.value },
+                        })
+                      }
+                      className="mt-1 w-full min-h-[44px] sm:min-h-0 text-xs font-semibold px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 focus:outline-none focus:border-sky-600 focus:bg-white transition"
+                    />
+                  </label>
+                ))}
               </div>
             </div>
 

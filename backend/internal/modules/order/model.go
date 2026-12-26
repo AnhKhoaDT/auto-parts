@@ -60,6 +60,8 @@ type Order struct {
 	PaymentMethod    string              `json:"paymentMethod"`
 	Status           string              `json:"status"`
 	PaymentExpiresAt *time.Time          `json:"paymentExpiresAt,omitempty"`
+	TransferredAt    *time.Time          `json:"transferReportedAt,omitempty"`
+	PlatformSubsidy  int64               `json:"platformSubsidy,omitempty"`
 	VATInfo          map[string]any      `json:"vatInfo,omitempty"`
 	Items            []OrderItem         `json:"items"`
 	History          []OrderHistoryEntry `json:"history,omitempty"`
@@ -89,11 +91,13 @@ type CreateOrderInput struct {
 	TotalAmount    int64                  `json:"totalAmount"`
 	Items          []CreateOrderItemInput `json:"items"`
 	VATInfo        map[string]any         `json:"vatInfo"`
+	IdempotencyKey string                 `json:"idempotencyKey"`
 }
 
 // UpdateOrderStatusInput carries new operational state for fulfillment.
 type UpdateOrderStatusInput struct {
 	Status string `json:"status"`
+	Reason string `json:"reason"`
 }
 
 // UpdateOrderInput carries editable customer and delivery metadata for an order.
@@ -149,6 +153,7 @@ type AdminOverview struct {
 
 // Coupon represents a promotional discount code managed by administrators.
 type Coupon struct {
+	ShopName       string     `json:"shop_name,omitempty"`
 	ID             uuid.UUID  `json:"id"`
 	Code           string     `json:"code"`
 	Description    string     `json:"description"`

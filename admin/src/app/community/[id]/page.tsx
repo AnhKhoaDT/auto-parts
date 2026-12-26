@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAdminAuth } from "@/features/auth/useAdminAuth";
-import { adminPostsApi, AdminPostDetail } from "@/lib/api";
+import { adminPostsApi, AdminPostDetail, signInPath } from "@/lib/api";
 import { toast } from "@/components/ui/ToastProvider";
 
 // AdminPostDetailPage renders a dedicated workspace page for inspecting an article, likers, and comments.
@@ -34,7 +34,7 @@ export default function AdminPostDetailPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   const loadDetail = () => {
     if (!postId) return;
@@ -48,9 +48,10 @@ export default function AdminPostDetailPage() {
 
   useEffect(() => {
     hydrateFromCache();
+    const signIn = signInPath();
     fetchAdmin().then((res) => {
       if (!res) {
-        window.location.replace("/dang-nhap");
+        window.location.replace(signIn);
       }
     });
   }, [hydrateFromCache, fetchAdmin]);
@@ -247,6 +248,13 @@ export default function AdminPostDetailPage() {
                   <div className="text-xs sm:text-sm text-slate-800 whitespace-pre-line leading-relaxed bg-slate-50 p-4 rounded-lg border border-slate-200">
                     {detail.post.content.replace(/\\n/g, "\n")}
                   </div>
+                  <div>
+                    {detail.post.imageUrls?.map((url) => (
+                          <a key={url} href={url} target="_blank" rel="noreferrer" className="mr-2 mt-2 inline-block">
+                            <img src={url} alt="" className="h-20 w-20 rounded-lg border border-slate-200 object-cover" />
+                          </a>
+                        ))}
+                  </div>
                 </div>
               </article>
 
@@ -401,7 +409,12 @@ export default function AdminPostDetailPage() {
                             </button>
                           </div>
                         </div>
-                        <p className="text-slate-700 leading-relaxed">{c.content}</p>
+                        <p className="text-slate-700 leading-relaxed break-words">{c.content}</p>
+                        {c.imageUrls?.map((url) => (
+                          <a key={url} href={url} target="_blank" rel="noreferrer" className="mr-2 mt-2 inline-block">
+                            <img src={url} alt="" className="h-20 w-20 rounded-lg border border-slate-200 object-cover" />
+                          </a>
+                        ))}
                         <span className="block text-[10px] font-mono text-slate-400 mt-1">
                           {new Date(c.createdAt).toLocaleString("vi-VN")}
                         </span>

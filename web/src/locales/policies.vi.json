@@ -1,0 +1,464 @@
+{
+  "updated": "Cập nhật ngày 25/12/2026",
+  "home": "Về trang chủ",
+  "other": "Các chính sách khác",
+  "pages": {
+    "thong-tin-cong-ty": {
+      "title": "Thông tin doanh nghiệp",
+      "intro": "Thông tin về chủ quản sàn thương mại điện tử.",
+      "sections": [
+        {
+          "h": "Chủ quản nền tảng",
+          "p": [
+            "Tên đơn vị: {company_name}",
+            "Người đại diện theo pháp luật: {legal_representative}",
+            "Số giấy chứng nhận đăng ký doanh nghiệp: {business_reg_number}",
+            "Ngày cấp: {business_reg_date}",
+            "Nơi cấp: {business_reg_place}",
+            "Mã số thuế: {tax_code}",
+            "Đăng ký nền tảng với Bộ Công Thương: {moit_registration}"
+          ]
+        },
+        {
+          "h": "Liên hệ",
+          "p": [
+            "Trụ sở: {headquarters_address}",
+            "Kho: {warehouse_address}",
+            "Hotline: {hotline}",
+            "Email: {support_email}",
+            "Giờ làm việc: {working_hours}"
+          ]
+        }
+      ]
+    },
+    "gioi-thieu": {
+      "title": "Giới thiệu",
+      "intro": "{company_name} vận hành sàn mua bán phụ tùng ô tô, nơi nhiều gian hàng cùng đăng bán.",
+      "sections": [
+        {
+          "h": "Bạn làm được gì trên sàn",
+          "p": [
+            "Tìm phụ tùng theo tên, mã OEM, danh mục, thương hiệu và dòng xe; lưu xe của bạn để đối soát độ tương thích.",
+            "Đặt hàng từ một hoặc nhiều gian hàng trong một lần thanh toán. Mỗi gian hàng xử lý phần đơn của mình.",
+            "Tra cứu bảo hành điện tử, gửi yêu cầu bảo hành, nhắn tin với shop và trao đổi kỹ thuật tại Góc kỹ thuật."
+          ]
+        },
+        {
+          "h": "Vai trò của sàn",
+          "p": [
+            "Hàng hóa do từng gian hàng đăng bán và chịu trách nhiệm. Sàn phê duyệt gian hàng trước khi mở bán, ghi nhận đơn hàng và hỗ trợ giải quyết khiếu nại."
+          ]
+        }
+      ]
+    },
+    "dieu-khoan": {
+      "title": "Quy chế hoạt động và điều kiện giao dịch",
+      "intro": "Áp dụng cho người mua, người bán và {company_name} (chủ quản sàn).",
+      "sections": [
+        {
+          "h": "Tài khoản",
+          "p": [
+            "Người dùng cung cấp thông tin chính xác và tự bảo quản mật khẩu.",
+            "Gian hàng chỉ được bán sau khi hồ sơ được quản trị viên phê duyệt."
+          ]
+        },
+        {
+          "h": "Quyền và nghĩa vụ của sàn",
+          "p": [
+            "Công khai điều kiện giao dịch, vận hành hệ thống an toàn, tiếp nhận và hỗ trợ giải quyết khiếu nại.",
+            "Gỡ nội dung, tạm ngừng hoặc khóa tài khoản vi phạm pháp luật hoặc quy chế này; phối hợp với cơ quan nhà nước khi được yêu cầu."
+          ]
+        },
+        {
+          "h": "Quyền và nghĩa vụ của người bán",
+          "p": [
+            "Tự quyết định hàng hóa, giá bán và khuyến mại trong khuôn khổ pháp luật.",
+            "Đăng thông tin trung thực, giao đúng hàng đã mô tả, thực hiện bảo hành, đổi trả và hoàn tiền.",
+            "Không bán hàng cấm, hàng giả, hàng xâm phạm quyền sở hữu trí tuệ hoặc không rõ nguồn gốc."
+          ]
+        },
+        {
+          "h": "Quyền và nghĩa vụ của người mua",
+          "p": [
+            "Được cung cấp thông tin đầy đủ, được bảo vệ dữ liệu cá nhân và được khiếu nại.",
+            "Cung cấp đúng thông tin nhận hàng, thanh toán đầy đủ, đúng hạn."
+          ]
+        },
+        {
+          "h": "Đặt hàng và hủy đơn",
+          "p": [
+            "Đơn chuyển khoản VietQR được giữ hàng 10 phút để thanh toán; quá hạn mà bạn chưa báo đã chuyển khoản thì đơn tự hủy.",
+            "Bạn tự hủy được đơn chuyển khoản khi chưa báo đã chuyển tiền, và đơn COD hoặc công nợ khi đơn còn ở trạng thái đang xử lý. Các trường hợp khác vui lòng liên hệ shop."
+          ]
+        },
+        {
+          "h": "Giá",
+          "p": [
+            "Giá hiển thị bằng đồng Việt Nam và đã bao gồm thuế GTGT. Phí giao hàng được tính riêng và hiển thị trước khi đặt hàng.",
+            "Mỗi gian hàng có đơn riêng nên phí giao hàng có thể tính theo từng gian hàng."
+          ]
+        },
+        {
+          "h": "Giới hạn cung cấp",
+          "p": [
+            "Số lượng đặt không vượt quá tồn kho của sản phẩm. Dịch vụ có thể gián đoạn khi bảo trì, sự cố kỹ thuật hoặc bất khả kháng."
+          ]
+        },
+        {
+          "h": "Thứ tự hiển thị",
+          "p": [
+            "Danh sách sản phẩm mặc định xếp theo thời gian đăng, mới nhất trước; bạn lọc theo xe, danh mục, thương hiệu và từ khóa.",
+            "Gợi ý tìm kiếm bằng AI dựa trên mức độ phù hợp với câu hỏi và xe của bạn. Sàn không bán vị trí ưu tiên hiển thị."
+          ]
+        }
+      ]
+    },
+    "quy-che-nguoi-ban": {
+      "title": "Quy định dành cho người bán",
+      "intro": "Điều kiện mở và vận hành gian hàng.",
+      "sections": [
+        {
+          "h": "Mở gian hàng",
+          "p": [
+            "Đăng ký tài khoản và gửi hồ sơ gian hàng; gian hàng hoạt động sau khi được phê duyệt.",
+            "Cung cấp thông tin định danh và giấy tờ theo yêu cầu của pháp luật, gồm giấy tờ chứng minh đủ điều kiện nếu kinh doanh ngành nghề có điều kiện.",
+            "Sản phẩm mới và thay đổi tên, ảnh, mô tả của gian hàng chỉ hiển thị sau khi quản trị viên duyệt.",
+            "Chủ shop gửi thông tin định danh để quản trị viên xác minh. Từ 01/01/2027, gian hàng chưa xác minh không được đăng sản phẩm mới."
+          ]
+        },
+        {
+          "h": "Nhận thanh toán",
+          "p": [
+            "Khách chuyển khoản vào tài khoản ngân hàng mà gian hàng khai báo. Gian hàng chỉ dùng tài khoản của chính mình và tự xác nhận khi đã nhận tiền."
+          ]
+        },
+        {
+          "h": "Phí dịch vụ",
+          "p": [
+            "Mức phí áp dụng cho từng gian hàng được thể hiện trong Kênh Người Bán. Thay đổi về giá dịch vụ được công bố ít nhất 20 ngày trước khi áp dụng.",
+            "Mức hoa hồng tăng chỉ áp dụng sau ít nhất 20 ngày và được báo qua email."
+          ]
+        },
+        {
+          "h": "Xử lý vi phạm",
+          "p": [
+            "Sàn thông báo cho người bán ít nhất 05 ngày trước khi tạm ngừng, chấm dứt hoặc hạn chế tài khoản, trừ khi cơ quan nhà nước yêu cầu xử lý ngay.",
+            "Khi từ chối hoặc tạm ngừng gian hàng, sàn gửi lý do qua email cho chủ shop."
+          ]
+        },
+        {
+          "h": "Trách nhiệm với khách",
+          "p": [
+            "Giao đúng hàng đã mô tả, bảo hành, đổi trả, hoàn tiền theo chính sách công bố và bảo vệ dữ liệu người mua."
+          ]
+        }
+      ]
+    },
+    "thanh-toan": {
+      "title": "Chính sách thanh toán",
+      "intro": "Các phương thức đang được hỗ trợ.",
+      "sections": [
+        {
+          "h": "Chuyển khoản VietQR",
+          "p": [
+            "Quét mã QR để chuyển khoản vào tài khoản của gian hàng (hoặc của sàn nếu gian hàng chưa khai báo tài khoản). Sau khi chuyển, bấm báo đã chuyển khoản; shop xác nhận khi nhận được tiền.",
+            "Đơn nhiều gian hàng có mã QR riêng cho từng phần."
+          ]
+        },
+        {
+          "h": "Thanh toán khi nhận hàng (COD)",
+          "p": [
+            "Thanh toán cho người giao hàng khi nhận."
+          ]
+        },
+        {
+          "h": "Công nợ Gara",
+          "p": [
+            "Chỉ dành cho tài khoản Gara đối tác được cấp hạn mức."
+          ]
+        },
+        {
+          "h": "Thẻ ngân hàng",
+          "p": [
+            "Sàn không thu thập số thẻ và hiện không nhận thanh toán bằng thẻ."
+          ]
+        },
+        {
+          "h": "Hoàn tiền",
+          "p": [
+            "Tiền đã chuyển khoản được hoàn bằng chuyển khoản theo thỏa thuận với shop.",
+            "Thời hạn hoàn tiền: {refund_time}"
+          ]
+        }
+      ]
+    },
+    "giao-hang": {
+      "title": "Chính sách giao hàng",
+      "intro": "Phương thức và phí giao hàng.",
+      "sections": [
+        {
+          "h": "Phương thức",
+          "p": [
+            "Hỏa tốc chỉ tại nội thành TP. Hồ Chí Minh và Hà Nội; thời gian dự kiến khoảng 2 giờ, không phải cam kết.",
+            "Giao tiêu chuẩn hoặc gửi chành xe đi các tỉnh.",
+            "Thời gian giao dự kiến: {delivery_estimate}"
+          ]
+        },
+        {
+          "h": "Phí giao hàng",
+          "p": [
+            "Hỏa tốc: {express_fee}",
+            "Tiêu chuẩn: {standard_fee}",
+            "Miễn phí giao hàng khi tiền hàng của một gian hàng từ {free_threshold}, hoặc khi mua bằng tài khoản Gara."
+          ]
+        },
+        {
+          "h": "Theo dõi và kiểm hàng",
+          "p": [
+            "Trạng thái đơn hiển thị tại mục Đơn hàng.",
+            "Vui lòng kiểm tra mã OEM, số lượng và tình trạng bên ngoài khi nhận hàng; báo ngay cho shop nếu có sai khác."
+          ]
+        }
+      ]
+    },
+    "doi-tra": {
+      "title": "Chính sách đổi trả và hoàn tiền",
+      "intro": "Áp dụng cho phụ tùng mua trên sàn.",
+      "sections": [
+        {
+          "h": "Điều kiện",
+          "p": [
+            "Hàng giao không đúng mô tả, sai mã, lỗi kỹ thuật hoặc không lắp vừa dù đã chọn đúng xe.",
+            "Giữ hàng nguyên trạng, kèm mã đơn hàng và hình ảnh. Người bán có nghĩa vụ nhận lại hàng không đúng nội dung đã công bố."
+          ]
+        },
+        {
+          "h": "Thời hạn yêu cầu",
+          "p": [
+            "Trong vòng {return_window}.",
+            "Trường hợp thông tin bắt buộc bị cung cấp thiếu hoặc sai, người tiêu dùng còn có quyền đơn phương chấm dứt hợp đồng trong 30 ngày theo Luật Bảo vệ quyền lợi người tiêu dùng 2023."
+          ]
+        },
+        {
+          "h": "Quy trình",
+          "p": [
+            "Nhắn tin cho shop hoặc liên hệ hỗ trợ, nêu mã đơn và lý do. Shop xác nhận, nhận lại hàng rồi đổi hàng hoặc hoàn tiền.",
+            "Phương thức hoàn tiền: chuyển khoản cho người mua."
+          ]
+        },
+        {
+          "h": "Chi phí",
+          "p": [
+            "Nếu lỗi thuộc về người bán, người bán chịu chi phí gửi trả. Trường hợp khác hai bên thỏa thuận trước khi gửi.",
+            "Thời hạn hoàn tiền: {refund_time}"
+          ]
+        }
+      ]
+    },
+    "bao-hanh": {
+      "title": "Chính sách bảo hành",
+      "intro": "Bảo hành điện tử được tạo tự động khi đơn hàng hoàn thành.",
+      "sections": [
+        {
+          "h": "Thời hạn",
+          "p": [
+            "Theo số tháng công bố trên từng sản phẩm hoặc phân cấp chất lượng; nếu sản phẩm không ghi, mặc định 12 tháng kể từ khi đơn hoàn thành."
+          ]
+        },
+        {
+          "h": "Gửi yêu cầu",
+          "p": [
+            "Tra cứu bằng mã bảo hành hoặc mã đơn tại trang Bảo hành, gửi yêu cầu kèm mô tả và hình ảnh, rồi theo dõi tiến trình trên tài khoản."
+          ]
+        },
+        {
+          "h": "Hiệu lực",
+          "p": [
+            "Bảo hành bị hủy khi đơn hàng bị hủy. Hư hỏng do lắp sai, dùng sai thông số hoặc tác động ngoại lực có thể bị từ chối kèm lý do."
+          ]
+        }
+      ],
+      "list": "warranty_policies",
+      "cta": {
+        "label": "Tra cứu bảo hành",
+        "href": "/bao-hanh"
+      }
+    },
+    "khieu-nai": {
+      "title": "Tiếp nhận và giải quyết khiếu nại",
+      "intro": "Áp dụng cho phản ánh, yêu cầu và khiếu nại của người mua, người bán.",
+      "sections": [
+        {
+          "h": "Kênh tiếp nhận",
+          "p": [
+            "Khung chat hỗ trợ và tin nhắn với shop trên website.",
+            "Hotline: {hotline}",
+            "Email: {support_email}"
+          ]
+        },
+        {
+          "h": "Các bước",
+          "p": [
+            "1. Gửi mã đơn, nội dung và bằng chứng (ảnh, video, sao kê).",
+            "2. Shop phản hồi và đề xuất hướng xử lý.",
+            "3. Nếu chưa thỏa đáng, đề nghị sàn hỗ trợ; sàn cung cấp thông tin giao dịch liên quan.",
+            "4. Nếu vẫn không thống nhất, các bên có quyền đề nghị cơ quan bảo vệ người tiêu dùng, hòa giải, trọng tài hoặc tòa án."
+          ]
+        },
+        {
+          "h": "Thời hạn",
+          "p": [
+            "Theo Luật Bảo vệ quyền lợi người tiêu dùng 2023, yêu cầu thương lượng được tiếp nhận và tiến hành trong 07 ngày làm việc.",
+            "Phản hồi ban đầu: {complaint_response_time}",
+            "Thời gian giải quyết dự kiến: {complaint_resolve_time}"
+          ]
+        }
+      ]
+    },
+    "bao-mat": {
+      "title": "Chính sách bảo mật và bảo vệ dữ liệu cá nhân",
+      "intro": "{company_name} xử lý dữ liệu theo Luật Bảo vệ dữ liệu cá nhân 2025 và Nghị định 356/2025/NĐ-CP.",
+      "sections": [
+        {
+          "h": "Dữ liệu thu thập",
+          "p": [
+            "Tài khoản: họ tên, email, số điện thoại, mật khẩu (lưu dạng băm).",
+            "Giao dịch: địa chỉ nhận hàng, đơn hàng, thông tin xuất hóa đơn, bảo hành.",
+            "Xe của bạn: hãng, dòng, năm, biển số, số khung VIN.",
+            "Nội dung bạn đăng: tin nhắn, hình ảnh, đánh giá, bài viết. Người bán còn cung cấp thông tin gian hàng và tài khoản ngân hàng.",
+            "Kỹ thuật: cookie đăng nhập, dữ liệu lưu trên trình duyệt (xe đang chọn, giỏ hàng), địa chỉ IP và nhật ký hoạt động.",
+            "Kích hoạt tài khoản: khi sàn bật yêu cầu này, bạn xác thực số di động một lần bằng mã gửi qua Zalo hoặc SMS; chúng tôi lưu số đã xác thực và thời điểm xác thực, còn mã và số trong lịch sử gửi mã được lưu dạng băm."
+          ]
+        },
+        {
+          "h": "Mục đích và phạm vi sử dụng",
+          "p": [
+            "Tạo tài khoản, xử lý đơn hàng, giao hàng, bảo hành, hỗ trợ khách hàng, chống lạm dụng và thực hiện nghĩa vụ pháp luật."
+          ]
+        },
+        {
+          "h": "Ai được tiếp cận",
+          "p": [
+            "Gian hàng nhận đơn của bạn (họ tên, số điện thoại, địa chỉ, ghi chú xe) và đơn vị giao hàng.",
+            "Quản trị viên sàn trong phạm vi công việc; cơ quan nhà nước khi có yêu cầu hợp pháp.",
+            "Nhà cung cấp hạ tầng: lưu trữ dữ liệu, gửi email, tạo mã VietQR (số tài khoản, số tiền, mã đơn) và dịch vụ AI tìm kiếm (câu hỏi và thông tin xe bạn nhập). Một số nhà cung cấp có thể đặt máy chủ ngoài Việt Nam.",
+            "Đơn vị gửi tin eSMS nhận số điện thoại của bạn và mã xác thực để gửi tin qua Zalo hoặc SMS."
+          ]
+        },
+        {
+          "h": "Thời gian lưu trữ",
+          "p": [
+            "Dữ liệu hợp đồng được lưu ít nhất 03 năm kể từ khi giao kết; dữ liệu khác được lưu đến khi hết mục đích sử dụng hoặc khi bạn yêu cầu xóa, trừ khi luật buộc phải giữ.",
+            "{data_retention}"
+          ]
+        },
+        {
+          "h": "Bảo vệ",
+          "p": [
+            "Kết nối mã hóa khi truy cập qua HTTPS, cookie đăng nhập không đọc được bằng mã trên trang, mật khẩu được băm, phân quyền truy cập và giới hạn số lần thử đăng nhập."
+          ]
+        },
+        {
+          "h": "Quyền của bạn",
+          "p": [
+            "Trong trang hồ sơ, bạn sửa được họ tên và số điện thoại, đổi mật khẩu và xóa tài khoản; xe đã lưu có thể thêm hoặc xóa.",
+            "Khi xóa tài khoản: họ tên, email và số điện thoại trên tài khoản được ẩn danh; xe đã lưu, sổ bảo dưỡng và thông báo bị xóa.",
+            "Vẫn được lưu giữ: đơn hàng, bảo hành, tin nhắn chat, nhật ký hoạt động (có chứa email), thông tin kinh doanh và tài khoản ngân hàng của gian hàng.",
+            "Phiên đăng nhập đã cấp trước đó có thể còn hiệu lực tối đa 15 phút sau khi xóa.",
+            "Để xem, sửa, cung cấp, xóa, hạn chế, phản đối xử lý hoặc rút lại đồng ý, gửi yêu cầu qua kênh hỗ trợ bên dưới.",
+            "Chúng tôi phản hồi trong 02 ngày làm việc; thời hạn thực hiện theo quy định: xem, sửa, cung cấp 10 ngày; rút đồng ý, hạn chế, phản đối 15 ngày; xóa 20 ngày (có thể dài hơn khi phải phối hợp bên thứ ba)."
+          ]
+        },
+        {
+          "h": "Liên hệ và khiếu nại về dữ liệu",
+          "p": [
+            "Đầu mối bảo vệ dữ liệu: {data_protection_contact}",
+            "Email: {support_email}",
+            "Hotline: {hotline}"
+          ]
+        }
+      ]
+    },
+    "tra-cuu-vin": {
+      "title": "Hướng dẫn tra số khung VIN",
+      "intro": "VIN là dãy 17 ký tự định danh xe, không dùng chữ I, O, Q.",
+      "sections": [
+        {
+          "h": "Tìm VIN ở đâu",
+          "p": [
+            "Giấy đăng ký xe hoặc giấy đăng kiểm (mục số khung).",
+            "Góc dưới kính chắn gió phía người lái.",
+            "Tem trên khung cửa người lái hoặc dập trong khoang máy."
+          ]
+        },
+        {
+          "h": "Dùng VIN trên sàn",
+          "p": [
+            "Nhập VIN vào ô tra cứu hoặc ghi vào đơn hàng để shop đối soát trước khi giao.",
+            "Kết quả tự động mang tính tham khảo; hãy xác nhận với shop khi mua chi tiết quan trọng."
+          ]
+        }
+      ]
+    },
+    "cam-ket-chat-luong": {
+      "title": "Phân cấp chất lượng phụ tùng",
+      "intro": "Cách đọc nhãn chất lượng trên sản phẩm.",
+      "sections": [
+        {
+          "h": "Các cấp",
+          "p": [
+            "Genuine: hàng mang thương hiệu hãng xe.",
+            "OEM: hàng của nhà sản xuất cung cấp cho hãng xe, mang thương hiệu nhà sản xuất.",
+            "Aftermarket: hàng thay thế của bên thứ ba."
+          ]
+        },
+        {
+          "h": "Trách nhiệm",
+          "p": [
+            "Người bán chịu trách nhiệm về tính chính xác của phân cấp, mã OEM và nguồn gốc hàng. Nếu nhận hàng không đúng mô tả, xem chính sách đổi trả và khiếu nại."
+          ]
+        }
+      ]
+    },
+    "gara-doi-tac": {
+      "title": "Dành cho Gara đối tác",
+      "intro": "Tài khoản Gara dành cho xưởng và gara mua hàng thường xuyên.",
+      "sections": [
+        {
+          "h": "Quyền lợi",
+          "p": [
+            "Giá sỉ trên sản phẩm có khai báo giá sỉ.",
+            "Miễn phí giao hàng.",
+            "Ghi công nợ trong hạn mức được cấp."
+          ]
+        },
+        {
+          "h": "Đăng ký",
+          "p": [
+            "Liên hệ hỗ trợ để được xét duyệt tài khoản Gara.",
+            "Hotline: {hotline}",
+            "Email: {support_email}"
+          ]
+        }
+      ]
+    },
+    "tuyen-dung": {
+      "title": "Tuyển dụng",
+      "intro": "Thông tin cơ hội việc làm.",
+      "sections": [
+        {
+          "h": "Vị trí đang tuyển",
+          "p": [
+            "{recruitment_info}"
+          ]
+        },
+        {
+          "h": "Ứng tuyển",
+          "p": [
+            "Gửi thông tin quan tâm qua email: {support_email}"
+          ]
+        }
+      ]
+    }
+  }
+}

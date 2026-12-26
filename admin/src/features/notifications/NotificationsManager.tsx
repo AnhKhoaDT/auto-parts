@@ -333,7 +333,7 @@ export default function NotificationsManager({
                   {getTypeIcon(selectedNotif.type)}
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                  <span className="whitespace-nowrap text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
                     {getTypeName(selectedNotif.type)}
                   </span>
                   <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-1">

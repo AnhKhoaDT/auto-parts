@@ -104,6 +104,14 @@ func (r *Repository) CreateSellerCoupon(ctx context.Context, sellerID uuid.UUID,
 	if in.IsActive != nil {
 		isActive = *in.IsActive
 	}
+	// A platform code always wins at checkout, so a shop copy would never apply.
+	var taken bool
+	if err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM coupons WHERE seller_id IS NULL AND UPPER(code) = $1)`, in.Code).Scan(&taken); err != nil {
+		return nil, fmt.Errorf("check platform code: %w", err)
+	}
+	if taken {
+		return nil, ErrDuplicateCoupon
+	}
 	var c SellerCoupon
 	err := r.pool.QueryRow(ctx, `
 		INSERT INTO coupons (
@@ -123,7 +131,7 @@ func (r *Repository) CreateSellerCoupon(ctx context.Context, sellerID uuid.UUID,
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return nil, ErrAlreadyApplied
+			return nil, ErrDuplicateCoupon
 		}
 		return nil, fmt.Errorf("insert seller coupon: %w", err)
 	}
@@ -156,6 +164,10 @@ func (r *Repository) UpdateSellerCoupon(ctx context.Context, sellerID, couponID 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
+		}
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrDuplicateCoupon
 		}
 		return nil, fmt.Errorf("update seller coupon: %w", err)
 	}

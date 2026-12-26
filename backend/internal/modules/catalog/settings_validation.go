@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -31,5 +32,43 @@ func validateSiteSettings(in UpdateSiteSettingsInput) error {
 			return fmt.Errorf("%s is out of range", name)
 		}
 	}
+	for _, links := range []*[]FooterLinkItem{in.CustomerSupportLinks, in.AboutLinks, in.LegalLinks} {
+		if links == nil {
+			continue
+		}
+		for _, l := range *links {
+			if !safeLinkURL(l.URL) {
+				return fmt.Errorf("link URL must start with /, http:// or https://")
+			}
+		}
+	}
+	if in.LegalInfo != nil {
+		for key, val := range *in.LegalInfo {
+			if !legalInfoKeys[key] {
+				return fmt.Errorf("unknown legal_info key %q", key)
+			}
+			if utf8.RuneCountInString(val) > 500 {
+				return fmt.Errorf("%s must be at most 500 characters", key)
+			}
+		}
+	}
 	return nil
+}
+
+var legalInfoKeys = map[string]bool{
+	"legal_representative": true, "business_reg_number": true, "business_reg_date": true, "business_reg_place": true,
+	"tax_code": true, "moit_registration": true, "data_protection_contact": true, "data_retention": true,
+	"complaint_response_time": true, "complaint_resolve_time": true, "return_window": true, "refund_time": true,
+	"delivery_estimate": true, "recruitment_info": true,
+}
+
+// safeLinkURL blocks javascript: and protocol-relative targets in footer links.
+func safeLinkURL(u string) bool {
+	if u == "" || u == "#" {
+		return true
+	}
+	if strings.HasPrefix(u, "/") {
+		return !strings.HasPrefix(u, "//") && !strings.HasPrefix(u, "/\\")
+	}
+	return strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")
 }

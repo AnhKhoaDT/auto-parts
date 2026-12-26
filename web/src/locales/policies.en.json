@@ -1,0 +1,463 @@
+{
+  "updated": "Updated 25 December 2026",
+  "home": "Back to home",
+  "other": "Other policies",
+  "pages": {
+    "thong-tin-cong-ty": {
+      "title": "Company information",
+      "intro": "Who operates this marketplace.",
+      "sections": [
+        {
+          "h": "Operator",
+          "p": [
+            "Name: {company_name}",
+            "Legal representative: {legal_representative}",
+            "Enterprise registration certificate no.: {business_reg_number}",
+            "Issued on: {business_reg_date}",
+            "Issued by: {business_reg_place}",
+            "Tax code: {tax_code}",
+            "Ministry of Industry and Trade platform registration: {moit_registration}"
+          ]
+        },
+        {
+          "h": "Contact",
+          "p": [
+            "Head office: {headquarters_address}",
+            "Warehouse: {warehouse_address}",
+            "Hotline: {hotline}",
+            "Email: {support_email}",
+            "Working hours: {working_hours}"
+          ]
+        }
+      ]
+    },
+    "gioi-thieu": {
+      "title": "About us",
+      "intro": "{company_name} runs a car parts marketplace where many shops sell.",
+      "sections": [
+        {
+          "h": "What you can do",
+          "p": [
+            "Search parts by name, OEM number, category, brand and vehicle; save your car to check fitment.",
+            "Order from one or several shops in one checkout. Each shop handles its own part of the order.",
+            "Look up e-warranties, file warranty claims, message shops and join technical discussions."
+          ]
+        },
+        {
+          "h": "Our role",
+          "p": [
+            "Each shop lists and is responsible for its goods. The marketplace approves shops before they sell, records orders and helps resolve complaints."
+          ]
+        }
+      ]
+    },
+    "dieu-khoan": {
+      "title": "Operating rules and terms of trade",
+      "intro": "Applies to buyers, sellers and {company_name} (the operator).",
+      "sections": [
+        {
+          "h": "Accounts",
+          "p": [
+            "Users give accurate information and keep their password safe.",
+            "A shop can sell only after an administrator approves it."
+          ]
+        },
+        {
+          "h": "Operator rights and duties",
+          "p": [
+            "Publish the terms, run the system safely, receive and help resolve complaints.",
+            "Remove content and suspend accounts that break the law or these rules; cooperate with authorities."
+          ]
+        },
+        {
+          "h": "Seller rights and duties",
+          "p": [
+            "Decide goods, prices and promotions within the law.",
+            "Describe goods truthfully, deliver as described, honour warranty, returns and refunds.",
+            "No banned, counterfeit, infringing or untraceable goods."
+          ]
+        },
+        {
+          "h": "Buyer rights and duties",
+          "p": [
+            "Receive full information, have personal data protected and be able to complain.",
+            "Give correct delivery details and pay in full and on time."
+          ]
+        },
+        {
+          "h": "Ordering and cancelling",
+          "p": [
+            "VietQR orders hold stock for 10 minutes; if you have not reported a transfer by then the order is cancelled.",
+            "You may cancel a bank transfer order before reporting payment, and a COD or credit order while it is still processing. Otherwise contact the shop."
+          ]
+        },
+        {
+          "h": "Prices",
+          "p": [
+            "Prices are in Vietnamese dong and include VAT. Delivery fees are separate and shown before you order.",
+            "Each shop has its own order, so delivery may be charged per shop."
+          ]
+        },
+        {
+          "h": "Limits",
+          "p": [
+            "Quantities cannot exceed stock. Service may be interrupted for maintenance, faults or force majeure."
+          ]
+        },
+        {
+          "h": "Display order",
+          "p": [
+            "Product lists show newest first by default; you filter by vehicle, category, brand and keyword.",
+            "AI suggestions are ranked by relevance to your question and car. Priority placement is not sold."
+          ]
+        }
+      ]
+    },
+    "quy-che-nguoi-ban": {
+      "title": "Seller rules",
+      "intro": "Conditions for opening and running a shop.",
+      "sections": [
+        {
+          "h": "Opening a shop",
+          "p": [
+            "Register and submit your shop profile; the shop goes live after approval.",
+            "Provide the identity and licence documents required by law, including proof for conditional business lines.",
+            "New products and changes to name, images or description appear only after an administrator approves them.",
+            "Owners submit identity details for verification. From 01/01/2027 unverified shops cannot add new products."
+          ]
+        },
+        {
+          "h": "Receiving payment",
+          "p": [
+            "Buyers transfer to the bank account the shop declares. Use only your own account and confirm when money arrives."
+          ]
+        },
+        {
+          "h": "Service fees",
+          "p": [
+            "The fee applied to your shop is shown in the Seller Channel. Price changes are announced at least 20 days ahead.",
+            "A higher commission applies only after at least 20 days and is announced by email."
+          ]
+        },
+        {
+          "h": "Enforcement",
+          "p": [
+            "Sellers get at least 5 days notice before suspension, termination or restriction, unless an authority requires immediate action.",
+            "When a shop is rejected or suspended, the reason is emailed to the owner."
+          ]
+        },
+        {
+          "h": "Duties to buyers",
+          "p": [
+            "Deliver as described, honour published warranty, return and refund policies and protect buyer data."
+          ]
+        }
+      ]
+    },
+    "thanh-toan": {
+      "title": "Payment policy",
+      "intro": "Supported methods.",
+      "sections": [
+        {
+          "h": "VietQR bank transfer",
+          "p": [
+            "Scan the QR to pay the shop (or the marketplace if the shop has no account). Then report the transfer; the shop confirms receipt.",
+            "Orders from several shops have one QR per shop."
+          ]
+        },
+        {
+          "h": "Cash on delivery",
+          "p": [
+            "Pay the courier on receipt."
+          ]
+        },
+        {
+          "h": "Garage credit",
+          "p": [
+            "Only for approved garage accounts with a credit limit."
+          ]
+        },
+        {
+          "h": "Bank cards",
+          "p": [
+            "We do not collect card numbers and do not currently accept cards."
+          ]
+        },
+        {
+          "h": "Refunds",
+          "p": [
+            "Transferred money is refunded by bank transfer as agreed with the shop.",
+            "Refund time: {refund_time}"
+          ]
+        }
+      ]
+    },
+    "giao-hang": {
+      "title": "Delivery policy",
+      "intro": "Methods and fees.",
+      "sections": [
+        {
+          "h": "Methods",
+          "p": [
+            "Express in inner Ho Chi Minh City and Hanoi only; about 2 hours is an estimate, not a guarantee.",
+            "Standard or inter-provincial coach freight.",
+            "Estimated delivery time: {delivery_estimate}"
+          ]
+        },
+        {
+          "h": "Fees",
+          "p": [
+            "Express: {express_fee}",
+            "Standard: {standard_fee}",
+            "Free delivery when one shop's goods total at least {free_threshold}, or with a garage account."
+          ]
+        },
+        {
+          "h": "Tracking and inspection",
+          "p": [
+            "Order status is shown under Orders.",
+            "Check OEM number, quantity and outer condition on receipt and tell the shop at once if something differs."
+          ]
+        }
+      ]
+    },
+    "doi-tra": {
+      "title": "Returns and refunds",
+      "intro": "Applies to parts bought on the marketplace.",
+      "sections": [
+        {
+          "h": "Conditions",
+          "p": [
+            "Goods not as described, wrong part, technical defect, or not fitting although the right car was chosen.",
+            "Keep the goods as received with the order code and photos. Sellers must take back goods that differ from what was published."
+          ]
+        },
+        {
+          "h": "Time limit",
+          "p": [
+            "Within {return_window}.",
+            "If mandatory information was missing or wrong, consumers may also terminate the contract within 30 days under the 2023 Consumer Protection Law."
+          ]
+        },
+        {
+          "h": "Process",
+          "p": [
+            "Message the shop or support with the order code and reason. The shop confirms, takes the goods back, then exchanges or refunds.",
+            "Refunds are made by bank transfer."
+          ]
+        },
+        {
+          "h": "Costs",
+          "p": [
+            "The seller pays return shipping when at fault. Otherwise both sides agree before sending.",
+            "Refund time: {refund_time}"
+          ]
+        }
+      ]
+    },
+    "bao-hanh": {
+      "title": "Warranty policy",
+      "intro": "An e-warranty is created automatically when an order is completed.",
+      "sections": [
+        {
+          "h": "Term",
+          "p": [
+            "The months published on the product or quality tier; 12 months from completion if none is stated."
+          ]
+        },
+        {
+          "h": "Claims",
+          "p": [
+            "Look up the warranty or order code on the Warranty page, submit a description and photos, and follow progress in your account."
+          ]
+        },
+        {
+          "h": "Validity",
+          "p": [
+            "A warranty is voided when its order is cancelled. Damage from wrong installation, wrong specification or external force may be refused with a reason."
+          ]
+        }
+      ],
+      "cta": {
+        "label": "Look up a warranty",
+        "href": "/bao-hanh"
+      }
+    },
+    "khieu-nai": {
+      "title": "Complaints",
+      "intro": "For buyer and seller reports, requests and complaints.",
+      "sections": [
+        {
+          "h": "Channels",
+          "p": [
+            "Support chat and shop messages on the website.",
+            "Hotline: {hotline}",
+            "Email: {support_email}"
+          ]
+        },
+        {
+          "h": "Steps",
+          "p": [
+            "1. Send the order code, description and evidence.",
+            "2. The shop replies with a proposed solution.",
+            "3. If unsatisfied, ask the marketplace to help; it provides the related transaction data.",
+            "4. If still unresolved, go to consumer protection authorities, mediation, arbitration or court."
+          ]
+        },
+        {
+          "h": "Time limits",
+          "p": [
+            "Under the 2023 Consumer Protection Law, negotiation requests are received and started within 7 working days.",
+            "First reply: {complaint_response_time}",
+            "Expected resolution: {complaint_resolve_time}"
+          ]
+        }
+      ]
+    },
+    "bao-mat": {
+      "title": "Privacy and personal data protection",
+      "intro": "{company_name} processes data under the 2025 Personal Data Protection Law and Decree 356/2025.",
+      "sections": [
+        {
+          "h": "Data collected",
+          "p": [
+            "Account: name, email, phone, password (hashed).",
+            "Transactions: delivery address, orders, invoice details, warranties.",
+            "Your car: make, model, year, plate, VIN.",
+            "Content: messages, images, reviews, posts. Sellers also give shop and bank details.",
+            "Technical: sign-in cookies, browser storage (selected car, cart), IP address and activity logs.",
+            "Account activation: when the marketplace requires it, you verify a mobile number once with a code sent by Zalo or SMS; we keep the verified number and time, while codes and numbers in the send log are hashed."
+          ]
+        },
+        {
+          "h": "Purpose",
+          "p": [
+            "Accounts, orders, delivery, warranty, support, abuse prevention and legal duties."
+          ]
+        },
+        {
+          "h": "Who can access it",
+          "p": [
+            "The shop receiving your order (name, phone, address, car note) and the courier.",
+            "Marketplace administrators as needed; authorities on lawful request.",
+            "Providers of hosting, email, VietQR images (account, amount, order code) and AI search (your question and car details). Some may host outside Vietnam.",
+            "The messaging provider eSMS receives your phone number and the code to deliver it by Zalo or SMS."
+          ]
+        },
+        {
+          "h": "Retention",
+          "p": [
+            "Contract data is kept at least 3 years; other data until no longer needed or until you ask for deletion, unless the law requires it.",
+            "{data_retention}"
+          ]
+        },
+        {
+          "h": "Safeguards",
+          "p": [
+            "Encrypted connections over HTTPS, sign-in cookies unreadable by page scripts, hashed passwords, access control and login rate limits."
+          ]
+        },
+        {
+          "h": "Your rights",
+          "p": [
+            "On your profile page you can edit your name and phone, change your password and delete your account; saved cars can be added or removed.",
+            "Deleting the account anonymizes the name, email and phone on it and removes saved cars, the service book and notifications.",
+            "Still kept: orders, warranties, chat messages, activity logs (which include your email), and shop business and bank details.",
+            "A sign-in session issued earlier may stay valid for up to 15 minutes after deletion.",
+            "To view, correct, obtain, delete, restrict, object or withdraw consent, use the support channels below.",
+            "We reply within 2 working days; legal completion times: view, correct, provide 10 days; withdraw, restrict, object 15 days; delete 20 days (longer when third parties are involved)."
+          ]
+        },
+        {
+          "h": "Contact",
+          "p": [
+            "Data protection contact: {data_protection_contact}",
+            "Email: {support_email}",
+            "Hotline: {hotline}"
+          ]
+        }
+      ]
+    },
+    "tra-cuu-vin": {
+      "title": "Finding your VIN",
+      "intro": "The VIN is a 17 character vehicle identifier without I, O or Q.",
+      "sections": [
+        {
+          "h": "Where to look",
+          "p": [
+            "Registration or inspection certificate (chassis number).",
+            "Bottom of the windscreen on the driver side.",
+            "Sticker on the driver door frame or stamp in the engine bay."
+          ]
+        },
+        {
+          "h": "Using it here",
+          "p": [
+            "Enter the VIN in the lookup or in your order so the shop can check before shipping.",
+            "Automatic results are a guide; confirm with the shop for critical parts."
+          ]
+        }
+      ]
+    },
+    "cam-ket-chat-luong": {
+      "title": "Part quality grades",
+      "intro": "How to read the grade on a product.",
+      "sections": [
+        {
+          "h": "Grades",
+          "p": [
+            "Genuine: carries the car maker's brand.",
+            "OEM: from a supplier of the car maker, under the supplier's brand.",
+            "Aftermarket: third-party replacement."
+          ]
+        },
+        {
+          "h": "Responsibility",
+          "p": [
+            "The seller is responsible for the grade, OEM number and origin. If goods differ, see returns and complaints."
+          ]
+        }
+      ]
+    },
+    "gara-doi-tac": {
+      "title": "Partner garages",
+      "intro": "Garage accounts are for workshops that buy often.",
+      "sections": [
+        {
+          "h": "Benefits",
+          "p": [
+            "Wholesale price on products that have one.",
+            "Free delivery.",
+            "Credit within an approved limit."
+          ]
+        },
+        {
+          "h": "Apply",
+          "p": [
+            "Contact support for approval.",
+            "Hotline: {hotline}",
+            "Email: {support_email}"
+          ]
+        }
+      ]
+    },
+    "tuyen-dung": {
+      "title": "Careers",
+      "intro": "Job opportunities.",
+      "sections": [
+        {
+          "h": "Open positions",
+          "p": [
+            "{recruitment_info}"
+          ]
+        },
+        {
+          "h": "Apply",
+          "p": [
+            "Email your interest to: {support_email}"
+          ]
+        }
+      ]
+    }
+  }
+}

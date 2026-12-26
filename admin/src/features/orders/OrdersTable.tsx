@@ -171,7 +171,7 @@ export default function OrdersTable({
             </option>
           ))}
         </select>
-        <div className="hidden sm:flex flex-nowrap items-center gap-x-4 overflow-x-auto scroll-fade border-b border-slate-200">
+        <div className="hidden sm:flex flex-wrap items-center gap-x-4 border-b border-slate-200">
           {statusTabs.map((st) => (
             <button
               key={st.key}
@@ -335,6 +335,14 @@ export default function OrdersTable({
                       >
                         {statusLabel(ord.status)}
                       </span>
+                      {ord.status === "CHO_THANH_TOAN" && ord.transferReportedAt && (
+                        <span className="mt-1 block text-[10px] font-bold text-amber-700">{od.transferReported}</span>
+                      )}
+                      {ord.platformSubsidy ? (
+                        <span className="mt-1 block text-[10px] text-slate-500">
+                          {dict.sellerPortal.orders.subsidy}: {new Intl.NumberFormat("vi-VN").format(ord.platformSubsidy)}đ
+                        </span>
+                      ) : null}
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">

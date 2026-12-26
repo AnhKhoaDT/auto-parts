@@ -58,6 +58,15 @@ export function matchesDateRange(isoDate: string | undefined, range: DateRangeVa
   return true;
 }
 
+// rangeToDates turns the selection into server-side from/to days; a lone "from" means that one day.
+export function rangeToDates(range: DateRangeValue): { from: string; to: string } {
+  if (range.preset === "CUSTOM") return { from: range.from, to: range.to || range.from };
+  if (range.preset === "ALL") return { from: "", to: "" };
+  const start = new Date();
+  start.setDate(start.getDate() - (range.preset === "TODAY" ? 0 : range.preset === "7D" ? 6 : 29));
+  return { from: toLocalYmd(start), to: toLocalYmd(new Date()) };
+}
+
 // getDaysFromRange converts a DateRangeValue into a positive day count (1..90) for analytics APIs.
 export function getDaysFromRange(range: DateRangeValue): number {
   if (range.preset === "TODAY") return 1;
@@ -129,7 +138,7 @@ export default function DateRangeFilter({
           ))}
         </select>
       </label>
-      <div className="hidden sm:flex flex-nowrap max-w-full overflow-x-auto scroll-fade items-center bg-white border border-slate-200 rounded-lg p-0.5 text-xs">
+      <div className="hidden sm:flex flex-wrap max-w-full items-center bg-white border border-slate-200 rounded-lg p-0.5 text-xs">
         <Calendar className="h-3.5 w-3.5 text-slate-400 mx-2 shrink-0" />
         {presets.map((p) => (
           <button

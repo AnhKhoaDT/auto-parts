@@ -168,7 +168,7 @@ func (r *Repository) ListMessages(ctx context.Context, convID uuid.UUID, before 
 	}
 	query := `
 		SELECT m.id, m.conversation_id, m.sender_id, m.sender_role, m.message_type, m.content,
-		       m.order_code, m.order_snapshot, m.reply_to_id, m.reply_preview, m.created_at,
+		       m.order_code, m.order_snapshot, m.reply_to_id, m.reply_preview, m.created_at, m.image_urls,
 		       COALESCE(o.status, '') AS live_order_status
 		FROM support_messages m
 		LEFT JOIN orders o ON m.message_type = 'ORDER_CARD' AND o.order_code = m.order_code
@@ -190,7 +190,7 @@ func (r *Repository) ListMessages(ctx context.Context, convID uuid.UUID, before 
 		var liveOrderStatus string
 		if err := rows.Scan(
 			&m.ID, &m.ConversationID, &m.SenderID, &m.SenderRole,
-			&m.MessageType, &m.Content, &m.OrderCode, &snapRaw, &m.ReplyToID, &m.ReplyPreview, &m.CreatedAt,
+			&m.MessageType, &m.Content, &m.OrderCode, &snapRaw, &m.ReplyToID, &m.ReplyPreview, &m.CreatedAt, &m.ImageURLs,
 			&liveOrderStatus,
 		); err != nil {
 			return nil, false, fmt.Errorf("scan support message: %w", err)
@@ -222,23 +222,19 @@ func (r *Repository) ListMessages(ctx context.Context, convID uuid.UUID, before 
 // GetReplyPreview returns a short text snippet for the referenced message inside convID.
 func (r *Repository) GetReplyPreview(ctx context.Context, convID, replyToID uuid.UUID) string {
 	var msgType, content, orderCode string
+	var images int
 	err := r.pool.QueryRow(
 		ctx,
-		`SELECT message_type, content, order_code FROM support_messages WHERE id = $1 AND conversation_id = $2`,
+		`SELECT message_type, content, order_code, cardinality(image_urls) FROM support_messages WHERE id = $1 AND conversation_id = $2`,
 		replyToID, convID,
-	).Scan(&msgType, &content, &orderCode)
+	).Scan(&msgType, &content, &orderCode, &images)
 	if err != nil {
 		return ""
 	}
-	preview := strings.TrimSpace(content)
 	if msgType == "ORDER_CARD" && orderCode != "" {
-		preview = "#" + orderCode
+		return "#" + orderCode
 	}
-	runes := []rune(preview)
-	if len(runes) > 80 {
-		return string(runes[:80]) + "..."
-	}
-	return preview
+	return previewText(content, images)
 }
 
 // MarkReadByUser resets the user's unread counter for the conversation.
@@ -278,6 +274,7 @@ func (r *Repository) ListAdminConversations(ctx context.Context, filter, search 
 			SELECT code, name, tier, status FROM b2b_garages WHERE user_id = u.id LIMIT 1
 		) g ON TRUE
 		WHERE u.role <> 'ADMIN'
+		  AND c.conversation_type = 'ADMIN'
 		  AND ($1 = '' OR $1 = 'ALL'
 		       OR ($1 = 'PARTNER' AND g.code IS NOT NULL)
 		       OR ($1 = 'UNREAD' AND c.unread_admin_count > 0))
@@ -320,6 +317,7 @@ func (r *Repository) AppendMessage(
 	snapshot *OrderSnapshot,
 	replyToID *uuid.UUID,
 	replyPreview string,
+	imageURLs []string,
 ) (*Message, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -339,13 +337,13 @@ func (r *Repository) AppendMessage(
 	var snapRaw []byte
 	err = tx.QueryRow(
 		ctx,
-		`INSERT INTO support_messages (conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot, reply_to_id, reply_preview)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		 RETURNING id, conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot, reply_to_id, reply_preview, created_at`,
-		convID, senderID, senderRole, msgType, content, orderCode, snapJSON, replyToID, replyPreview,
+		`INSERT INTO support_messages (conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot, reply_to_id, reply_preview, image_urls)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		 RETURNING id, conversation_id, sender_id, sender_role, message_type, content, order_code, order_snapshot, reply_to_id, reply_preview, created_at, image_urls`,
+		convID, senderID, senderRole, msgType, content, orderCode, snapJSON, replyToID, replyPreview, append([]string{}, imageURLs...),
 	).Scan(
 		&m.ID, &m.ConversationID, &m.SenderID, &m.SenderRole,
-		&m.MessageType, &m.Content, &m.OrderCode, &snapRaw, &m.ReplyToID, &m.ReplyPreview, &m.CreatedAt,
+		&m.MessageType, &m.Content, &m.OrderCode, &snapRaw, &m.ReplyToID, &m.ReplyPreview, &m.CreatedAt, &m.ImageURLs,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("insert support message: %w", err)
@@ -357,12 +355,9 @@ func (r *Repository) AppendMessage(
 		}
 	}
 
-	preview := strings.TrimSpace(content)
+	preview := previewText(content, len(imageURLs))
 	if msgType == "ORDER_CARD" && orderCode != "" {
 		preview = "#" + orderCode
-	}
-	if len([]rune(preview)) > 80 {
-		preview = string([]rune(preview)[:80]) + "..."
 	}
 
 	adminInc := 0

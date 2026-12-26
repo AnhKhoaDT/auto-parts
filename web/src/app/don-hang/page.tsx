@@ -21,6 +21,8 @@ import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import OrderStatusTracker from "@/features/orders/OrderStatusTracker";
 import AuthRequiredModal from "@/features/auth/AuthRequiredModal";
 import type { UserOrder } from "@/features/garage/OrdersHistoryTab";
+import PendingReviews from "@/features/review/PendingReviews";
+import MultiVendorVietQRPanel, { type SubOrderPayment } from "@/features/orders/MultiVendorVietQRPanel";
 
 type OrderStatusFilter =
   | "ALL"
@@ -44,6 +46,8 @@ export default function OrdersPage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [paying, setPaying] = useState<SubOrderPayment | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("ALL");
   const [activeCarFilter, setActiveCarFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -75,8 +79,29 @@ export default function OrdersPage() {
       .finally(() => setLoadingOrders(false));
   }, [user, authLoading, reloadTick]);
 
+  const togglePay = async (code: string) => {
+    if (paying?.orderCode === code) return setPaying(null);
+    try {
+      const res = await api.getOrderByCode(code);
+      setPaying(res.order);
+    } catch {
+      setLoadFailed(true);
+    }
+  };
+
+  const cancelOrder = async (code: string) => {
+    if (confirmCancel !== code) return setConfirmCancel(code);
+    setConfirmCancel(null);
+    try {
+      await api.cancelMyOrder(code);
+      setReloadTick((n) => n + 1);
+    } catch {
+      setLoadFailed(true);
+    }
+  };
+
   const formatVnd = (amount: number) =>
-    new Intl.NumberFormat("vi-VN").format(amount) + " đ";
+    new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
   const filteredOrders =
     statusFilter === "ALL"
@@ -137,6 +162,8 @@ export default function OrdersPage() {
             <span className="font-semibold text-slate-900">{od.breadcrumbOrders}</span>
           </div>
 
+          <PendingReviews />
+
           {/* Page Header */}
           <div className="border-b border-slate-200 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="border-l-4 border-sky-600 pl-4 space-y-1">
@@ -177,7 +204,7 @@ export default function OrdersPage() {
           </div>
 
           {/* Orders List */}
-          {loadingOrders ? (
+          {loadingOrders && orders.length === 0 ? (
             <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500">
               {dict.auth.loading}
             </div>
@@ -302,6 +329,32 @@ export default function OrdersPage() {
                         {formatVnd(ord.totalAmount)}
                       </span>
                     </div>
+                    {ord.status === "CHO_THANH_TOAN" && ord.paymentMethod === "VIETQR" && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {ord.transferReportedAt && (
+                          <span className="text-xs font-bold text-amber-700">{od.awaitingConfirm}</span>
+                        )}
+                        {!ord.transferReportedAt && (
+                          <button
+                            type="button"
+                            onClick={() => void togglePay(ord.orderCode)}
+                            className="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+                          >
+                            {paying?.orderCode === ord.orderCode ? od.hidePay : od.payNow}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {(ord.status || "DANG_XU_LY") === "DANG_XU_LY" && ["COD", "DEBT"].includes(ord.paymentMethod) && (
+                      <button
+                        type="button"
+                        onClick={() => void cancelOrder(ord.orderCode)}
+                        className="min-h-[44px] px-4 rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-bold"
+                      >
+                        {confirmCancel === ord.orderCode ? dict.multiVendorCheckout.cancelAsk : dict.multiVendorCheckout.cancelOrder}
+                      </button>
+                    )}
+                    {ord.status === "HOAN_THANH" && (
                     <Link
                       href={`/bao-hanh?order=${ord.orderCode}`}
                       className="text-xs font-bold text-sky-600 hover:text-sky-700 flex items-center gap-1"
@@ -309,7 +362,16 @@ export default function OrdersPage() {
                       <QrCode className="h-3.5 w-3.5" />
                       <span>{dict.hoSoPage.viewWarrantyQr}</span>
                     </Link>
+                    )}
                   </div>
+                  {paying?.orderCode === ord.orderCode && (
+                    <MultiVendorVietQRPanel
+                      groupCode={paying.orderCode}
+                      groupTotalAmount={paying.totalAmount}
+                      subOrders={[paying]}
+                      onChanged={() => setReloadTick((n) => n + 1)}
+                    />
+                  )}
                 </div>
               ))}
               {filteredOrders.length > visibleCount && (
