@@ -62,3 +62,5 @@ Thumbs.db
 # Server-side secrets and the built API binary
 deploy/api.env
 backend/api
+
+.env.prod
