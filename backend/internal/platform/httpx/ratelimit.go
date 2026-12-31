@@ -21,7 +21,34 @@ type rateEntry struct {
 var (
 	trustedProxyMu   sync.RWMutex
 	trustedProxyNets []*net.IPNet
+	clientIPHeaders  []string
+	rateIdentity     = func(*http.Request) string { return "" }
 )
+
+// SetRateIdentity names the signed-in account of a request, so limits follow it across addresses.
+func SetRateIdentity(fn func(*http.Request) string) { rateIdentity = fn }
+
+// SetClientIPHeaders lists headers naming the client, honoured only from a private or loopback peer.
+func SetClientIPHeaders(names []string) {
+	trustedProxyMu.Lock()
+	defer trustedProxyMu.Unlock()
+	clientIPHeaders = names
+}
+
+func headerClientIP(r *http.Request, peer net.IP) string {
+	if peer == nil || !(peer.IsLoopback() || peer.IsPrivate()) {
+		return ""
+	}
+	trustedProxyMu.RLock()
+	defer trustedProxyMu.RUnlock()
+	for _, name := range clientIPHeaders {
+		first, _, _ := strings.Cut(r.Header.Get(strings.TrimSpace(name)), ",")
+		if ip := net.ParseIP(strings.TrimSpace(first)); ip != nil {
+			return ip.String()
+		}
+	}
+	return ""
+}
 
 // SetTrustedProxies configures proxy IP/CIDR entries allowed to supply X-Forwarded-For.
 func SetTrustedProxies(entries []string) {
@@ -50,17 +77,43 @@ func SetTrustedProxies(entries []string) {
 	trustedProxyMu.Unlock()
 }
 
-// RateLimit restricts requests per client IP within a fixed window using Redis with in-memory fallback.
+// RateLimit restricts requests per account, or per client IP for guests, on each route.
 func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Handler {
+	return limit("", maxRequests, window)
+}
+
+// GlobalRateLimit caps all of one caller's requests together; health checks are exempt.
+func GlobalRateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Handler {
+	limited := limit("all", maxRequests, window)
+	return func(next http.Handler) http.Handler {
+		guarded := limited(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/health" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			guarded.ServeHTTP(w, r)
+		})
+	}
+}
+
+func limit(scope string, maxRequests int, window time.Duration) func(http.Handler) http.Handler {
 	var mu sync.Mutex
 	buckets := make(map[string]rateEntry)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip := ExtractClientIP(r)
+			who := rateIdentity(r)
+			if who == "" {
+				who = ExtractClientIP(r)
+			}
+			route := scope
+			if route == "" {
+				route = routeKey(r)
+			}
 			now := time.Now().UTC()
 
-			allowed, retryAfter := checkRedisRateLimit(r, ip, maxRequests, window, now)
+			allowed, retryAfter := checkRedisRateLimit(r, route+":"+who, maxRequests, window, now)
 			if !allowed && retryAfter > 0 {
 				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 				Error(w, http.StatusTooManyRequests, "ERR_RATE_LIMIT", "Too many requests, please try again later")
@@ -68,7 +121,7 @@ func RateLimit(maxRequests int, window time.Duration) func(http.Handler) http.Ha
 			}
 			if retryAfter == -1 {
 				// Redis unavailable: fall back to process-local bucket.
-				allowed, retryAfter = checkMemoryRateLimit(&mu, buckets, ip, maxRequests, window, now)
+				allowed, retryAfter = checkMemoryRateLimit(&mu, buckets, route+":"+who, maxRequests, window, now)
 				if !allowed {
 					w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 					Error(w, http.StatusTooManyRequests, "ERR_RATE_LIMIT", "Too many requests, please try again later")
@@ -85,7 +138,7 @@ type redisCounter interface {
 	IncrWithTTL(ctx context.Context, key string, ttl time.Duration) (int64, error)
 }
 
-func checkRedisRateLimit(r *http.Request, ip string, maxRequests int, window time.Duration, now time.Time) (bool, int) {
+func checkRedisRateLimit(r *http.Request, caller string, maxRequests int, window time.Duration, now time.Time) (bool, int) {
 	redisClientMu.RLock()
 	client := activeRedis
 	redisClientMu.RUnlock()
@@ -98,7 +151,7 @@ func checkRedisRateLimit(r *http.Request, ip string, maxRequests int, window tim
 		windowSec = 1
 	}
 	bucket := now.Unix() / windowSec
-	key := fmt.Sprintf("rl:%s:%s:%d", routeKey(r), ip, bucket)
+	key := fmt.Sprintf("rl:%s:%d:%d:%d", caller, maxRequests, windowSec, bucket)
 	count, err := counter.IncrWithTTL(r.Context(), key, window+time.Second)
 	if err != nil {
 		return false, -1
@@ -169,6 +222,9 @@ func ExtractClientIP(r *http.Request) string {
 	}
 	remoteHost = strings.TrimSpace(remoteHost)
 	remoteIP := net.ParseIP(remoteHost)
+	if ip := headerClientIP(r, remoteIP); ip != "" {
+		return ip
+	}
 	if isTrustedProxy(remoteIP) {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")

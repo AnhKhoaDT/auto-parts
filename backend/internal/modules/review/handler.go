@@ -34,7 +34,7 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 	r.Group(func(signed chi.Router) {
 		signed.Use(authMiddleware)
 		signed.Get("/reviews/pending", h.pending)
-		signed.With(httpx.RateLimit(20, time.Minute)).Post("/reviews", h.create)
+		signed.With(httpx.RateLimit(5, time.Minute)).Post("/reviews", h.create)
 	})
 }
 

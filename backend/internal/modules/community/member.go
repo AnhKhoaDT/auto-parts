@@ -64,9 +64,9 @@ func (h *Handler) validPost(in *MemberPostInput) bool {
 func (h *Handler) RegisterMemberRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler, upload http.HandlerFunc) {
 	r.Group(func(member chi.Router) {
 		member.Use(authMiddleware)
-		member.With(h.whenForumOpen, httpx.RateLimit(30, time.Minute)).Post("/posts/upload", upload)
+		member.With(h.whenForumOpen, httpx.RateLimit(10, time.Minute)).Post("/posts/upload", upload)
 		member.With(h.whenForumOpen).Get("/posts/mine", h.ListMine)
-		member.With(h.whenForumOpen, httpx.RateLimit(5, time.Minute)).Post("/posts", h.CreateMine)
+		member.With(h.whenForumOpen, httpx.RateLimit(3, time.Minute), httpx.RateLimit(20, time.Hour)).Post("/posts", h.CreateMine)
 		member.Delete("/posts/mine/{id}", h.DeleteMine)
 	})
 }
@@ -74,7 +74,7 @@ func (h *Handler) RegisterMemberRoutes(r chi.Router, authMiddleware func(http.Ha
 // RegisterSellerRoutes mounts posting as the signed-in shop.
 func (h *Handler) RegisterSellerRoutes(r chi.Router) {
 	r.With(h.whenForumOpen).Get("/posts", h.ListMine)
-	r.With(h.whenForumOpen, httpx.RateLimit(5, time.Minute)).Post("/posts", h.CreateMine)
+	r.With(h.whenForumOpen, httpx.RateLimit(3, time.Minute), httpx.RateLimit(20, time.Hour)).Post("/posts", h.CreateMine)
 	r.Delete("/posts/{id}", h.DeleteMine)
 }
 

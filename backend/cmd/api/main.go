@@ -264,6 +264,8 @@ func main() {
 	r.Use(httpx.RequestLogger)
 	r.Use(httpx.Cors(cfg.Environment == "development"))
 	r.Use(httpx.SecurityHeaders(cfg.Environment == "production"))
+	httpx.SetClientIPHeaders(strings.Split(os.Getenv("CLIENT_IP_HEADERS"), ","))
+	r.Use(httpx.GlobalRateLimit(300, time.Minute))
 	r.Use(httpx.ETag)
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {

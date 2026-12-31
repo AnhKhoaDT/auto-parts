@@ -35,6 +35,7 @@ func RequestLogger(next http.Handler) http.Handler {
 			"status", status,
 			"duration_ms", float64(duration.Microseconds())/1000.0,
 			"request_id", middleware.GetReqID(r.Context()),
+			"client_ip", r.RemoteAddr,
 		)
 	})
 }

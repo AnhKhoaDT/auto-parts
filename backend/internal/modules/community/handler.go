@@ -38,10 +38,11 @@ func NewHandler(repo *Repository, auditSvc *audit.Service) *Handler {
 func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware, optionalAuthMiddleware func(http.Handler) http.Handler) {
 	r.With(h.whenForumOpen).Get("/posts", h.ListPublicPosts)
 	r.With(h.whenForumOpen).Get("/posts/{slug}", h.GetPublicPost)
-	r.With(h.whenForumOpen, optionalAuthMiddleware).Post("/posts/{slug}/like", h.LikePost)
-	r.With(h.whenForumOpen, optionalAuthMiddleware).Post("/comments/{id}/like", h.LikeComment)
+	likeLimiter := httpx.RateLimit(60, time.Minute)
+	r.With(h.whenForumOpen, optionalAuthMiddleware, likeLimiter).Post("/posts/{slug}/like", h.LikePost)
+	r.With(h.whenForumOpen, optionalAuthMiddleware, likeLimiter).Post("/comments/{id}/like", h.LikeComment)
 
-	commentLimiter := httpx.RateLimit(20, time.Minute)
+	commentLimiter := httpx.RateLimit(10, time.Minute)
 	r.Group(func(auth chi.Router) {
 		auth.Use(h.whenForumOpen, authMiddleware)
 		auth.With(commentLimiter).Post("/posts/{slug}/comments", h.CreateComment)
