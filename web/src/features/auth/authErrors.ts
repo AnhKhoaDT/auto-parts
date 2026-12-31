@@ -22,6 +22,8 @@ export function authErrorMessage(err: unknown, e: AuthErrors): string {
   switch (code) {
     case "INVALID_CREDENTIALS":
       return e.invalidCredentials;
+    case "EMAIL_NOT_VERIFIED":
+      return e.emailNotVerified;
     case "EMAIL_EXISTS":
       return e.emailExists;
     case "WEAK_PASSWORD":

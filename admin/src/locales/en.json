@@ -1354,7 +1354,8 @@
       "rejectedError": "Your shop was not approved. Contact support for the reason.",
       "suspendedError": "Your shop is suspended. Contact support to reopen it.",
       "noShopError": "This account has not applied for a shop.",
-      "tooManyError": "Too many attempts. Wait a minute and try again."
+      "tooManyError": "Too many attempts. Wait a minute and try again.",
+      "unverifiedError": "Your email is not verified yet. Open the link we sent you."
     },
     "loading": "Loading data...",
     "error": "Could not load shop data.",
@@ -1533,7 +1534,8 @@
         "regNumber": "A registration number has 5 to 20 characters",
         "taxCode": "A tax code has 10 or 12 digits",
         "tooLong": "Too long"
-      }
+      },
+      "verifyNotice": "For a new account, open the verification link in your email before signing in."
     },
     "showcase": {
       "heading": "Open your parts shop on KV",

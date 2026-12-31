@@ -55,6 +55,8 @@ func NewHandler(svc *Service, env string, auditSvc ...*audit.Service) *Handler {
 func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler) http.Handler) {
 	authLimiter := httpx.RateLimit(15, time.Minute)
 	r.With(authLimiter).Post("/register", h.Register)
+	r.With(authLimiter).Post("/verify-email", h.VerifyEmail)
+	r.With(httpx.RateLimit(3, time.Minute)).Post("/resend-verification", h.ResendVerification)
 	r.With(authLimiter).Post("/login", h.Login)
 	r.With(authLimiter).Post("/forgot-password", h.ForgotPassword)
 	r.With(authLimiter).Post("/reset-password", h.ResetPassword)
@@ -296,7 +298,7 @@ func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
 				IPAddress: r.RemoteAddr, Status: "FAILED",
 			})
 		}
-		httpx.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Incorrect email or password")
+		writeLoginError(w, err)
 		return
 	}
 
@@ -345,7 +347,7 @@ func (h *Handler) SellerLogin(w http.ResponseWriter, r *http.Request) {
 	u, err := h.svc.Authenticate(r.Context(), in)
 	if err != nil {
 		h.auditSellerLogin(r, h.accountID(r.Context(), in.Email), in.Email, "FAILED")
-		httpx.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Incorrect email or password")
+		writeLoginError(w, err)
 		return
 	}
 	if !h.requireApprovedShop(w, r, u.ID) {
@@ -470,7 +472,9 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.setSessionCookies(w, authz.AudienceWeb, tokens)
+	if tokens.AccessToken != "" {
+		h.setSessionCookies(w, authz.AudienceWeb, tokens)
+	}
 	if h.audit != nil {
 		h.audit.Log(audit.CreateLogInput{
 			ActorID: &tokens.User.ID, ActorEmail: tokens.User.Email, ActorRole: string(tokens.User.Role),
@@ -479,7 +483,8 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{
-		"user": tokens.User,
+		"user":                  tokens.User,
+		"verification_required": tokens.AccessToken == "",
 	})
 }
 
@@ -504,7 +509,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 				IPAddress: r.RemoteAddr, Status: "FAILED",
 			})
 		}
-		httpx.Error(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Incorrect email or password")
+		writeLoginError(w, err)
 		return
 	}
 

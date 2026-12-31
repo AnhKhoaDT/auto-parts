@@ -41,6 +41,7 @@ type Config struct {
 	SMTPPass               string
 	SMTPFrom               string
 	SellerPortalURL        string
+	WebBaseURL             string
 	ESMS                   otpsms.Config
 }
 
@@ -177,6 +178,7 @@ func Load() (*Config, error) {
 		SMTPPass:               os.Getenv("SMTP_PASS"),
 		SMTPFrom:               os.Getenv("SMTP_FROM"),
 		SellerPortalURL:        cmp.Or(os.Getenv("SELLER_PORTAL_URL"), "http://localhost:3001"),
+		WebBaseURL:             cmp.Or(os.Getenv("WEB_BASE_URL"), "http://localhost:3000"),
 		ESMS: otpsms.Config{
 			Channel:     os.Getenv("OTP_CHANNEL"), // empty means zns
 			APIKey:      os.Getenv("ESMS_API_KEY"),

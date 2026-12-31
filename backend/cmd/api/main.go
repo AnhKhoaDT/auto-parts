@@ -128,6 +128,14 @@ func main() {
 	sellerRepo := seller.NewRepository(pool)
 	sellerSvc := seller.NewService(sellerRepo, auditSvc)
 	sellerSvc.SetMailer(smtpMailer, cfg.SellerPortalURL)
+	// Without SMTP nobody could receive the link, so sign-up stays open there.
+	if smtpMailer.IsConfigured() {
+		identitySvc.SetEmailVerification(smtpMailer.SendEmailVerification, cfg.WebBaseURL)
+		sellerSvc.SetNewAccountHook(func(ctx context.Context, email string) error {
+			_, err := identitySvc.RequireVerification(ctx, email)
+			return err
+		})
+	}
 	sellerSvc.SetEventHook(func(ctx context.Context, eventType string, s *seller.Seller) {
 		var uid uuid.UUID
 		if s.UserID != nil {

@@ -85,6 +85,7 @@ export default function SellerRegisterForm() {
         <div className="py-8 text-center">
           <h2 className="text-lg font-bold">{t.doneTitle}</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">{t.doneBody}</p>
+          <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">{t.verifyNotice}</p>
           <p className="mt-4 text-sm">{loginLink}</p>
         </div>
       </AuthShell>

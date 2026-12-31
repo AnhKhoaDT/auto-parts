@@ -10,6 +10,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { authErrorMessage, validateRegister } from "@/features/auth/authErrors";
 import { safeRedirect } from "@/features/auth/safeRedirect";
 import AuthShowcase from "@/features/auth/AuthShowcase";
+import VerifyNotice from "@/features/auth/VerifyNotice";
 
 // DangKyPage registers retail car owners and automotive repair garages at /dang-ky.
 export default function DangKyPage() {
@@ -26,6 +27,7 @@ export default function DangKyPage() {
   const [loading, setLoading] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [redirectParam, setRedirectParam] = useState("");
+  const [sentTo, setSentTo] = useState("");
 
   useEffect(() => {
     try {
@@ -61,6 +63,10 @@ export default function DangKyPage() {
         role: "CUSTOMER",
         accept_terms: accepted,
       });
+      if (res.verification_required) {
+        setSentTo(email);
+        return;
+      }
       setUser(res.user);
       const redirectUrl =
         typeof window !== "undefined"
@@ -127,7 +133,9 @@ export default function DangKyPage() {
             </div>
           )}
 
-          <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+          {sentTo && <VerifyNotice email={sentTo} />}
+
+          <form className="space-y-4" onSubmit={handleSubmit} noValidate hidden={Boolean(sentTo)}>
             <div>
               <label htmlFor="field-1" className="block text-xs font-bold text-slate-700 mb-2">
                 {dict.auth.fullNameLabel}

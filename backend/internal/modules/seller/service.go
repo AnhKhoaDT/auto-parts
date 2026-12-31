@@ -62,6 +62,7 @@ type SellerEventHook func(ctx context.Context, eventType string, s *Seller)
 // Service implements business rules for seller onboarding and portal management.
 type Service struct {
 	recordConsent func(ctx context.Context, userID uuid.UUID) error
+	newAccount    func(ctx context.Context, email string) error
 
 	repo   Store
 	audit  *audit.Service
