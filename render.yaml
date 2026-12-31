@@ -1,5 +1,12 @@
 # Temporary API hosting on Render; the VPS stack in deploy/ stays the long-term target.
 services:
+  - type: keyvalue
+    name: autoparts-redis
+    plan: free
+    region: singapore
+    ipAllowList: []
+    maxmemoryPolicy: allkeys-lru
+
   - type: web
     name: autoparts-api
     runtime: docker
@@ -12,6 +19,8 @@ services:
     envVars:
       - { key: ENVIRONMENT, value: production }
       - { key: DATABASE_URL, sync: false }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: autoparts-redis, property: connectionString }
       - { key: JWT_SECRET, generateValue: true }
       - { key: REFRESH_SECRET, generateValue: true }
       - { key: ALLOWED_ORIGINS, sync: false }
