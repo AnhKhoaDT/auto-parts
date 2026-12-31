@@ -18,6 +18,7 @@ services:
     healthCheckPath: /health
     envVars:
       - { key: ENVIRONMENT, value: production }
+      - { key: CLIENT_IP_HEADERS, value: "X-Vercel-Forwarded-For,CF-Connecting-IP" }
       - { key: DATABASE_URL, sync: false }
       - key: REDIS_URL
         fromService: { type: keyvalue, name: autoparts-redis, property: connectionString }

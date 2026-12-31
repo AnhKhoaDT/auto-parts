@@ -63,7 +63,7 @@ func (h *Handler) RegisterSellerPortalRoutes(r chi.Router, authMiddleware func(h
 			shop.Use(authz.RequireApprovedSeller(h.service.LookupApprovedSellerID))
 			shop.With(httpx.RateLimit(10, time.Minute)).Put("/profile", h.UpdateProfile)
 			shop.Get("/products", h.ListProducts)
-			shop.Post("/products", h.CreateProduct)
+			shop.With(httpx.RateLimit(30, time.Minute)).Post("/products", h.CreateProduct)
 			shop.Put("/products/{id}", h.UpdateProduct)
 			shop.Delete("/products/{id}", h.DeleteProduct)
 			shop.Get("/orders", h.ListOrders)

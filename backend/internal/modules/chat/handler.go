@@ -42,11 +42,11 @@ func (h *Handler) RegisterRoutes(r chi.Router, authMiddleware func(http.Handler)
 	r.Group(func(cr chi.Router) {
 		cr.Use(authMiddleware)
 		cr.Get("/chat/my", h.GetMyChat)
-		cr.Post("/chat/my/messages", h.SendMyMessage)
+		cr.With(httpx.RateLimit(30, time.Minute)).Post("/chat/my/messages", h.SendMyMessage)
 		cr.Get("/chat/conversations", h.ListMyConversations)
 		cr.Post("/chat/seller/{sellerID}/open", h.OpenSellerConversation)
 		cr.Get("/chat/conversations/{id}/messages", h.GetMyConversationMessages)
-		cr.Post("/chat/conversations/{id}/messages", h.SendMyConversationMessage)
+		cr.With(httpx.RateLimit(30, time.Minute)).Post("/chat/conversations/{id}/messages", h.SendMyConversationMessage)
 		cr.Get("/chat/stream", h.StreamMyChat)
 		h.mountUpload(cr, "/chat/upload")
 	})
@@ -58,7 +58,7 @@ func (h *Handler) RegisterSellerRoutes(r chi.Router, authMiddleware func(http.Ha
 		sr.Use(authMiddleware, authz.RequireApprovedSeller(lookup))
 		sr.Get("/conversations", h.SellerListConversations)
 		sr.Get("/conversations/{id}/messages", h.SellerGetMessages)
-		sr.Post("/conversations/{id}/messages", h.SellerSendMessage)
+		sr.With(httpx.RateLimit(30, time.Minute)).Post("/conversations/{id}/messages", h.SellerSendMessage)
 		sr.Get("/stream", h.SellerStreamChat)
 		h.mountUpload(sr, "/upload")
 	})
@@ -78,7 +78,7 @@ func (h *Handler) RegisterAdminRoutes(r chi.Router, authMiddleware func(http.Han
 
 func (h *Handler) mountUpload(r chi.Router, path string) {
 	if h.upload != nil {
-		r.With(httpx.RateLimit(20, time.Minute)).Post(path, h.upload)
+		r.With(httpx.RateLimit(10, time.Minute)).Post(path, h.upload)
 	}
 }
 

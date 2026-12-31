@@ -7,6 +7,16 @@ import (
 	"autoparts-backend/internal/platform/httpx"
 )
 
+func init() {
+	httpx.SetRateIdentity(func(r *http.Request) string {
+		actor, err := GetActor(r.Context())
+		if err != nil {
+			return ""
+		}
+		return actor.ID.String()
+	})
+}
+
 // RequireRole rejects requests whose authenticated actor lacks one of the allowed roles.
 func RequireRole(roles ...string) func(http.Handler) http.Handler {
 	allowed := make(map[string]struct{}, len(roles))
