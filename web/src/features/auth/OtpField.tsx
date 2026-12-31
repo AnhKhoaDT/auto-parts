@@ -12,7 +12,7 @@ export default function OtpField({ label, value, onChange }: { label: string; va
 
   return (
     <div>
-      <label htmlFor={id} className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+      <label htmlFor={id} className="block text-xs font-bold text-slate-700 mb-2">
         {label}
       </label>
       <div className="relative">
@@ -20,8 +20,8 @@ export default function OtpField({ label, value, onChange }: { label: string; va
           {Array.from({ length: LENGTH }, (_, i) => (
             <span
               key={i}
-              className={`flex h-12 items-center justify-center rounded-lg border bg-slate-950 text-xl font-bold tabular-nums text-white ${
-                focused && i === active ? "border-sky-500 ring-2 ring-sky-500/30" : "border-slate-700"
+              className={`flex h-12 items-center justify-center rounded-lg border bg-white text-xl font-bold tabular-nums text-slate-900 ${
+                focused && i === active ? "border-sky-500 ring-2 ring-sky-500/30" : "border-slate-200"
               }`}
             >
               {value[i]}

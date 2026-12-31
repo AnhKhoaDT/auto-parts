@@ -119,7 +119,7 @@ export default function Composer({ replyLabel, replyImages, onCancelReply, onSen
           aria-label={t.placeholder}
           className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-sm focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
         />
-        <button type="submit" disabled={sending || (!text.trim() && !files.length)} className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-bold text-white hover:bg-sky-700 disabled:opacity-50">
+        <button type="submit" disabled={sending || (!text.trim() && !files.length)} className="flex h-11 shrink-0 items-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50">
           {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           <span className="max-sm:sr-only">{t.send}</span>
         </button>

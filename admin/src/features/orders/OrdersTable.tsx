@@ -225,7 +225,7 @@ export default function OrdersTable({
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>{od.createOrderBtn}</span>
@@ -251,7 +251,7 @@ export default function OrdersTable({
         />
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-lg shadow-sm bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">

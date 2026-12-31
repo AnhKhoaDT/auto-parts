@@ -140,7 +140,7 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white px-6 py-16 text-slate-500 shadow-xs">
+      <div className="flex flex-col items-center justify-center gap-3 rounded-xl shadow-sm bg-white px-6 py-16 text-slate-500">
         <Loader2 className="h-6 w-6 animate-spin text-amber-500" />
         <p className="text-xs font-semibold">{dict.sellers.loading}</p>
       </div>
@@ -149,13 +149,13 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
 
   if (errorMsg) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white px-6 py-16 text-center shadow-xs">
+      <div className="flex flex-col items-center justify-center gap-3 rounded-xl shadow-sm bg-white px-6 py-16 text-center">
         <AlertCircle className="h-7 w-7 text-rose-500" />
         <p className="text-xs font-semibold text-slate-700">{errorMsg}</p>
         <button
           type="button"
           onClick={() => void loadSettings()}
-          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-bold text-white transition hover:bg-amber-500 hover:text-slate-950 cursor-pointer"
+          className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white transition hover:bg-sky-800 hover:text-slate-950 cursor-pointer"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           <span>{dict.sellers.retry}</span>
@@ -173,11 +173,11 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden"
+      className="rounded-xl shadow-sm bg-white overflow-hidden"
     >
       <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-slate-50 px-5 py-4">
         <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-amber-500">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
             <SlidersHorizontal className="h-4 w-4" />
           </span>
           <div>
@@ -213,7 +213,7 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
                   onClick={() => setFeeMode(opt.value)}
                   className={`flex min-h-[48px] items-center justify-between gap-2 rounded-lg border px-4 py-3 text-left text-xs font-bold transition cursor-pointer ${
                     active
-                      ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                      ? "border-sky-600 bg-sky-600 text-white shadow-xs"
                       : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
                   }`}
                 >
@@ -320,7 +320,7 @@ export default function SellerFeeConfigPanel({ dict }: SellerFeeConfigPanelProps
         <button
           type="submit"
           disabled={isSaving}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-5 text-xs font-bold text-white transition hover:bg-amber-500 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-5 text-xs font-bold text-white transition hover:bg-sky-800 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
         >
           {isSaving ? (
             <Loader2 className="h-4 w-4 animate-spin" />

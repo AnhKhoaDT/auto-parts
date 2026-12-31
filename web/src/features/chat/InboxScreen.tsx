@@ -141,7 +141,7 @@ export default function InboxScreen() {
                     aria-current={c.id === activeId}
                     className={`flex w-full items-center gap-3 border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50 ${c.id === activeId ? "bg-sky-50" : ""}`}
                   >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-amber-400">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-navy text-white">
                       <Icon className="h-5 w-5" />
                     </span>
                     <span className="min-w-0 flex-1">

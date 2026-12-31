@@ -52,12 +52,12 @@ export default function AdminDashboard() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-400 text-xs antialiased">
-          <div className="bg-slate-900 border border-slate-800 p-8 rounded-lg shadow-lg text-center max-w-xs w-full space-y-4">
+        <div className="min-h-screen bg-canvas flex flex-col items-center justify-center p-6 text-slate-500 text-xs antialiased">
+          <div className="bg-white p-8 shadow-sm text-center max-w-xs w-full space-y-4">
             <div className="w-8 h-8 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto" />
             <div className="space-y-1">
-              <p className="text-sm font-bold text-white tracking-wide">{dict.brand.title}</p>
-              <p className="text-xs text-slate-400">{dict.auth.loading}</p>
+              <p className="text-sm font-bold text-slate-900">{dict.brand.title}</p>
+              <p className="text-xs text-slate-500">{dict.auth.loading}</p>
             </div>
           </div>
         </div>
@@ -289,6 +289,7 @@ function DashboardContent() {
     setActiveTab(newTab);
     const sp = new URLSearchParams(window.location.search);
     sp.set("tab", newTab);
+    sp.delete("status");
     if (newTab !== "vehicles") {
       sp.delete("sub");
     }
@@ -456,12 +457,12 @@ function DashboardContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-400 text-xs antialiased">
-        <div className="bg-slate-900 border border-slate-800 p-8 rounded-lg shadow-lg text-center max-w-xs w-full space-y-4">
+      <div className="min-h-screen bg-canvas flex flex-col items-center justify-center p-6 text-slate-500 text-xs antialiased">
+        <div className="bg-white p-8 shadow-sm text-center max-w-xs w-full space-y-4">
           <div className="w-8 h-8 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto" />
           <div className="space-y-1">
-            <p className="text-sm font-bold text-white tracking-wide">{dict.brand.title}</p>
-            <p className="text-xs text-slate-400">{dict.auth.loading}</p>
+            <p className="text-sm font-bold text-slate-900">{dict.brand.title}</p>
+            <p className="text-xs text-slate-500">{dict.auth.loading}</p>
           </div>
         </div>
       </div>
@@ -470,12 +471,12 @@ function DashboardContent() {
 
   if (!admin) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-slate-300 p-4">
+      <div className="min-h-screen bg-canvas flex flex-col items-center justify-center text-slate-300 p-4">
         <Lock className="h-10 w-10 text-amber-500 mb-3" />
-        <h2 className="text-base font-bold text-white mb-2">{dict.auth.loginRequired}</h2>
+        <h2 className="text-base font-bold text-slate-900 mb-2">{dict.auth.loginRequired}</h2>
         <Link
           href="/dang-nhap"
-          className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-500 transition"
+          className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-800 transition"
         >
           {dict.auth.loginButton}
         </Link>
@@ -486,7 +487,7 @@ function DashboardContent() {
   const unreadNotificationsCount = notifications.filter((n) => !n.is_read).length;
 
   return (
-    <div className="flex h-screen bg-slate-100 text-slate-900 overflow-hidden">
+    <div className="flex h-screen bg-canvas text-slate-900 overflow-hidden">
       <AdminSidebar
         dict={dict}
         admin={admin}
@@ -523,7 +524,7 @@ function DashboardContent() {
           onSelectOrder={(ord) => setPrintingOrder(ord)}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="flex-1 p-3 sm:p-5 overflow-y-auto">
           {activeTab === "orders" && (
             <OrdersTable
               dict={dict}
@@ -576,14 +577,14 @@ function DashboardContent() {
                 {!managingAsSeller() && <option value="brands">{dict.fitment.tabBrands}</option>}
                 {!managingAsSeller() && <option value="maintenance">{dict.fitment.tabMaintenance}</option>}
               </select>
-              <div className="hidden sm:flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+              <div className="hidden sm:flex flex-wrap items-center bg-white px-2 shadow-sm">
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("fitment")}
-                  className={`shrink-0 px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+                  className={`shrink-0 border-b-2 px-4 py-3.5 text-sm transition cursor-pointer ${
                     vehicleSubTab === "fitment"
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
+                      ? "border-sky-600 text-sky-700"
+                      : "border-transparent text-slate-700 hover:text-sky-700"
                   }`}
                 >
                   {dict.fitment.tabFitment}
@@ -591,10 +592,10 @@ function DashboardContent() {
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("vehicles")}
-                  className={`shrink-0 px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+                  className={`shrink-0 border-b-2 px-4 py-3.5 text-sm transition cursor-pointer ${
                     vehicleSubTab === "vehicles"
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
+                      ? "border-sky-600 text-sky-700"
+                      : "border-transparent text-slate-700 hover:text-sky-700"
                   }`}
                 >
                   {dict.fitment.tabVehicles}
@@ -603,10 +604,10 @@ function DashboardContent() {
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("brands")}
-                  className={`shrink-0 px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+                  className={`shrink-0 border-b-2 px-4 py-3.5 text-sm transition cursor-pointer ${
                     vehicleSubTab === "brands"
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
+                      ? "border-sky-600 text-sky-700"
+                      : "border-transparent text-slate-700 hover:text-sky-700"
                   }`}
                 >
                   {dict.fitment.tabBrands}
@@ -616,10 +617,10 @@ function DashboardContent() {
                 <button
                   type="button"
                   onClick={() => handleSubTabChange("maintenance")}
-                  className={`shrink-0 px-4 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+                  className={`shrink-0 border-b-2 px-4 py-3.5 text-sm transition cursor-pointer ${
                     vehicleSubTab === "maintenance"
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200"
+                      ? "border-sky-600 text-sky-700"
+                      : "border-transparent text-slate-700 hover:text-sky-700"
                   }`}
                 >
                   {dict.fitment.tabMaintenance}

@@ -138,7 +138,7 @@ export default function DateRangeFilter({
           ))}
         </select>
       </label>
-      <div className="hidden sm:flex flex-wrap max-w-full items-center bg-white border border-slate-200 rounded-lg p-0.5 text-xs">
+      <div className="hidden sm:flex flex-wrap max-w-full items-center bg-white shadow-sm rounded-lg p-0.5 text-xs">
         <Calendar className="h-3.5 w-3.5 text-slate-400 mx-2 shrink-0" />
         {presets.map((p) => (
           <button
@@ -153,7 +153,7 @@ export default function DateRangeFilter({
             }
             className={`shrink-0 whitespace-nowrap px-2.5 py-1 min-h-[32px] rounded-md text-xs font-semibold transition cursor-pointer ${
               value.preset === p.key
-                ? "bg-slate-900 text-white"
+                ? "bg-sky-600 text-white"
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >

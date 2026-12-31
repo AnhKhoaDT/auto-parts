@@ -2,19 +2,10 @@
 
 import { ShopNotices } from "@/features/compliance/ShopCompliance";
 import { complianceRequest, FeeState } from "@/features/compliance/api";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  AlertCircle,
-  Clock,
-  ExternalLink,
-  Loader2,
-  Package,
-  Percent,
-  RefreshCw,
-  ShoppingBag,
-  Tag,
-  TrendingUp,
-} from "lucide-react";
+import { AlertCircle, ExternalLink, Loader2, Percent, RefreshCw } from "lucide-react";
+import { adminWarrantyApi } from "@/lib/api";
 import type { getDictionary } from "@/lib/i18n";
 import {
   formatVnd,
@@ -53,6 +44,7 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
   const [orders, setOrders] = useState<SellerOrder[]>([]);
   const [summary, setSummary] = useState<SellerOrderSummary>({ total: 0, pending: 0, revenue: 0, commission: 0 });
   const [products, setProducts] = useState<SellerProduct[]>([]);
+  const [todo, setTodo] = useState({ unpaid: 0, shipping: 0, claims: 0 });
   const [coupons, setCoupons] = useState<SellerCoupon[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -66,16 +58,21 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const [meRes, ordersRes, productsRes, couponsRes, summaryRes] = await Promise.all([
+      const count = (status: string) => sellerPortalApi.listOrders({ status, limit: 1 }).then((res) => res.total);
+      const [meRes, ordersRes, productsRes, couponsRes, summaryRes, unpaid, shipping, claims] = await Promise.all([
         sellerPortalApi.getMe(),
         sellerPortalApi.listOrders({ limit: 5 }),
         sellerPortalApi.listProducts(),
         sellerPortalApi.listCoupons(),
         sellerPortalApi.orderSummary(),
+        count("CHO_THANH_TOAN"),
+        count("DANG_GIAO_2H"),
+        adminWarrantyApi.listClaims({ status: "PENDING_APPROVAL" }).then((res) => res.claims?.length ?? 0),
       ]);
       setProfile(meRes);
       setOrders(ordersRes.items || []);
       setSummary(summaryRes);
+      setTodo({ unpaid, shipping, claims });
       setProducts(productsRes.items || []);
       setCoupons(couponsRes.items || []);
     } catch (err) {
@@ -98,16 +95,16 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
       totalOrders: summary.total,
       pendingOrders: summary.pending,
       activeProducts,
+      outOfStock: products.filter((product) => product.is_active && product.stock_quantity <= 0).length,
       activeCoupons,
     };
   }, [summary, products, coupons]);
 
-  const recentOrders = orders;
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[280px] flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-8 text-slate-600">
-        <Loader2 className="h-6 w-6 animate-spin text-amber-500" />
+      <div className="flex min-h-[280px] flex-col items-center justify-center gap-3 rounded-xl shadow-sm bg-white p-8 text-slate-600">
+        <Loader2 className="h-6 w-6 animate-spin text-sky-600" />
         <p className="text-sm font-medium">{t.loading}</p>
       </div>
     );
@@ -128,7 +125,7 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
         <button
           type="button"
           onClick={() => void loadDashboard()}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-800"
         >
           <RefreshCw className="h-4 w-4" />
           {t.retry}
@@ -136,6 +133,21 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
       </div>
     );
   }
+
+  const todoItems = [
+    { label: t.dashboard.todoUnpaid, value: todo.unpaid, href: "/?tab=seller-orders&status=CHO_THANH_TOAN" },
+    { label: t.dashboard.kpiPending, value: metrics.pendingOrders, href: "/?tab=seller-orders&status=DANG_XU_LY" },
+    { label: t.dashboard.todoShipping, value: todo.shipping, href: "/?tab=seller-orders&status=DANG_GIAO_2H" },
+    { label: t.dashboard.todoClaims, value: todo.claims, href: "/?tab=warranty" },
+    { label: t.dashboard.todoOutOfStock, value: metrics.outOfStock, href: "/?tab=inventory" },
+  ];
+  const salesItems = [
+    { label: t.dashboard.kpiRevenue, value: formatVnd(metrics.revenue) },
+    { label: t.dashboard.kpiCommission, value: formatVnd(metrics.commission) },
+    { label: t.dashboard.kpiOrders, value: metrics.totalOrders },
+    { label: t.dashboard.kpiProducts, value: metrics.activeProducts },
+    { label: t.dashboard.kpiCoupons, value: metrics.activeCoupons },
+  ];
 
   const webBaseUrl = process.env.NEXT_PUBLIC_WEB_URL || "http://localhost:3000";
   const publicShopUrl = `${webBaseUrl}/shop/${profile.slug}`;
@@ -145,10 +157,10 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
   );
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-4">
+      <header className="flex flex-col gap-4 rounded-xl shadow-sm bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          <h1 className="text-lg font-bold text-slate-900">
             {profile.shop_name}
           </h1>
           <p className="text-sm text-slate-600">{t.dashboard.subtitle}</p>
@@ -162,110 +174,46 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
           href={publicShopUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg border border-sky-600 bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-800"
         >
           <span>{t.viewPublicShop}</span>
-          <ExternalLink className="h-4 w-4 text-amber-400" />
+          <ExternalLink className="h-4 w-4" />
         </a>
       </header>
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-900 bg-slate-900 p-5 text-white sm:col-span-2 lg:col-span-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-300">
-              {t.dashboard.kpiRevenue}
-            </span>
-            <TrendingUp className="h-5 w-5 text-amber-400" />
-          </div>
-          <p className="mt-3 text-2xl font-bold tabular-nums tracking-tight sm:text-3xl">
-            {formatVnd(metrics.revenue)}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              {t.dashboard.kpiCommission}
-            </span>
-            <Percent className="h-5 w-5 text-amber-500" />
-          </div>
-          <p className="mt-3 text-2xl font-bold tabular-nums text-slate-900">
-            {formatVnd(metrics.commission)}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              {t.dashboard.kpiOrders}
-            </span>
-            <ShoppingBag className="h-5 w-5 text-slate-700" />
-          </div>
-          <p className="mt-3 text-2xl font-bold tabular-nums text-slate-900">
-            {metrics.totalOrders}
-          </p>
+      <section className="bg-white p-5 shadow-sm">
+        <h2 className="text-base font-bold text-slate-900">{t.dashboard.todoTitle}</h2>
+        <div className="mt-3 grid grid-cols-2 gap-y-2 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-slate-200">
+          {todoItems.map((entry) => (
+            <Link key={entry.label} href={entry.href} className="px-2 py-3 text-center hover:bg-slate-50">
+              <span className="block text-xl tabular-nums text-sky-700">{entry.value}</span>
+              <span className="mt-1 block text-sm text-slate-700">{entry.label}</span>
+            </Link>
+          ))}
         </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4">
-          <div>
-            <p className="text-xs font-medium text-slate-500">
-              {t.dashboard.kpiPending}
-            </p>
-            <p
-              className={`mt-1 text-2xl font-bold tabular-nums ${
-                metrics.pendingOrders > 0 ? "text-amber-600" : "text-slate-900"
-              }`}
-            >
-              {metrics.pendingOrders}
-            </p>
-          </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-            <Clock className="h-5 w-5" />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4">
-          <div>
-            <p className="text-xs font-medium text-slate-500">
-              {t.dashboard.kpiProducts}
-            </p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
-              {metrics.activeProducts}
-            </p>
-          </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
-            <Package className="h-5 w-5" />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4">
-          <div>
-            <p className="text-xs font-medium text-slate-500">
-              {t.dashboard.kpiCoupons}
-            </p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">
-              {metrics.activeCoupons}
-            </p>
-          </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
-            <Tag className="h-5 w-5" />
-          </div>
-        </div>
+      <section className="bg-white p-5 shadow-sm">
+        <h2 className="text-base font-bold text-slate-900">{t.dashboard.salesTitle}</h2>
+        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-5">
+          {salesItems.map((entry) => (
+            <div key={entry.label}>
+              <dt className="text-xs text-slate-500">{entry.label}</dt>
+              <dd className="mt-1 text-xl tabular-nums text-slate-900">{entry.value}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <section className="overflow-hidden rounded-xl shadow-sm bg-white">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <h2 className="text-base font-bold text-slate-900">
             {t.dashboard.recentOrders}
           </h2>
-          <span className="text-xs font-medium text-slate-500 tabular-nums">
-            {recentOrders.length} / {orders.length}
-          </span>
+          <Link href="/?tab=seller-orders" className="text-sm text-sky-700 hover:underline">{t.dashboard.viewAll}</Link>
         </div>
 
-        {recentOrders.length === 0 ? (
+        {orders.length === 0 ? (
           <div className="px-5 py-10 text-center text-sm text-slate-500">
             {t.dashboard.noOrders}
           </div>
@@ -273,7 +221,7 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600">
                   <th className="px-5 py-3">{t.orders.colCode}</th>
                   <th className="px-5 py-3">{t.orders.colCustomer}</th>
                   <th className="px-5 py-3 text-right">{t.orders.colTotal}</th>
@@ -282,7 +230,7 @@ export default function SellerDashboardTab({ dict }: SellerDashboardTabProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {recentOrders.map((order) => {
+                {orders.map((order) => {
                   const statusClass =
                     ORDER_STATUS_STYLES[order.status] ||
                     "bg-slate-100 text-slate-700 border-slate-200";

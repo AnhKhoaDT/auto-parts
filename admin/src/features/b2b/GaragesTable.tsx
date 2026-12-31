@@ -98,12 +98,12 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             <span>{b.addGarage}</span>
           </button>
-          <div className="flex flex-wrap items-center gap-1 bg-white p-1 rounded-lg border border-slate-200">
+          <div className="flex flex-wrap items-center gap-1 bg-white p-1 rounded-lg shadow-sm">
             {[
               { key: "ALL", label: b.allGarages },
               { key: "ACTIVE", label: b.active },
@@ -126,28 +126,28 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
       </div>
 
       <dl className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-lg border border-slate-200">
+        <div className="bg-white p-5 rounded-lg shadow-sm">
           <dt className="text-xs font-bold text-slate-400 mb-1">{b.totalGaragesLabel}</dt>
           <dd className="text-2xl font-black text-slate-900 tabular-nums">{data?.totalGarages ?? 0}</dd>
           <span className="text-[11px] text-emerald-700 font-bold">
             {data?.activeGarages ?? 0} {b.activeGaragesNote}
           </span>
         </div>
-        <div className="bg-white p-5 rounded-lg border border-slate-200">
+        <div className="bg-white p-5 rounded-lg shadow-sm">
           <dt className="text-xs font-bold text-slate-400 mb-1">{b.creditLimit}</dt>
           <dd className="text-2xl font-black text-slate-900 tabular-nums">{formatVnd(totalCredit)}</dd>
           <span className="text-[11px] text-slate-500">
             {b.creditGuaranteeNote.replace("{n}", String(data?.totalGarages ?? 0))}
           </span>
         </div>
-        <div className="bg-white p-5 rounded-lg border border-slate-200">
+        <div className="bg-white p-5 rounded-lg shadow-sm">
           <dt className="text-xs font-bold text-slate-400 mb-1">{b.outstanding}</dt>
           <dd className="text-2xl font-black text-amber-700 tabular-nums">{formatVnd(totalDebt)}</dd>
           <span className="text-[11px] text-slate-500">{b.debtSafeNote.replace("{p}", String(debtShare))}</span>
         </div>
       </dl>
 
-      <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-3">
+      <div className="bg-white p-3.5 rounded-lg shadow-sm space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-1 max-w-md bg-slate-50 border border-slate-300 focus-within:border-sky-600 rounded-lg px-3 min-h-[40px] transition">
             <Search className="h-4 w-4 text-slate-400 shrink-0" />
@@ -198,7 +198,7 @@ export default function GaragesTable({ dict }: GaragesTableProps) {
         </div>
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-lg shadow-sm bg-white overflow-hidden">
         <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold text-slate-700">{b.listTitle}</span>
           <button

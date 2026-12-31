@@ -6,7 +6,7 @@ import { getDictionary } from "@/lib/i18n";
 import { ModalOverlay } from "@/components/ui/ModalOverlay";
 import OtpField from "./OtpField";
 
-const primary = "h-11 w-full rounded-lg bg-slate-900 px-4 text-sm font-bold text-white disabled:opacity-50";
+const primary = "h-11 w-full rounded-lg bg-sky-600 px-4 text-sm font-bold text-white disabled:opacity-50";
 const secondary = "h-11 w-full text-sm font-medium text-slate-600 hover:text-slate-900 disabled:opacity-50";
 
 // PhoneVerifyDialog activates the seller account by phone; it cannot be skipped, only signed out of.
@@ -60,7 +60,7 @@ export default function PhoneVerifyDialog({ onSignOut, onVerified }: { onSignOut
 
   return (
     <ModalOverlay onClose={() => {}} dismissOnBackdrop={false} className="z-[200] bg-slate-950/90">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl shadow-sm bg-white p-5">
         <div>
           <h2 className="text-base font-bold text-slate-900">{t.title}</h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">{t.hint}</p>

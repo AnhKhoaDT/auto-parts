@@ -281,7 +281,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
           </div>
           <button
             type="submit"
-            className="min-h-[40px] px-3.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+            className="min-h-[40px] px-3.5 rounded-lg bg-sky-600 text-white text-xs font-semibold cursor-pointer"
           >
             <Search className="h-3.5 w-3.5" />
           </button>
@@ -295,7 +295,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
           onClick={() => { setSubTab("claims"); localStorage.setItem("warranty_manager_tab", "claims"); }}
           className={`shrink-0 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
             subTab === "claims"
-              ? "bg-slate-900 text-white"
+              ? "bg-sky-600 text-white"
               : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
           }`}
         >
@@ -306,7 +306,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
           onClick={() => { setSubTab("warranties"); localStorage.setItem("warranty_manager_tab", "warranties"); }}
           className={`shrink-0 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
             subTab === "warranties"
-              ? "bg-slate-900 text-white"
+              ? "bg-sky-600 text-white"
               : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
           }`}
         >
@@ -336,7 +336,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Left: warranty list */}
-            <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="lg:col-span-5 bg-white shadow-sm rounded-lg overflow-hidden">
               {loading ? (
                 <div className="p-10 text-center">
                   <Loader2 className="h-6 w-6 animate-spin text-sky-700 mx-auto" />
@@ -399,7 +399,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
             </div>
 
             {/* Right: detail panel */}
-            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+            <div className="lg:col-span-7 bg-white shadow-sm rounded-lg p-6 space-y-5">
               {!selectedWarranty ? (
                 <p className="text-xs text-slate-500 text-center py-12">{rma.selectPrompt}</p>
               ) : (
@@ -601,7 +601,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Claims List */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="lg:col-span-5 bg-white shadow-sm rounded-lg overflow-hidden">
           {loading ? (
             <div className="p-10 text-center">
               <Loader2 className="h-6 w-6 animate-spin text-sky-700 mx-auto" />
@@ -654,7 +654,7 @@ export default function WarrantyClaimsManager({ dict }: WarrantyClaimsManagerPro
         </div>
 
         {/* Right: Detail & State Machine Actions */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+        <div className="lg:col-span-7 bg-white shadow-sm rounded-lg p-6 space-y-5">
           {!selected ? (
             <p className="text-xs text-slate-500 text-center py-12">{rma.selectPrompt}</p>
           ) : (

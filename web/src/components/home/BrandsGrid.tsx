@@ -6,52 +6,33 @@ interface BrandsGridProps {
   dict: ReturnType<typeof getDictionary>;
 }
 
-// BrandsGrid renders authorized OEM manufacturer badges in a crisp, light grid.
+const BRANDS = [
+  { name: "DENSO", key: "denso" },
+  { name: "AISIN", key: "aisin" },
+  { name: "KYB", key: "kyb" },
+  { name: "555 SANKEI", key: "sankei" },
+  { name: "BOSCH", key: "bosch" },
+  { name: "BREMBO", key: "brembo" },
+  { name: "TOKICO", key: "tokico" },
+  { name: "GATES", key: "gates" },
+] as const;
+
+// BrandsGrid renders authorized OEM manufacturers as one flat bordered strip.
 export default function BrandsGrid({ dict }: BrandsGridProps) {
   return (
-    <section className="border-t border-slate-200 pt-8">
-      <div className="mb-5">
-        <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-          {dict.brands.title}
-        </h2>
+    <section className="bg-white shadow-sm">
+      <div className="px-4 py-3">
+        <h2 className="text-base text-slate-600">{dict.brands.title}</h2>
         <p className="text-xs text-slate-500">{dict.brands.subtitle}</p>
       </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-left hover:border-sky-400 hover:shadow-xs transition">
-          <span className="text-sm font-black text-slate-900 block mb-1">DENSO</span>
-          <p className="text-[10px] text-slate-500 leading-tight">{dict.brands.denso}</p>
-        </div>
-        <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-left hover:border-sky-400 hover:shadow-xs transition">
-          <span className="text-sm font-black text-slate-900 block mb-1">AISIN</span>
-          <p className="text-[10px] text-slate-500 leading-tight">{dict.brands.aisin}</p>
-        </div>
-        <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-left hover:border-sky-400 hover:shadow-xs transition">
-          <span className="text-sm font-black text-slate-900 block mb-1">KYB</span>
-          <p className="text-[10px] text-slate-500 leading-tight">{dict.brands.kyb}</p>
-        </div>
-        <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-left hover:border-sky-400 hover:shadow-xs transition">
-          <span className="text-sm font-black text-slate-900 block mb-1">555 SANKEI</span>
-          <p className="text-[10px] text-slate-500 leading-tight">{dict.brands.sankei}</p>
-        </div>
-        <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-left hover:border-sky-400 hover:shadow-xs transition">
-          <span className="text-sm font-black text-slate-900 block mb-1">BOSCH</span>
-          <p className="text-[10px] text-slate-500 leading-tight">{dict.brands.bosch}</p>
-        </div>
-        <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-left hover:border-sky-400 hover:shadow-xs transition">
-          <span className="text-sm font-black text-slate-900 block mb-1">BREMBO</span>
-          <p className="text-[10px] text-slate-500 leading-tight">{dict.brands.brembo}</p>
-        </div>
-        <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-left hover:border-sky-400 hover:shadow-xs transition">
-          <span className="text-sm font-black text-slate-900 block mb-1">TOKICO</span>
-          <p className="text-[10px] text-slate-500 leading-tight">{dict.brands.tokico}</p>
-        </div>
-        <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-left hover:border-sky-400 hover:shadow-xs transition">
-          <span className="text-sm font-black text-slate-900 block mb-1">GATES</span>
-          <p className="text-[10px] text-slate-500 leading-tight">{dict.brands.gates}</p>
-        </div>
+      <div className="grid grid-cols-2 border-l border-t border-slate-100 sm:grid-cols-4">
+        {BRANDS.map((b) => (
+          <div key={b.key} className="border-b border-r border-slate-100 px-3 py-4 text-center">
+            <span className="block text-base font-black text-brand-navy">{b.name}</span>
+            <span className="text-xs text-slate-500">{dict.brands[b.key]}</span>
+          </div>
+        ))}
       </div>
     </section>
   );
 }
-

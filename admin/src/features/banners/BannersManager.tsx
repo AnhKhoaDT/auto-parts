@@ -165,7 +165,7 @@ export default function BannersManager({ dict }: BannersManagerProps) {
         </div>
         <button
           onClick={handleOpenCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shadow-xs shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-800 rounded-lg transition shadow-xs shrink-0 cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           {dict.banners.addBanner}
@@ -196,7 +196,7 @@ export default function BannersManager({ dict }: BannersManagerProps) {
       </div>
 
       {/* Banners Content: Responsive Table on Desktop + Adaptive Cards on Mobile */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className="bg-white shadow-sm rounded-lg overflow-hidden">
         {/* Mobile View (< 640px) */}
         <div className="block sm:hidden divide-y divide-slate-100">
           {isLoading ? (
@@ -483,7 +483,7 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                 <div className="text-[11px] font-bold uppercase text-slate-400 mb-2">
                   {dict.banners.preview}
                 </div>
-                <div className="p-5 rounded-lg bg-slate-900 text-white">
+                <div className="p-5 rounded-lg bg-sky-600 text-white">
                   {formBadge && (
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium bg-emerald-950/80 text-emerald-400 border border-emerald-500/30 mb-3">
                       <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -511,7 +511,7 @@ export default function BannersManager({ dict }: BannersManagerProps) {
                 <button
                   type="submit"
                   disabled={isPending || !formTitle.trim()}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-lg transition cursor-pointer shadow-xs"
+                  className="px-5 py-2 bg-sky-600 hover:bg-sky-800 disabled:opacity-50 text-white font-bold rounded-lg transition cursor-pointer shadow-xs"
                 >
                   {dict.banners.save}
                 </button>

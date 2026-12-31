@@ -54,7 +54,7 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
 
   return (
     <>
-    <form onSubmit={handleSave} className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-6">
+    <form onSubmit={handleSave} className="bg-white rounded-xl shadow-sm p-5 sm:p-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
         <div>
           <h2 className="text-base sm:text-lg font-black text-slate-900">{dict.hoSoPage.tabProfile}</h2>
@@ -153,7 +153,7 @@ export default function UserProfileTab({ dict, user }: UserProfileTabProps) {
       <div className="pt-2 flex justify-end">
         <button
           type="submit"
-          className="min-h-[44px] px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-sm"
+          className="min-h-[44px] px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shadow-sm"
         >
           {dict.hoSoPage.saveProfile}
         </button>

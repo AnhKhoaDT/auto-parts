@@ -36,7 +36,7 @@ export default function WholesaleQuotePage() {
   }, [fetchUser]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-canvas">
       <Header
         dict={dict}
         user={user}
@@ -51,7 +51,7 @@ export default function WholesaleQuotePage() {
         setSearchCategory={setSearchCategory}
       />
 
-      <main className="flex-1 mx-auto w-full max-w-[1280px] px-4 sm:px-8 xl:px-12 py-6 sm:py-10 md:pb-12">
+      <main className="flex-1 mx-auto w-full max-w-page px-3 sm:px-5 py-6 sm:py-10 md:pb-12">
         <nav aria-label="Breadcrumb" className="crumbs mb-5">
           <Link href="/" className="hover:text-sky-600 transition">
             {qdict.breadcrumbHome}
@@ -81,12 +81,12 @@ export default function WholesaleQuotePage() {
         {featureEnabled ? (
           <FastQuoteForm dict={dict} />
         ) : (
-          <div className="bg-white border border-slate-200 rounded-xl p-8 max-w-lg space-y-3">
+          <div className="bg-white shadow-sm rounded-xl p-8 max-w-lg space-y-3">
             <h2 className="text-base font-bold text-slate-900">{qdict.featureDisabledTitle}</h2>
             <p className="text-sm text-slate-600">{qdict.featureDisabledDesc}</p>
             <Link
               href="/"
-              className="min-h-[40px] px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium inline-flex items-center transition"
+              className="min-h-[40px] px-4 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-sm font-medium inline-flex items-center transition"
             >
               {qdict.backHome}
             </Link>

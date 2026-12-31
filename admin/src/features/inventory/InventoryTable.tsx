@@ -333,7 +333,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shadow-xs cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             <span>{dict.inventory.addPart}</span>
@@ -350,7 +350,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-white p-3.5 rounded-lg border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-white p-3.5 rounded-lg shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 min-w-0 lg:min-w-[320px] max-w-md">
           <div className="flex items-center gap-2 flex-1 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
             <Search className="h-4 w-4 text-slate-400 shrink-0" />
@@ -364,7 +364,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
           </div>
           <button
             type="submit"
-            className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition cursor-pointer"
           >
             {dict.audit.searchBtn}
           </button>
@@ -439,7 +439,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
       <ModerationQueue onDecided={() => loadProducts(page)} />
 
       {/* Paginated Inventory Table */}
-      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden shadow-xs">
+      <div className="rounded-lg shadow-sm bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">
@@ -670,7 +670,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 <select
                   value={formCategoryId}
                   onChange={(e) => setFormCategoryId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white"
+                  className="w-full rounded-lg shadow-sm px-3 py-2 bg-white"
                 >
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -684,7 +684,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
                 <select
                   value={formBrandId}
                   onChange={(e) => setFormBrandId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white"
+                  className="w-full rounded-lg shadow-sm px-3 py-2 bg-white"
                 >
                   {brands.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -886,7 +886,7 @@ export default function InventoryTable({ dict }: InventoryTableProps) {
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>{dict.inventory.saveBtn}</span>

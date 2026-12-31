@@ -97,6 +97,8 @@
     }
   },
   "hero": {
+    "prevSlide": "Previous banner",
+    "nextSlide": "Next banner",
     "badge": "100% Verified OEM Fitment & E-Warranty",
     "title": "Lookup Auto Parts by VIN & Technical Number",
     "subtitle": "Accurately search spare parts by Make, Model, OEM part number, or instant camera VIN scan.",
@@ -225,6 +227,7 @@
     "featureDisabledDesc": "B2B wholesale quote requests are currently disabled. Please contact our hotline for assistance."
   },
   "featured": {
+    "viewMore": "See more",
     "title": "Recommended Spare Parts for Popular Cars",
     "subtitle": "Guaranteed 100% fitment accuracy, 12 - 24 months official warranty",
     "addToCart": "Add to Cart",
@@ -477,6 +480,7 @@
     "quoteReplyLabel": "Reply from KV:"
   },
   "productDetail": {
+    "specsTitle": "Product details",
     "breadcrumbHome": "Home",
     "breadcrumbCatalog": "Auto Parts",
     "oemNumber": "OEM Number",
@@ -560,6 +564,10 @@
     "specOrigin": "Origin"
   },
   "cart": {
+    "colProduct": "Product",
+    "colUnitPrice": "Unit price",
+    "colAmount": "Amount",
+    "colActions": "Actions",
     "title": "Shopping Cart & Vehicle Fitment Check",
     "decrease": "Decrease quantity",
     "increase": "Increase quantity",

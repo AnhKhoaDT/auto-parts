@@ -46,7 +46,7 @@ export default function ModerationQueue({ onDecided }: { onDecided: () => void }
       <h2 className="text-sm font-bold text-slate-900">{t.queueTitle.replace("{count}", String(items.length))}</h2>
       <ul className="space-y-2">
         {items.map((item) => (
-          <li key={item.id} className="flex flex-wrap items-start gap-3 rounded-lg border border-slate-200 bg-white p-3">
+          <li key={item.id} className="flex flex-wrap items-start gap-3 rounded-lg shadow-sm bg-white p-3">
             {item.image_url && (
               <a href={item.image_url} target="_blank" rel="noopener noreferrer">
                 <img src={item.image_url} alt={item.name} className="h-16 w-16 rounded-md object-cover" />

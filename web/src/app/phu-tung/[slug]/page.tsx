@@ -13,10 +13,8 @@ import {
   Car,
   Package,
   Truck,
-  QrCode,
   ShoppingCart,
   AlertTriangle,
-  PackageCheck,
   Info,
   Minus,
   Plus,
@@ -39,6 +37,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import PartTierComparison from "@/features/catalog/PartTierComparison";
+import CatalogProductCard, { PRODUCT_GRID } from "@/features/catalog/CatalogProductCard";
 import ProductStats from "@/features/review/ProductStats";
 import ProductReviews from "@/features/review/ProductReviews";
 
@@ -290,7 +289,7 @@ export default function ProductDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col">
+      <div className="min-h-screen bg-canvas flex flex-col">
         <Header
           dict={dict}
           user={user}
@@ -316,7 +315,7 @@ export default function ProductDetailPage() {
 
   if (!product) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col">
+      <div className="min-h-screen bg-canvas flex flex-col">
         <Header
           dict={dict}
           user={user}
@@ -335,7 +334,7 @@ export default function ProductDetailPage() {
             <AlertTriangle className="h-12 w-12 text-amber-500 mx-auto" />
             <h1 className="text-lg font-black text-slate-900">{pd.notFoundTitle}</h1>
             <p className="text-sm text-slate-500">{loadFailed ? pd.loadErrorDesc : pd.notFoundDesc}</p>
-            <Link href="/phu-tung" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition">
+            <Link href="/phu-tung" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 text-white text-xs font-bold hover:bg-sky-800 transition">
               {pd.backToCatalog}
             </Link>
           </div>
@@ -345,7 +344,7 @@ export default function ProductDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col">
+    <div className="min-h-screen bg-canvas text-slate-900 antialiased flex flex-col">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -391,8 +390,7 @@ export default function ProductDetailPage() {
         setSearchCategory={setSearchCategory}
       />
 
-      <main className="flex-1 mx-auto w-full max-w-[1560px] px-4 sm:px-8 xl:px-12 py-6">
-        {/* Breadcrumb */}
+      <main className="flex-1 mx-auto w-full max-w-page px-3 sm:px-5 py-6">
         <nav aria-label="Breadcrumb" className="crumbs mb-6">
           <Link href="/" className="hover:text-sky-600 transition">{pd.breadcrumbHome}</Link>
           <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
@@ -401,371 +399,296 @@ export default function ProductDetailPage() {
           <span className="font-semibold text-slate-900 truncate max-w-[200px] sm:max-w-md">{product.name}</span>
         </nav>
 
-        {/* Main 2-Column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 mb-10">
-          {/* LEFT: Product image placeholder + grade badge */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs flex flex-col items-center justify-center min-h-[320px] relative">
-              {/* Grade badge */}
-              <span className={`absolute top-4 left-4 px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider ${gradeColors(product.grade)}`}>
-                {gradeLabel(product.grade)}
-              </span>
-
-              {/* Product image / video media viewer */}
-              {activeMediaTab === "video" && product.video_url ? (() => {
-                const resolved = resolveVideoSource(product.video_url);
-                return (
-                  <div className="w-full aspect-square max-h-72 rounded-xl overflow-hidden bg-black mb-4 border border-slate-200 flex items-center justify-center">
-                    {resolved.kind === "embed" ? (
-                      <iframe
-                        src={resolved.src}
-                        title={product.name}
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                        className="w-full h-full"
-                      />
-                    ) : resolved.kind === "external" ? (
-                      <a
-                        href={resolved.src}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center gap-2 transition"
-                      >
-                        <Film className="h-4 w-4" />
-                        <span>{pd.openVideoExternal}</span>
-                      </a>
-                    ) : (
-                      <video
-                        src={resolved.src}
-                        controls
-                        playsInline
-                        className="w-full h-full object-contain"
-                      />
-                    )}
-                  </div>
-                );
-              })() : product.image_url ? (
-                <button
-                  type="button"
-                  onClick={() => setLightboxOpen(true)}
-                  className="w-full aspect-square max-h-72 rounded-xl overflow-hidden bg-slate-50 mb-4 border border-slate-100 flex items-center justify-center cursor-zoom-in hover:border-sky-300 transition"
-                >
-                  <img
-                    src={product.image_url}
-                    alt={product.name}
-                    className="w-full h-full object-contain"
-                  />
-                </button>
-              ) : (
-                <div className="w-40 h-40 rounded-xl bg-slate-100 flex items-center justify-center mb-4">
-                  <Package className="h-16 w-16 text-slate-300" />
-                </div>
-              )}
-
-              {product.video_url && (
-                <div className="flex items-center gap-1.5 mb-3">
-                  <button
-                    type="button"
-                    onClick={() => setActiveMediaTab("image")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
-                      activeMediaTab === "image"
-                        ? "bg-sky-700 text-white"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    <ImageIcon className="h-3.5 w-3.5" />
-                    <span>{pd.mediaImageTab}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveMediaTab("video")}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
-                      activeMediaTab === "video"
-                        ? "bg-sky-700 text-white"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    <Film className="h-3.5 w-3.5" />
-                    <span>{pd.mediaVideoTab}</span>
-                  </button>
-                </div>
-              )}
-
-              <div className="flex items-center gap-2 mt-2">
-                <span className="text-xs font-mono bg-slate-100 px-3 py-1 rounded-lg text-slate-700 font-bold">
-                  OEM: {product.oem_number}
-                </span>
-              </div>
-            </div>
-
-            {/* Trust Signals */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
-              <div className="flex items-center gap-3 text-xs text-slate-700">
-                <ShieldCheck className="h-5 w-5 text-sky-600 shrink-0" />
-                <span>{pd.trustQr}</span>
-              </div>
-              <div className="flex items-center gap-3 text-xs text-slate-700">
-                <Truck className="h-5 w-5 text-emerald-600 shrink-0" />
-                <span>{pd.trustShipping}</span>
-              </div>
-              <div className="flex items-center gap-3 text-xs text-slate-700">
-                <QrCode className="h-5 w-5 text-sky-600 shrink-0" />
-                <span>{pd.trustWarranty.replace("{months}", String(product.warranty_months))}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* RIGHT: Product detail + purchase */}
-          <div className="lg:col-span-3 space-y-5">
-            {/* Title & Specs */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 leading-tight mb-1">
-                {product.name}
-              </h1>
-              <div className="mb-2">
-                <ProductStats rating={product.rating_avg} count={product.rating_count} sold={product.sold_count} />
-              </div>
-              <p className="text-xs text-slate-500 mb-4">
-                {product.brand_name}
-                {product.brand_country && ` · ${pd.madeIn.replace("{country}", product.brand_country)}`}
-              </p>
-
-              {/* Key specs grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5">
-                {[
-                  { label: pd.oemNumber, value: product.oem_number, mono: true },
-                  { label: pd.sku, value: product.sku, mono: true },
-                  { label: pd.brand, value: activeBrand },
-                  { label: pd.category, value: product.category_name },
-                  { label: pd.warrantyMonths, value: pd.warrantyMonthsValue.replace("{months}", String(activeWarranty)) },
-                  {
-                    label: pd.stockStatus,
-                    value: activeStock > 0
-                      ? pd.inStock.replace("{qty}", String(activeStock))
-                      : pd.outOfStock,
-                  },
-                ].map((spec) => (
-                  <div key={spec.label} className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                    <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-0.5">
-                      {spec.label}
-                    </span>
-                    <span className={`text-xs font-bold text-slate-900 ${spec.mono ? "font-mono break-all" : "break-words"}`}>
-                      {spec.value}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {selectedTier && (
-                <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800">
-                  <span>{pd.tierActiveLabel.replace("{name}", selectedTier.name)}</span>
-                </div>
-              )}
-
-              {/* Pricing */}
-              <div className="border-t border-slate-100 pt-5">
-                <div className="flex flex-wrap items-end gap-6">
-                  <div>
-                    <span className="block text-xs font-bold text-slate-500 mb-0.5">{pd.retailPrice}</span>
-                    <div className="flex items-baseline gap-2.5">
-                      <span className="text-2xl sm:text-3xl font-black text-sky-700">
-                        {formatVnd(activeRetailPrice)}
-                      </span>
-                      {activeOriginalPrice > activeRetailPrice && (
-                        <span className="text-sm text-slate-500 line-through">
-                          {formatVnd(activeOriginalPrice)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  {b2b && (
-                    <div>
-                      <span className="block text-xs font-bold text-slate-500 mb-0.5">
-                        {pd.wholesalePrice}
-                        <span className="text-amber-700 ml-1">({pd.wholesalePriceNote})</span>
-                      </span>
-                      <span className="text-lg font-black text-amber-700">
-                        {formatVnd(activeWholesalePrice)}
-                      </span>
-                    </div>
+        <div className="mb-4 grid gap-6 bg-white p-4 shadow-sm lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-8">
+          <div className="flex min-w-0 flex-col items-center">
+            {/* Product image / video media viewer */}
+            {activeMediaTab === "video" && product.video_url ? (() => {
+              const resolved = resolveVideoSource(product.video_url);
+              return (
+                <div className="w-full aspect-square rounded-xl overflow-hidden bg-black mb-4 border border-slate-200 flex items-center justify-center">
+                  {resolved.kind === "embed" ? (
+                    <iframe
+                      src={resolved.src}
+                      title={product.name}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      className="w-full h-full"
+                    />
+                  ) : resolved.kind === "external" ? (
+                    <a
+                      href={resolved.src}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold inline-flex items-center gap-2 transition"
+                    >
+                      <Film className="h-4 w-4" />
+                      <span>{pd.openVideoExternal}</span>
+                    </a>
+                  ) : (
+                    <video
+                      src={resolved.src}
+                      controls
+                      playsInline
+                      className="w-full h-full object-contain"
+                    />
                   )}
                 </div>
+              );
+            })() : product.image_url ? (
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                className="w-full aspect-square rounded-xl overflow-hidden bg-slate-50 mb-4 border border-slate-100 flex items-center justify-center cursor-zoom-in hover:border-sky-300 transition"
+              >
+                <img
+                  src={product.image_url}
+                  alt={product.name}
+                  className="w-full h-full object-contain"
+                />
+              </button>
+            ) : (
+              <div className="mb-4 flex aspect-square w-full items-center justify-center bg-slate-50">
+                <Package className="h-24 w-24 text-slate-300" />
               </div>
+            )}
 
-              {/* Inline Quantity Selector */}
-              <div className="mt-5 flex items-center gap-4">
-                <span className="text-xs font-bold text-slate-600 uppercase tracking-wide">
-                  {pd.quantityLabel}
-                </span>
-                <div className="inline-flex items-center border border-slate-200 rounded-xl bg-slate-50 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedQty((q) => Math.max(1, q - 1))}
-                    disabled={selectedQty <= 1}
-                    className="h-10 w-10 flex items-center justify-center text-slate-700 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed transition"
-                    aria-label="-"
-                  >
-                    <Minus className="h-4 w-4" />
-                  </button>
-                  <span className="w-12 text-center text-sm font-black text-slate-900 tabular-nums">
-                    {selectedQty}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSelectedQty((q) => Math.min(Math.max(1, product.stock_quantity), q + 1))
-                    }
-                    disabled={selectedQty >= Math.max(1, product.stock_quantity)}
-                    className="h-10 w-10 flex items-center justify-center text-slate-700 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed transition"
-                    aria-label="+"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* CTA Buttons */}
-              <div className="flex flex-col sm:flex-row gap-3 mt-4">
+            {product.video_url && (
+              <div className="flex items-center gap-1.5 mb-3">
                 <button
-                  id="kv-detail-add-cart-btn"
                   type="button"
-                  disabled={activeStock <= 0}
-                  onClick={() => handleConfirmModal(selectedQty)}
-                  title={cartQuantity > 0 ? pd.clickToChangeQty : pd.addToCart}
-                  className={`flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-xl text-sm font-black transition shadow-sm ${
-                    cartQuantity > 0
-                      ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                      : "bg-sky-600 hover:bg-sky-500 text-white"
+                  onClick={() => setActiveMediaTab("image")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                    activeMediaTab === "image"
+                      ? "bg-sky-700 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
-                  {cartQuantity > 0 ? (
-                    <>
-                      <CheckCircle2 className="h-5 w-5" />
-                      <span>{pd.alreadyInCart}</span>
-                    </>
-                  ) : (
-                    <>
-                      <ShoppingCart className="h-5 w-5" />
-                      <span>{pd.addToCart}</span>
-                    </>
-                  )}
+                  <ImageIcon className="h-3.5 w-3.5" />
+                  <span>{pd.mediaImageTab}</span>
                 </button>
-
                 <button
                   type="button"
-                  onClick={handleOrderNow}
-                  className="flex-1 min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-black transition shadow-sm"
+                  onClick={() => setActiveMediaTab("video")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                    activeMediaTab === "video"
+                      ? "bg-sky-700 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
                 >
-                  <PackageCheck className="h-5 w-5" />
-                  <span>{pd.orderNow}</span>
+                  <Film className="h-3.5 w-3.5" />
+                  <span>{pd.mediaVideoTab}</span>
                 </button>
-
               </div>
+            )}
+          </div>
 
-              {product.seller_name && product.seller_slug && (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                  <Link
-                    href={`/shop/${product.seller_slug}`}
-                    className="flex min-w-0 items-center gap-3 group"
-                  >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-amber-400">
-                      <Store className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-medium text-slate-500">
-                        {dict.storefrontSeller.soldBy}
-                      </p>
-                      <p className="truncate text-sm font-bold text-slate-900 group-hover:text-sky-700">
-                        {product.seller_name}
-                      </p>
-                    </div>
-                  </Link>
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/shop/${product.seller_slug}`}
-                      className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                    >
-                      {dict.storefrontSeller.viewShop}
-                    </Link>
-                    {product.seller_id && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!product.seller_id) return;
-                          try {
-                            const { conversation } = await multiChatApi.openSellerConversation(product.seller_id);
-                            router.push(`/tin-nhan?c=${conversation.id}`);
-                          } catch {
-                            toast.info(dict.sellerCoupons.chatLoginHint);
-                          }
-                        }}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-800"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        {dict.storefrontSeller.chatWithShop}
-                      </button>
-                    )}
-                  </div>
-                </div>
+          <div className="min-w-0">
+            <h1 className="mb-2 break-words text-xl leading-snug text-slate-900">
+              <span className={`mr-2 inline-block px-1.5 py-0.5 align-middle text-xs ${gradeColors(activeGrade)}`}>
+                {gradeLabel(activeGrade)}
+              </span>
+              {product.name}
+            </h1>
+            <ProductStats rating={product.rating_avg} count={product.rating_count} sold={product.sold_count} />
+
+            <div className="mt-4 bg-slate-50 px-4 py-4">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {activeOriginalPrice > activeRetailPrice && (
+                  <span className="text-base text-slate-500 line-through">{formatVnd(activeOriginalPrice)}</span>
+                )}
+                <span className="text-3xl font-bold tabular-nums text-sky-700">{formatVnd(activeRetailPrice)}</span>
+                {activeOriginalPrice > activeRetailPrice && (
+                  <span className="bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-800">
+                    -{Math.round((1 - activeRetailPrice / activeOriginalPrice) * 100)}%
+                  </span>
+                )}
+              </div>
+              {b2b && (
+                <p className="mt-2 text-sm text-amber-800">
+                  {pd.wholesalePrice} ({pd.wholesalePriceNote}): <strong>{formatVnd(activeWholesalePrice)}</strong>
+                </p>
               )}
             </div>
 
-            {/* FITMENT CHECKER WIDGET */}
-            <div className={`rounded-xl border p-5 shadow-xs ${
-              fitmentStatus === "compatible"
-                ? "bg-emerald-50/80 border-emerald-300"
-                : fitmentStatus === "incompatible"
-                ? "bg-red-50/80 border-red-300"
-                : "bg-sky-50/80 border-sky-200"
-            }`}>
-              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2 mb-3">
-                <Car className={`h-5 w-5 ${
-                  fitmentStatus === "compatible" ? "text-emerald-600" :
-                  fitmentStatus === "incompatible" ? "text-red-600" : "text-sky-600"
-                }`} />
-                <span>{pd.fitmentTitle}</span>
-              </h3>
-
-              {fitmentStatus === "compatible" && (
-                <div className="flex items-center gap-3">
-                  <CheckCircle2 className="h-7 w-7 text-emerald-600 shrink-0" />
-                  <div>
-                    <p className="text-sm font-black text-emerald-800">{pd.fitmentCompatible}</p>
-                    <p className="text-xs text-emerald-700 mt-0.5">{activeCarFilter}</p>
-                  </div>
-                </div>
-              )}
-
-              {fitmentStatus === "incompatible" && (
-                <div className="flex items-center gap-3">
-                  <XCircle className="h-7 w-7 text-red-600 shrink-0" />
-                  <div>
-                    <p className="text-sm font-black text-red-800">{pd.fitmentIncompatible}</p>
-                    <p className="text-xs text-red-700 mt-0.5">{activeCarFilter}</p>
-                    <Link href="/ho-so" className="inline-flex items-center gap-1 text-xs text-sky-600 font-bold mt-1.5 hover:underline">
-                      <Car className="h-3.5 w-3.5" /> {pd.fitmentAction}
+            <dl className="mt-5 space-y-4 px-4 text-sm">
+              <div className="grid gap-1 sm:grid-cols-[120px_minmax(0,1fr)] sm:gap-4">
+                <dt className="text-slate-500">{pd.fitmentTitle}</dt>
+                <dd>
+                  <span
+                    className={`flex items-start gap-1.5 ${
+                      fitmentStatus === "compatible"
+                        ? "text-emerald-700"
+                        : fitmentStatus === "incompatible"
+                        ? "text-red-700"
+                        : "text-slate-800"
+                    }`}
+                  >
+                    {fitmentStatus === "compatible" ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                    ) : fitmentStatus === "incompatible" ? (
+                      <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    ) : (
+                      <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                    )}
+                    <span>
+                      {fitmentStatus === "compatible"
+                        ? pd.fitmentCompatible
+                        : fitmentStatus === "incompatible"
+                        ? pd.fitmentIncompatible
+                        : pd.fitmentUnknown}
+                      {fitmentStatus !== "unknown" && ` (${activeCarFilter})`}
+                    </span>
+                  </span>
+                  {fitmentStatus !== "compatible" && (
+                    <Link href="/ho-so" className="mt-1 inline-flex items-center gap-1 text-sky-700 hover:underline">
+                      <Car className="h-4 w-4" /> {pd.fitmentAction}
                     </Link>
-                  </div>
+                  )}
+                </dd>
+              </div>
+              <div className="grid gap-1 sm:grid-cols-[120px_minmax(0,1fr)] sm:gap-4">
+                <dt className="text-slate-500">{pd.shippingTitle}</dt>
+                <dd className="flex items-start gap-1.5 text-slate-800">
+                  <Truck className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+                  {pd.trustShipping}
+                </dd>
+              </div>
+              <div className="grid gap-1 sm:grid-cols-[120px_minmax(0,1fr)] sm:gap-4">
+                <dt className="text-slate-500">{pd.warrantyMonths}</dt>
+                <dd className="flex items-start gap-1.5 text-slate-800">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+                  <span>
+                    {pd.trustWarranty.replace("{months}", String(activeWarranty))}. {pd.trustQr}
+                  </span>
+                </dd>
+              </div>
+              {selectedTier && (
+                <div className="grid gap-1 sm:grid-cols-[120px_minmax(0,1fr)] sm:gap-4">
+                  <dt className="text-slate-500">{pd.specGrade}</dt>
+                  <dd className="text-sky-700">{pd.tierActiveLabel.replace("{name}", selectedTier.name)}</dd>
                 </div>
               )}
+              <div className="grid gap-1 sm:grid-cols-[120px_minmax(0,1fr)] sm:gap-4 sm:items-center">
+                <dt className="text-slate-500">{pd.quantityLabel}</dt>
+                <dd className="flex flex-wrap items-center gap-4">
+                  <div className="inline-flex items-center border border-slate-200 bg-white">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedQty((q) => Math.max(1, q - 1))}
+                      disabled={selectedQty <= 1}
+                      className="h-10 w-10 flex items-center justify-center text-slate-700 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed transition"
+                      aria-label="-"
+                    >
+                      <Minus className="h-4 w-4" />
+                    </button>
+                    <span className="w-14 border-x border-slate-200 py-2 text-center text-sm text-slate-900 tabular-nums">
+                      {selectedQty}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedQty((q) => Math.min(Math.max(1, activeStock), q + 1))
+                      }
+                      disabled={selectedQty >= Math.max(1, activeStock)}
+                      className="h-10 w-10 flex items-center justify-center text-slate-700 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed transition"
+                      aria-label="+"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <span className="text-slate-500">
+                    {activeStock > 0 ? pd.inStock.replace("{qty}", String(activeStock)) : pd.outOfStock}
+                  </span>
+                </dd>
+              </div>
+            </dl>
 
-              {fitmentStatus === "unknown" && (
-                <div className="flex items-center gap-3">
-                  <Info className="h-7 w-7 text-sky-600 shrink-0" />
-                  <div>
-                    <p className="text-sm font-black text-sky-800">{pd.fitmentUnknown}</p>
-                    <Link href="/ho-so" className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition">
-                      <Car className="h-3.5 w-3.5" /> {pd.fitmentAction}
-                    </Link>
-                  </div>
-                </div>
-              )}
+            <div className="mt-6 flex gap-3 sm:px-4">
+              <button
+                id="kv-detail-add-cart-btn"
+                type="button"
+                disabled={activeStock <= 0}
+                onClick={() => handleConfirmModal(selectedQty)}
+                title={cartQuantity > 0 ? pd.clickToChangeQty : pd.addToCart}
+                className={`flex min-h-[48px] flex-1 items-center justify-center gap-2 border px-5 text-sm sm:flex-none ${
+                  cartQuantity > 0
+                    ? "border-emerald-600 bg-emerald-50 text-emerald-700"
+                    : "border-sky-600 bg-sky-50 text-sky-700 hover:bg-sky-100"
+                } disabled:cursor-not-allowed disabled:opacity-50`}
+              >
+                {cartQuantity > 0 ? (
+                  <>
+                    <CheckCircle2 className="h-5 w-5" />
+                    <span>{pd.alreadyInCart}</span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingCart className="h-5 w-5" />
+                    <span>{pd.addToCart}</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={activeStock <= 0}
+                onClick={handleOrderNow}
+                className="min-h-[48px] flex-1 bg-sky-600 px-8 text-sm text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+              >
+                <span>{pd.orderNow}</span>
+              </button>
             </div>
           </div>
         </div>
 
-        {/* OEM QUALITY TIER COMPARISON */}
-        <div className="mb-8">
+        {product.seller_name && product.seller_slug && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 bg-white p-4 shadow-sm sm:p-5">
+            <Link
+              href={`/shop/${product.seller_slug}`}
+              className="flex min-w-0 items-center gap-3 group"
+            >
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand-navy text-white">
+                <Store className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium text-slate-500">
+                  {dict.storefrontSeller.soldBy}
+                </p>
+                <p className="truncate text-sm font-bold text-slate-900 group-hover:text-sky-700">
+                  {product.seller_name}
+                </p>
+              </div>
+            </Link>
+            <div className="flex items-center gap-2">
+              <Link
+                href={`/shop/${product.seller_slug}`}
+                className="inline-flex min-h-[40px] items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              >
+                {dict.storefrontSeller.viewShop}
+              </Link>
+              {product.seller_id && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!product.seller_id) return;
+                    try {
+                      const { conversation } = await multiChatApi.openSellerConversation(product.seller_id);
+                      router.push(`/tin-nhan?c=${conversation.id}`);
+                    } catch {
+                      toast.info(dict.sellerCoupons.chatLoginHint);
+                    }
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-800"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  {dict.storefrontSeller.chatWithShop}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="mb-4">
           <PartTierComparison
             product={product}
             dict={dict}
@@ -780,9 +703,39 @@ export default function ProductDetailPage() {
           />
         </div>
 
-        {/* COMPATIBILITY TABLE */}
+        <section className="mb-4 bg-white p-4 shadow-sm">
+          <h2 className="bg-slate-50 px-4 py-3 text-base text-slate-900">{pd.specsTitle}</h2>
+          <dl className="space-y-3 px-4 py-5 text-sm">
+            {[
+              { label: pd.category, value: product.category_name },
+              { label: pd.brand, value: activeBrand },
+              { label: pd.oemNumber, value: product.oem_number },
+              { label: pd.sku, value: product.sku },
+              { label: pd.specGrade, value: gradeLabel(activeGrade) },
+              { label: pd.specOrigin, value: product.brand_country },
+            ].map(({ label, value }) => (
+              <div key={label} className="grid grid-cols-[120px_minmax(0,1fr)] gap-4">
+                <dt className="text-slate-500">{label}</dt>
+                <dd className="break-words text-slate-900">{value || "—"}</dd>
+              </div>
+            ))}
+          </dl>
+          <h2 className="bg-slate-50 px-4 py-3 text-base text-slate-900">{pd.descTitle}</h2>
+          <p className="whitespace-pre-line px-4 py-5 text-sm leading-relaxed text-slate-800">
+            {product.description || pd.descFallback}
+          </p>
+          <div className="space-y-2 border-t border-slate-100 px-4 pt-4 text-sm text-slate-600">
+            <p>
+              <strong className="text-slate-900">{pd.warrantyQrTitle}:</strong> {pd.warrantyQrDesc}
+            </p>
+            <p>
+              <strong className="text-slate-900">{pd.shippingTitle}:</strong> {pd.shippingDesc}
+            </p>
+          </div>
+        </section>
+
         {product.compatibilities && product.compatibilities.length > 0 && (
-          <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs mb-8">
+          <div className="bg-white rounded-xl shadow-sm p-5 sm:p-6 mb-8">
             <h2 className="text-base font-black text-slate-900 mb-4 flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-sky-600" />
               {pd.compatTableTitle}
@@ -826,76 +779,17 @@ export default function ProductDetailPage() {
           </div>
         )}
 
-        {/* DESCRIPTION + WARRANTY + SHIPPING */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-          {/* Description */}
-          <div className="md:col-span-2 bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-xs">
-            <h2 className="text-base font-black text-slate-900 mb-3 flex items-center gap-2">
-              <Info className="h-5 w-5 text-sky-600" />
-              {pd.descTitle}
-            </h2>
-            <p className="text-sm text-slate-700 leading-relaxed">
-              {product.description || pd.descFallback}
-            </p>
-
-            <dl className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-slate-100 pt-4">
-              {[
-                { label: pd.specGrade, value: gradeLabel(product.grade) },
-                { label: pd.specOem, value: product.oem_number },
-                { label: pd.specWarranty, value: dict.catalogPage.warranty.replace("{months}", String(product.warranty_months)) },
-                { label: pd.specOrigin, value: product.brand_country || "—" },
-              ].map(({ label, value }) => (
-                <div key={label} className="border-l-2 border-slate-200 pl-3">
-                  <dt className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{label}</dt>
-                  <dd className="text-xs font-black text-slate-900 mt-0.5 leading-tight">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-
-          {/* Warranty + Shipping */}
-          <div className="space-y-4">
-            <div className="bg-sky-50/70 rounded-xl border border-sky-200 p-4 shadow-xs">
-              <h3 className="text-xs font-black text-sky-900 flex items-center gap-2 mb-2">
-                <QrCode className="h-4 w-4" /> {pd.warrantyQrTitle}
-              </h3>
-              <p className="text-[11px] text-sky-800 leading-relaxed">{pd.warrantyQrDesc}</p>
-            </div>
-            <div className="bg-emerald-50/70 rounded-xl border border-emerald-200 p-4 shadow-xs">
-              <h3 className="text-xs font-black text-emerald-900 flex items-center gap-2 mb-2">
-                <Truck className="h-4 w-4" /> {pd.shippingTitle}
-              </h3>
-              <p className="text-[11px] text-emerald-800 leading-relaxed">{pd.shippingDesc}</p>
-            </div>
-          </div>
-        </div>
-
-        {/* RELATED PRODUCTS */}
-        {related.length > 0 && (
-          <div className="mb-10">
-            <h2 className="text-base font-black text-slate-900 mb-4">{pd.relatedTitle}</h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {related.map((p) => (
-                <Link
-                  key={p.id}
-                  href={`/phu-tung/${p.slug}`}
-                  className="bg-white rounded-lg border border-slate-200 p-4 hover:border-slate-400 transition group flex flex-col justify-between"
-                >
-                  <div>
-                    <span className="text-[10px] font-mono text-slate-500 block mb-1">{p.oem_number}</span>
-                    <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-snug mb-2 group-hover:text-sky-700 transition">
-                      {p.name}
-                    </h4>
-                  </div>
-                  <span className="text-sm font-black text-sky-700">
-                    {formatVnd(p.retail_price)}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
         <ProductReviews productId={product.id} />
+        {related.length > 0 && (
+          <section className="mt-6">
+            <h2 className="mb-2.5 text-base text-slate-600">{pd.relatedTitle}</h2>
+            <div className={PRODUCT_GRID}>
+              {related.map((p) => (
+                <CatalogProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
 
       <Footer dict={dict} />

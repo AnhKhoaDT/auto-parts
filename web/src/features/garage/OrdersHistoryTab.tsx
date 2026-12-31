@@ -43,7 +43,7 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
   };
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-6">
+    <div className="bg-white rounded-xl shadow-sm p-5 sm:p-6 space-y-6">
       <div className="pb-4 border-b border-slate-100">
         <h2 className="text-base sm:text-lg font-black text-slate-900">{dict.hoSoPage.tabOrders}</h2>
         <p className="text-xs text-slate-500 mt-0.5">
@@ -57,7 +57,7 @@ export default function OrdersHistoryTab({ dict, orders }: OrdersHistoryTabProps
           <p className="text-xs font-semibold text-slate-500">{dict.hoSoPage.noOrders}</p>
           <Link
             href="/phu-tung"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition"
           >
             <span>{dict.hoSoPage.shopNow}</span>
           </Link>

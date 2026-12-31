@@ -176,7 +176,14 @@ func TestRegisterWithExistingAccountNeedsItsPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := NewService(&fakeStore{existingHash: string(hash)}, nil)
-	in := RegisterSellerInput{AcceptTerms: true, FullName: "Nguyen Van A", Email: "a@example.com", Password: "wrong-password", Phone: "0901234567", ShopName: "Shop A", Address: "1 Test"}
+	in := RegisterSellerInput{AcceptTerms: true, FullName: "Nguyen Van A", Email: "a@example.com", Password: "wrong-password", Phone: "0901234567", ShopName: "Shop A", Address: "1 Test",
+		Verification: Verification{LegalType: "INDIVIDUAL", LegalName: "Nguyen Van A", IDNumber: "001099012345", TaxCode: "0312345678", Address: "1 Test"}}
+
+	noIdentity := in
+	noIdentity.Verification = Verification{}
+	if _, err := svc.Register(context.Background(), noIdentity); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("registration without identity: %v", err)
+	}
 
 	if _, err := svc.Register(context.Background(), in); !errors.Is(err, ErrEmailExists) {
 		t.Fatalf("wrong password must not open a shop, got %v", err)

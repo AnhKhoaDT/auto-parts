@@ -28,8 +28,8 @@ export default function SellerPortalHandoffPage() {
 
   return (
     <SellerShell breadcrumbs={[{ label: p.breadcrumb }]}>
-      <section className="mx-auto max-w-2xl overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <header className="bg-slate-900 p-6 text-white sm:p-8">
+      <section className="mx-auto max-w-2xl overflow-hidden rounded-xl shadow-sm bg-white">
+        <header className="bg-sky-600 p-6 text-white sm:p-8">
           <div className="flex items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-slate-950">
               <Store className="h-6 w-6" />
@@ -59,7 +59,7 @@ export default function SellerPortalHandoffPage() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <a
               href={ADMIN_PORTAL_URL}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-sky-600 px-5 text-sm font-semibold text-white transition hover:bg-sky-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
               {t.onboarding.goToPortal}
               <ExternalLink className="h-4 w-4" />

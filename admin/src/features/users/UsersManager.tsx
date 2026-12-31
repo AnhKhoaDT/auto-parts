@@ -264,7 +264,7 @@ export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) 
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition cursor-pointer self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition cursor-pointer self-start sm:self-auto"
           >
             <Plus className="h-4 w-4" />
             <span>{dict.users.createUser}</span>
@@ -301,7 +301,7 @@ export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) 
 
       {subTab === "OTPS" ? (
         <>
-          <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-3">
+          <div className="bg-white p-3.5 rounded-lg shadow-sm space-y-3">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <form
                 onSubmit={(e) => {
@@ -323,7 +323,7 @@ export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) 
                 </div>
                 <button
                   type="submit"
-                  className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition cursor-pointer"
                 >
                   {dict.audit.searchBtn}
                 </button>
@@ -353,7 +353,7 @@ export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) 
             />
           </div>
 
-          <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-lg shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -473,7 +473,7 @@ export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) 
         <>
 
       {/* Filters */}
-      <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-3">
+      <div className="bg-white p-3.5 rounded-lg shadow-sm space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 max-w-md">
             <div className="flex items-center gap-2 flex-1 bg-slate-50 border border-slate-300 focus-within:border-sky-600 rounded-lg px-3 py-2 transition">
@@ -488,7 +488,7 @@ export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) 
             </div>
             <button
               type="submit"
-              className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition cursor-pointer"
             >
               {dict.audit.searchBtn}
             </button>
@@ -547,7 +547,7 @@ export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) 
       </div>
 
       {/* Users Table */}
-      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-lg shadow-sm bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">
@@ -699,7 +699,7 @@ export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) 
                 navigator.clipboard.writeText(supportOtpModal.otp);
                 toast.success(dict.users.otpCopiedToast);
               }}
-              className="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Copy className="h-3.5 w-3.5" />
               <span>{dict.users.otpCopyBtn}</span>
@@ -811,7 +811,7 @@ export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) 
                 <button
                   type="submit"
                   disabled={saving}
-                  className="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Save className="h-4 w-4" />
                   <span>{dict.users.saveBtn}</span>
@@ -857,7 +857,7 @@ export default function UsersManager({ dict, smsAvailable }: UsersManagerProps) 
                 </button>
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+                  className="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold cursor-pointer"
                 >
                   {dict.users.saveBtn}
                 </button>

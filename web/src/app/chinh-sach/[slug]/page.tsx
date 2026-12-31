@@ -62,8 +62,8 @@ export default async function PolicyRoute({ params }: { params: Promise<{ slug: 
   const extra = page.list === "warranty_policies" ? (settings?.warranty_policies ?? []).filter((t) => t.trim()) : [];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      <header className="sticky top-0 z-10 bg-slate-900 px-4 sm:px-8 xl:px-12">
+    <div className="min-h-screen bg-canvas text-slate-900 flex flex-col">
+      <header className="sticky top-0 z-10 bg-sky-600 px-3 sm:px-5">
         <div className="mx-auto max-w-3xl flex items-center justify-between gap-4 text-sm">
           <Link href="/" className="min-h-[44px] flex items-center font-black text-white">
             {dict.brand.name}
@@ -101,7 +101,7 @@ export default async function PolicyRoute({ params }: { params: Promise<{ slug: 
         {page.cta && (
           <Link
             href={page.cta.href}
-            className="mt-7 inline-flex min-h-[44px] items-center rounded-lg bg-sky-600 px-5 text-sm font-bold text-white hover:bg-sky-500"
+            className="mt-7 inline-flex min-h-[44px] items-center rounded-lg bg-sky-600 px-5 text-sm font-bold text-white hover:bg-sky-800"
           >
             {page.cta.label}
           </Link>

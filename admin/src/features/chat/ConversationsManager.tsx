@@ -363,7 +363,7 @@ export default function ConversationsManager({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-[680px]">
         {/* Left: Conversation List */}
-        <div className="lg:col-span-4 bg-white rounded-lg border border-slate-200 flex flex-col overflow-hidden">
+        <div className="lg:col-span-4 bg-white rounded-lg shadow-sm flex flex-col overflow-hidden">
           <div className="p-3 border-b border-slate-100 space-y-2.5">
             <form onSubmit={handleSearchSubmit} className="flex gap-1.5">
               <div className="flex-1 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
@@ -470,7 +470,7 @@ export default function ConversationsManager({
         </div>
 
         {/* Right: Active Chat Thread */}
-        <div className="lg:col-span-8 bg-white rounded-lg border border-slate-200 flex flex-col overflow-hidden relative">
+        <div className="lg:col-span-8 bg-white rounded-lg shadow-sm flex flex-col overflow-hidden relative">
           {!activeConv ? (
             <div className="flex-1 flex flex-col items-center justify-center text-slate-400 p-8 text-center">
               <MessageCircle className="h-10 w-10 text-slate-300 mb-2" />
@@ -709,7 +709,7 @@ export default function ConversationsManager({
                 <button
                   type="submit"
                   disabled={(!replyText.trim() && !image.count) || sending}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition"
                 >
                   <Send className="h-3.5 w-3.5" />
                   <span>{dict.chat.sendBtn}</span>

@@ -106,7 +106,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
       )}
 
       {/* Filters & Search */}
-      <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-3">
+      <div className="bg-white p-3.5 rounded-lg shadow-sm space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 max-w-md">
             <div className="flex items-center gap-2 flex-1 bg-slate-50 border border-slate-300 focus-within:border-sky-600 rounded-lg px-3 py-2 transition">
@@ -121,7 +121,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
             </div>
             <button
               type="submit"
-              className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+              className="min-h-[44px] px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition cursor-pointer"
             >
               {dict.audit.searchBtn}
             </button>
@@ -200,7 +200,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
       </div>
 
       {/* Paginated Audit Table */}
-      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-lg shadow-sm bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">
@@ -389,7 +389,7 @@ export default function AuditLogsView({ dict }: AuditLogsViewProps) {
               <button
                 type="button"
                 onClick={() => setSelectedLog(null)}
-                className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold text-xs cursor-pointer"
               >
                 {dict.analytics.closeModal}
               </button>

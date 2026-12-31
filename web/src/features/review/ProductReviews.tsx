@@ -17,7 +17,7 @@ export default function ProductReviews({ productId }: { productId: string }) {
   }, [productId]);
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5">
+    <section className="rounded-xl shadow-sm bg-white p-5">
       <h2 className="text-base font-black text-slate-900">{t.title}</h2>
       {reviews.length === 0 ? (
         <p className="mt-2 text-sm text-slate-500">{t.empty}</p>

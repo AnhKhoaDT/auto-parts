@@ -43,16 +43,20 @@ func (r *Repository) Apply(ctx context.Context, userID uuid.UUID, in ApplySeller
 		supportsCOD = *in.SupportsCOD
 	}
 
+	legalType, legalName, idNumber, taxNo, legalAddress, verification := in.Legal.columns()
+
 	var s Seller
 	err = r.pool.QueryRow(ctx, `
 		INSERT INTO sellers (
 			id, user_id, code, shop_name, slug, phone, address, province,
 			logo_url, description, bank_code, bank_name, bank_account_number,
-			bank_account_name, supports_cod, approval_status, is_platform_owned
+			bank_account_name, supports_cod, approval_status, is_platform_owned,
+			legal_type, legal_name, legal_id_number, legal_tax_code, legal_address, verification_status
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8,
 			$9, $10, $11, $12, $13,
-			$14, $15, $16, FALSE
+			$14, $15, $16, FALSE,
+			$17, $18, $19, $20, $21, $22
 		)
 		RETURNING id, user_id, code, shop_name, slug, phone, address, province,
 			logo_url, description, bank_code, bank_name, bank_account_number,
@@ -61,6 +65,7 @@ func (r *Repository) Apply(ctx context.Context, userID uuid.UUID, in ApplySeller
 	`, id, userID, code, in.ShopName, shopSlug, in.Phone, in.Address, in.Province,
 		in.LogoURL, in.Description, in.BankCode, in.BankName, in.BankAccountNumber,
 		in.BankAccountName, supportsCOD, StatusPending,
+		legalType, legalName, idNumber, taxNo, legalAddress, verification,
 	).Scan(
 		&s.ID, &s.UserID, &s.Code, &s.ShopName, &s.Slug, &s.Phone, &s.Address, &s.Province,
 		&s.LogoURL, &s.Description, &s.BankCode, &s.BankName, &s.BankAccountNumber,

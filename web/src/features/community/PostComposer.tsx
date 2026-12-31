@@ -30,7 +30,7 @@ export default function PostComposer({ onDone }: { onDone: (slug: string) => voi
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+    <form onSubmit={submit} className="space-y-3 rounded-xl shadow-sm bg-white p-4 sm:p-5">
       <input required minLength={5} maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={t.postTitle} aria-label={t.postTitle} className={field} />
       <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} aria-label={t.allCategories} className={field}>
         <option value="KY_THUAT">{t.catTech}</option>
@@ -39,7 +39,7 @@ export default function PostComposer({ onDone }: { onDone: (slug: string) => voi
       </select>
       <textarea required minLength={10} maxLength={5000} rows={6} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} placeholder={t.postContent} aria-label={t.postContent} className={field} />
       <ImagePicker urls={images} max={6} onChange={setImages} />
-      <button type="submit" disabled={saving} className="h-11 w-full rounded-lg bg-slate-900 px-5 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">
+      <button type="submit" disabled={saving} className="h-11 w-full rounded-lg bg-sky-600 px-5 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">
         {t.publishPost}
       </button>
     </form>

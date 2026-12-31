@@ -354,7 +354,7 @@ export default function VinScannerModal({
                         type="button"
                         disabled={isScanning}
                         onClick={handleCaptureAndScan}
-                        className="min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                        className="min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
                       >
                         <Scan className="h-4 w-4" />
                         <span>{vdict.captureBtn}</span>
@@ -373,7 +373,7 @@ export default function VinScannerModal({
                         type="button"
                         disabled={isScanning}
                         onClick={() => fileInputRef.current?.click()}
-                        className="min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                        className="min-h-[40px] px-4 rounded-xl bg-sky-600 hover:bg-sky-800 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
                       >
                         <Upload className="h-4 w-4" />
                         <span>{vdict.uploadPhoto}</span>
@@ -438,7 +438,7 @@ export default function VinScannerModal({
             onClick={handleApply}
             className={`min-h-[40px] px-5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
               decoded
-                ? "bg-sky-600 hover:bg-sky-500 text-white cursor-pointer"
+                ? "bg-sky-600 hover:bg-sky-800 text-white cursor-pointer"
                 : "bg-slate-200 text-slate-500 cursor-not-allowed"
             }`}
           >

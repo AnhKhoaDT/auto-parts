@@ -152,7 +152,7 @@ export default function FitmentMatrixTable({
           <button
             type="button"
             onClick={() => setIsAddOpen(true)}
-            className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-500 shadow-xs transition cursor-pointer"
+            className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-800 shadow-xs transition cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" /> {dict.fitment.addPart}
           </button>
@@ -161,7 +161,7 @@ export default function FitmentMatrixTable({
 
       {/* Search Input */}
       <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 max-w-md">
-        <div className="bg-white p-2.5 rounded-lg border border-slate-200 shadow-xs flex items-center gap-2 flex-1">
+        <div className="bg-white p-2.5 rounded-lg shadow-sm flex items-center gap-2 flex-1">
           <Search className="h-4 w-4 text-slate-400 shrink-0" />
           <input
             type="text"
@@ -173,14 +173,14 @@ export default function FitmentMatrixTable({
         </div>
         <button
           type="submit"
-          className="px-3.5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+          className="px-3.5 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition cursor-pointer"
         >
           {dict.audit.searchBtn}
         </button>
       </form>
 
       {/* Fitment Matrix Table */}
-      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden shadow-xs">
+      <div className="rounded-lg shadow-sm bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">
@@ -319,7 +319,7 @@ export default function FitmentMatrixTable({
                 <select
                   value={selectedVehicleId}
                   onChange={(e) => setSelectedVehicleId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-medium"
+                  className="w-full rounded-lg shadow-sm bg-white px-3 py-2 font-medium"
                 >
                   {vehicles.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -333,21 +333,21 @@ export default function FitmentMatrixTable({
                     value={position}
                     onChange={(e) => setPosition(e.target.value)}
                     placeholder={dict.fitment.positionPlaceholder}
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+                    className="rounded-lg shadow-sm bg-white px-3 py-2"
                   />
                   <input
                     type="text"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder={dict.fitment.notesPlaceholder}
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+                    className="rounded-lg shadow-sm bg-white px-3 py-2"
                   />
                 </div>
                 <div className="flex justify-end">
                   <button
                     type="submit"
                     disabled={linking || !selectedVehicleId}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>{dict.fitment.linkBtn}</span>

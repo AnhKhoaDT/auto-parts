@@ -10,7 +10,7 @@ interface ValuePillarsProps {
   initialSettings?: SiteSettings | null;
 }
 
-// ValuePillars renders a flat, hairline-divided guarantee bar synced with CMS settings.
+// ValuePillars renders a slim guarantee strip synced with CMS settings.
 export default function ValuePillars({ dict, initialSettings }: ValuePillarsProps) {
   const defaultItems: ValuePropItem[] = [
     { id: "vp1", title: dict.valueProps.fitmentTitle, description: dict.valueProps.fitmentDesc, icon: "ShieldCheck" },
@@ -34,25 +34,19 @@ export default function ValuePillars({ dict, initialSettings }: ValuePillarsProp
   const icons = [ShieldCheck, Zap, QrCode, RotateCcw];
 
   return (
-    <section className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-card)] overflow-hidden">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border)]">
-        {items.map((item, idx) => {
-          const Icon = icons[idx % icons.length];
-          return (
-            <div key={item.id || idx} className="p-4 sm:p-5 flex items-start gap-3">
-              <Icon className="h-4 w-4 text-sky-700 shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <h4 className="text-sm font-semibold text-[var(--foreground)] leading-snug">
-                  {item.title}
-                </h4>
-                <p className="text-xs text-slate-600 leading-relaxed mt-0.5">
-                  {item.description}
-                </p>
-              </div>
+    <section className="grid grid-cols-2 gap-x-4 gap-y-3 bg-white px-4 py-3 shadow-sm lg:grid-cols-4">
+      {items.map((item, idx) => {
+        const Icon = icons[idx % icons.length];
+        return (
+          <div key={item.id || idx} className="flex min-w-0 items-start gap-2.5">
+            <Icon className="mt-0.5 h-5 w-5 shrink-0 text-sky-600" strokeWidth={1.5} />
+            <div className="min-w-0">
+              <h3 className="text-sm text-slate-900">{item.title}</h3>
+              <p className="hidden text-xs text-slate-500 sm:block">{item.description}</p>
             </div>
-          );
-        })}
-      </div>
+          </div>
+        );
+      })}
     </section>
   );
 }

@@ -226,7 +226,7 @@ export default function FastQuoteModal({
             <button
               type="button"
               onClick={handleResetAndClose}
-              className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-sm"
+              className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shadow-sm"
             >
               {qdict.close}
             </button>
@@ -377,7 +377,7 @@ export default function FastQuoteModal({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm"
+                className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{isSubmitting ? qdict.submitting : qdict.submit}</span>

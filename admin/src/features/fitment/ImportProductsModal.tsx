@@ -257,7 +257,7 @@ export default function ImportProductsModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[36px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                className="min-h-[36px] px-3 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
               >
                 <Upload className="h-3.5 w-3.5" />
                 <span>{fd.importSelectCsv}</span>
@@ -367,7 +367,7 @@ export default function ImportProductsModal({
             type="button"
             disabled={!preview || preview.created + preview.updated === 0 || submitting}
             onClick={handleImport}
-            className="min-h-[38px] px-4 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold transition"
+            className="min-h-[38px] px-4 rounded-lg bg-sky-600 hover:bg-sky-800 disabled:opacity-50 text-white text-xs font-bold transition"
           >
             {submitting ? fd.importSubmitting : fd.importConfirmBtn}
           </button>

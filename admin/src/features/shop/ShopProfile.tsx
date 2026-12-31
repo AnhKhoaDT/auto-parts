@@ -55,7 +55,7 @@ export default function ShopProfile() {
 
   if (!form) return null;
   return (
-    <form onSubmit={save} className="max-w-3xl space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+    <form onSubmit={save} className="max-w-3xl space-y-4 rounded-xl shadow-sm bg-white p-5">
       <h1 className="text-xl font-bold text-slate-900">{t.title}</h1>
       <div className="flex items-center gap-4">
         {form.logo_url ? <img src={form.logo_url} alt="" className="h-16 w-16 rounded-lg border border-slate-200 object-cover" /> : <span className="h-16 w-16 rounded-lg bg-slate-100" />}
@@ -82,7 +82,7 @@ export default function ShopProfile() {
         <input type="checkbox" checked={form.supports_cod} onChange={(e) => setForm({ ...form, supports_cod: e.target.checked })} className="h-4 w-4" />
         {t.fields.supports_cod}
       </label>
-      <button type="submit" disabled={saving} className="h-11 rounded-lg bg-slate-900 px-5 text-sm font-bold text-white disabled:opacity-50">
+      <button type="submit" disabled={saving} className="h-11 rounded-lg bg-sky-600 px-5 text-sm font-bold text-white disabled:opacity-50">
         {t.save}
       </button>
     </form>

@@ -104,7 +104,7 @@ export function VerificationPolicyToggle() {
 
   if (!policy) return null;
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm">
+    <div className="space-y-3 rounded-xl shadow-sm bg-white p-4 text-sm">
       <label className="flex min-h-[44px] items-center gap-3">
         <input type="checkbox" checked={policy.required} onChange={(e) => save({ ...policy, required: e.target.checked })} className="h-4 w-4" />
         {t.policy}
@@ -124,7 +124,7 @@ export function VerificationPolicyToggle() {
           type="button"
           disabled={days === "" || Number(days) === policy.fee_notice_days}
           onClick={() => save({ ...policy, fee_notice_days: Number(days) })}
-          className="h-11 rounded-lg bg-slate-900 px-4 text-sm font-bold text-white disabled:opacity-40"
+          className="h-11 rounded-lg bg-sky-600 px-4 text-sm font-bold text-white disabled:opacity-40"
         >
           {t.saveDays}
         </button>

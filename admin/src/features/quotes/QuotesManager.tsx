@@ -218,7 +218,7 @@ export default function QuotesManager({ dict }: QuotesManagerProps) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 space-y-5">
             {/* Quote metadata */}
-            <section className="bg-white rounded-lg border border-slate-200 p-5 space-y-4">
+            <section className="bg-white rounded-lg shadow-sm p-5 space-y-4">
               <h2 className="text-sm font-bold text-slate-900">{qd.detailTitle}</h2>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
@@ -243,7 +243,7 @@ export default function QuotesManager({ dict }: QuotesManagerProps) {
             </section>
 
             {/* Attached image gallery */}
-            <section className="bg-white rounded-lg border border-slate-200 p-5 space-y-3">
+            <section className="bg-white rounded-lg shadow-sm p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-slate-900">{qd.colImages}</h2>
                 <span className="text-xs text-slate-500">{selectedQuote.imageUrls.length}</span>
@@ -274,7 +274,7 @@ export default function QuotesManager({ dict }: QuotesManagerProps) {
           {/* Reply panel */}
           <form
             onSubmit={handleSendReply}
-            className="lg:col-span-5 bg-white rounded-lg border border-slate-200 p-5 space-y-4"
+            className="lg:col-span-5 bg-white rounded-lg shadow-sm p-5 space-y-4"
           >
             <h2 className="text-sm font-bold text-slate-900">{qd.replyModalTitle}</h2>
 
@@ -297,7 +297,7 @@ export default function QuotesManager({ dict }: QuotesManagerProps) {
               <button
                 type="submit"
                 disabled={!canSubmitReply}
-                className="w-full min-h-[42px] rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold transition"
+                className="w-full min-h-[42px] rounded-lg bg-sky-600 hover:bg-sky-800 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold transition"
               >
                 {isReplied ? qd.updateReplyBtn : qd.sendReply}
               </button>
@@ -384,7 +384,7 @@ export default function QuotesManager({ dict }: QuotesManagerProps) {
       </div>
 
       {/* Table */}
-      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-lg shadow-sm bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">

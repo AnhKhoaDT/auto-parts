@@ -16,7 +16,7 @@ const TOP_COUNT = 5;
 // CategoryShareList shows the top categories by revenue with a toggle for the full table.
 export function CategoryShareList({ shares, expanded, onToggle, formatVnd, dict }: CategoryBreakdownProps) {
   return (
-    <div className="flex flex-col rounded-lg border border-slate-200 bg-white p-6">
+    <div className="flex flex-col rounded-lg shadow-sm bg-white p-6">
       <div className="mb-1 flex items-start justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
           <Layers className="h-4 w-4 text-sky-600" />
@@ -64,7 +64,7 @@ export function CategoryShareList({ shares, expanded, onToggle, formatVnd, dict 
 // CategoryDetailTable lists every category inline so no popup is needed.
 export function CategoryDetailTable({ shares, formatVnd, dict }: Omit<CategoryBreakdownProps, "expanded" | "onToggle">) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white" data-testid="category-detail">
+    <div className="rounded-lg shadow-sm bg-white" data-testid="category-detail">
       <div className="border-b border-slate-100 p-5">
         <h3 className="text-sm font-bold text-slate-900">{dict.categoryDetailTitle}</h3>
         <p className="mt-0.5 text-xs text-slate-500">{dict.categoryDetailSubtitle}</p>

@@ -8,9 +8,6 @@ import { ChevronRight, Phone, Search } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
-import { triggerFlyToCart } from "@/lib/flyToCart";
-import { toast } from "@/components/ui/ToastProvider";
-import { type Product } from "@/lib/api";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -33,7 +30,7 @@ function CatalogContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, fetchUser, logout, isLoading: authLoading } = useAuth();
-  const { items: cartItems, cartCount, addToCart, updateQuantity } = useCart();
+  const { cartCount } = useCart();
   const filters = useMemo(() => parseFilters(new URLSearchParams(searchParams.toString())), [searchParams]);
   const [searchText, setSearchText] = useState(filters.q);
   const [onlyCompatible, setOnlyCompatible] = useState(false);
@@ -89,30 +86,14 @@ function CatalogContent() {
   const pageItems = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const categoryName = refs.categories.find((c) => c.slug === filters.category)?.name;
 
-  const handleAdd = (p: Product, el: HTMLElement) => {
-    addToCart(
-      {
-        id: p.id,
-        slug: p.slug,
-        seller_id: p.seller_id,
-        oem_number: p.oem_number,
-        name: p.name,
-        brand_name: p.brand_name || "",
-        image_url: p.image_url,
-        grade: p.grade,
-        retail_price: p.retail_price,
-        wholesale_price: p.wholesale_price,
-        stock_quantity: p.stock_quantity,
-        warranty_months: p.warranty_months,
-      },
-      1,
-      { silentToast: true }
-    );
-    triggerFlyToCart(el, () => toast.success(`${dict.toast.addedToCart}: ${p.name}`));
-  };
+  const sorts: [SortKey, string][] = [
+    ["NEWEST", cp.sortNewest],
+    ["PRICE_ASC", cp.sortPriceAsc],
+    ["PRICE_DESC", cp.sortPriceDesc],
+  ];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+    <div className="min-h-screen bg-canvas flex flex-col text-slate-900">
       <Header
         dict={dict}
         user={user}
@@ -126,7 +107,7 @@ function CatalogContent() {
         searchCategory={headerSearchCategory}
         setSearchCategory={setHeaderSearchCategory}
       />
-      <main className="flex-1 mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6">
+      <main className="flex-1 mx-auto max-w-page w-full px-3 sm:px-5 py-6">
         <nav aria-label="Breadcrumb" className="crumbs mb-4">
           <Link href="/" className="hover:text-sky-700 transition">{cp.breadcrumbHome}</Link>
           <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
@@ -140,13 +121,9 @@ function CatalogContent() {
             <span className="font-semibold text-slate-900">{cp.breadcrumbCatalog}</span>
           )}
         </nav>
-        <div className="mb-6 bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">{cp.title}</h1>
-              <p className="text-xs text-slate-500 mt-0.5">{cp.subtitle}</p>
-            </div>
-            <div className="flex items-center gap-2 text-xs bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 min-w-0">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-3 shadow-sm">
+          <h1 className="text-base text-slate-900">{categoryName ?? cp.title}</h1>
+            <div className="flex items-center gap-2 min-w-0 text-xs">
               {activeCar ? (
                 <>
                   <span className="text-slate-500 shrink-0">{cp.activeCarNotice}</span>
@@ -164,9 +141,8 @@ function CatalogContent() {
                 </>
               )}
             </div>
-          </div>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[200px_minmax(0,1fr)]">
           <CatalogSidebar
             dict={dict}
             filters={{ ...filters, q: searchText }}
@@ -179,45 +155,44 @@ function CatalogContent() {
             onChange={onSearchInput}
             onReset={reset}
           />
-          <div className="lg:col-span-8 xl:col-span-9 space-y-4 min-w-0">
-            <div className="bg-white border border-slate-200 rounded-xl px-5 py-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="text-xs font-bold text-slate-700" aria-live="polite">
-                {loading ? cp.loading : cp.resultsCount.replace("{count}", String(visible.length))}
-              </div>
-              <div className="flex items-center gap-2 self-end sm:self-auto">
-                <label htmlFor="cf-sort" className="text-xs text-slate-500">{cp.sortBy}</label>
-                <select
-                  id="cf-sort"
-                  value={filters.sort}
-                  onChange={(e) => update({ sort: e.target.value as SortKey })}
-                  className="h-8 px-2.5 rounded-lg border border-slate-300 text-xs font-bold bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 focus:outline-hidden"
+          <div className="min-w-0 space-y-3">
+            <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] bg-black/[0.03] px-3 py-2.5 text-sm sm:px-4">
+              <span className="mr-1 hidden shrink-0 text-slate-600 sm:inline">{cp.sortBy}</span>
+              {sorts.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filters.sort === key}
+                  onClick={() => update({ sort: key })}
+                  className={`h-9 shrink-0 px-3.5 ${filters.sort === key ? "bg-sky-600 text-white" : "bg-white text-slate-800 hover:text-sky-700"}`}
                 >
-                  <option value="NEWEST">{cp.sortNewest}</option>
-                  <option value="PRICE_ASC">{cp.sortPriceAsc}</option>
-                  <option value="PRICE_DESC">{cp.sortPriceDesc}</option>
-                </select>
-              </div>
+                  {label}
+                </button>
+              ))}
+              <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-slate-600" aria-live="polite">
+                {loading ? cp.loading : cp.resultsCount.replace("{count}", String(visible.length))}
+              </span>
             </div>
             {loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4" aria-busy="true">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="h-72 bg-white border border-slate-200 rounded-lg animate-pulse" />
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5" aria-busy="true">
+                {Array.from({ length: 10 }).map((_, i) => (
+                  <div key={i} className="h-72 bg-white shadow-sm rounded-lg animate-pulse" />
                 ))}
               </div>
             ) : failed ? (
-              <div role="alert" className="bg-white border border-slate-200 rounded-xl p-10 text-center">
+              <div role="alert" className="bg-white shadow-sm rounded-xl p-10 text-center">
                 <h3 className="text-base font-black text-slate-900 mb-1">{cp.errorTitle}</h3>
                 <p className="text-xs text-slate-500 mb-5">{cp.errorDesc}</p>
                 <button
                   type="button"
                   onClick={retry}
-                  className="px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs"
+                  className="px-5 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold text-xs"
                 >
                   {cp.retry}
                 </button>
               </div>
             ) : visible.length === 0 ? (
-              <div className="bg-white border border-slate-200 rounded-xl p-10 sm:p-14 text-center shadow-xs">
+              <div className="bg-white shadow-sm rounded-xl p-10 sm:p-14 text-center">
                 <Search className="h-8 w-8 text-slate-500 mx-auto mb-3" />
                 <h3 className="text-base font-black text-slate-900 mb-1">{cp.emptyTitle}</h3>
                 <p className="text-xs text-slate-500 max-w-md mx-auto mb-6 leading-relaxed">{cp.emptyDesc}</p>
@@ -225,7 +200,7 @@ function CatalogContent() {
                   <button
                     type="button"
                     onClick={reset}
-                    className="px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition"
+                    className="px-5 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold text-xs transition"
                   >
                     {cp.clearAllFilters}
                   </button>
@@ -242,19 +217,14 @@ function CatalogContent() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                   {pageItems.map((p) => (
                     <CatalogProductCard
                       key={p.id}
-                      dict={dict}
                       product={p}
                       isGarage={isGarage}
                       activeCar={activeCar}
                       fits={fitIds ? fitIds.has(p.id) : null}
-                      inCartQty={cartItems.find((i) => i.id === p.id)?.quantity ?? 0}
-                      onAdd={handleAdd}
-                      onChangeQty={(prod, qty) => updateQuantity(prod.id, qty)}
-                      onBuyNow={(prod) => router.push(`/phu-tung/${prod.slug}`)}
                     />
                   ))}
                 </div>
@@ -282,7 +252,7 @@ export default function CatalogPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-8">
+        <div className="min-h-screen bg-canvas flex items-center justify-center p-8">
           <div className="h-10 w-10 rounded-full border-4 border-slate-900 border-t-transparent animate-spin" />
         </div>
       }

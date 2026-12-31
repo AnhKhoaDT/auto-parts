@@ -84,7 +84,7 @@ export default function SellerPostsTab() {
   return (
     <div className="max-w-3xl space-y-4">
       <h1 className="text-xl font-bold text-slate-900">{t.title}</h1>
-      <form onSubmit={publish} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <form onSubmit={publish} className="space-y-3 rounded-xl shadow-sm bg-white p-4">
         <input required minLength={5} maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={t.postTitle} aria-label={t.postTitle} className={field} />
         <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} aria-label={t.category} className={field}>
           {(Object.keys(t.categories) as Array<keyof typeof t.categories>).map((key) => (
@@ -118,7 +118,7 @@ export default function SellerPostsTab() {
               <span key={url} className="relative">
                 <img src={url} alt="" className="h-16 w-16 rounded-lg border border-slate-200 object-cover" />
                 <button type="button" aria-label={t.removeImage} onClick={() => setImages(images.filter((u) => u !== url))} className="absolute -right-3 -top-3 flex h-11 w-11 items-start justify-end p-1">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-white">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-600 text-white">
                     <X className="h-3 w-3" />
                   </span>
                 </button>
@@ -136,15 +136,15 @@ export default function SellerPostsTab() {
               </label>
             )}
           </div>
-          <button type="submit" disabled={busy} className="ml-auto h-11 rounded-lg bg-slate-900 px-5 text-sm font-bold text-white disabled:opacity-50">
+          <button type="submit" disabled={busy} className="ml-auto h-11 rounded-lg bg-sky-600 px-5 text-sm font-bold text-white disabled:opacity-50">
             {t.publish}
           </button>
         </div>
       </form>
 
-      {posts.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">{t.empty}</p>}
+      {posts.length === 0 && <p className="rounded-xl shadow-sm bg-white p-8 text-center text-sm text-slate-500">{t.empty}</p>}
       {posts.map((p) => (
-        <article key={p.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+        <article key={p.id} className="flex items-center gap-3 rounded-xl shadow-sm bg-white p-3">
           {p.coverImageUrl && <img src={p.coverImageUrl} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />}
           <div className="min-w-0 flex-1">
             {p.isPublished ? (

@@ -152,7 +152,7 @@ export default function AddPartModal({ dict, isOpen, onClose, onCreated }: AddPa
             )}
           </div>
           <div className="pt-3 border-t border-slate-100 flex gap-2">
-            <button type="submit" disabled={saving} className="flex-1 min-h-[40px] rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs disabled:opacity-50 cursor-pointer">
+            <button type="submit" disabled={saving} className="flex-1 min-h-[40px] rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold text-xs disabled:opacity-50 cursor-pointer">
               {t.save}
             </button>
             <button type="button" onClick={onClose} className="px-4 min-h-[40px] rounded-lg border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-100 cursor-pointer">

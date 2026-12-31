@@ -166,7 +166,7 @@ export default function OrderDrawer({ order, onClose, onNavigateToOrders, format
                 onClose();
                 onNavigateToOrders();
               }}
-              className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-sky-700 px-4 text-xs font-bold text-white hover:bg-sky-600"
+              className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-sky-700 px-4 text-xs font-bold text-white hover:bg-sky-800"
             >
               <span>{a.viewAllOrders}</span>
               <ArrowRight className="h-3.5 w-3.5" />

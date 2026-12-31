@@ -64,8 +64,8 @@ export default function OrderStatusTracker({
   ];
 
   return (
-    <div className={`p-4 rounded-xl bg-slate-50 border border-slate-200/90 ${className}`}>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 relative">
+    <div className={`py-2 ${className}`}>
+      <div className="grid grid-cols-4 gap-1 sm:gap-3 relative">
         {steps.map((s, idx) => {
           const Icon = s.icon;
           const isPassed = idx < activeIndex;
@@ -74,21 +74,21 @@ export default function OrderStatusTracker({
           return (
             <div
               key={s.label}
-              className={`flex flex-col items-center text-center p-2 rounded-xl transition ${
+              className={`flex flex-col items-center text-center transition ${
                 isCurrent
-                  ? "bg-white border border-sky-300 shadow-2xs"
+                  ? ""
                   : isPassed
                   ? "opacity-90"
-                  : "opacity-40"
+                  : "opacity-60"
               }`}
             >
               <div
-                className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 mb-2 transition font-bold text-xs ${
+                className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 mb-2 transition font-bold text-xs ${
                   isPassed
                     ? "bg-emerald-600 text-white shadow-2xs"
                     : isCurrent
                     ? idx === 2
-                      ? "bg-amber-500 text-slate-950 animate-pulse shadow-sm"
+                      ? "bg-sky-600 text-white"
                       : "bg-sky-600 text-white shadow-sm"
                     : "bg-slate-200 text-slate-500"
                 }`}
@@ -103,7 +103,7 @@ export default function OrderStatusTracker({
               >
                 {s.label}
               </span>
-              <span className="text-[11px] text-slate-600 mt-0.5 leading-snug break-words">
+              <span className="mt-0.5 hidden text-xs text-slate-600 sm:block leading-snug break-words">
                 {s.desc}
               </span>
             </div>

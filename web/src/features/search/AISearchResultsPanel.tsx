@@ -140,7 +140,7 @@ export default function AISearchResultsPanel({
             )}
 
             {data.summary && (
-              <p className="text-xs leading-relaxed text-slate-800 bg-white border border-slate-200 rounded-lg p-2.5">
+              <p className="text-xs leading-relaxed text-slate-800 bg-white shadow-sm rounded-lg p-2.5">
                 {data.summary}
               </p>
             )}
@@ -160,7 +160,7 @@ export default function AISearchResultsPanel({
             )}
 
             {data.products.length === 0 ? (
-              <div className="py-6 text-center bg-white rounded-lg border border-slate-200 px-4">
+              <div className="py-6 text-center bg-white rounded-lg shadow-sm px-4">
                 <p className="text-xs font-bold text-slate-800">{adict.emptyTitle}</p>
                 <p className="text-[11px] text-slate-500 mt-1">{adict.emptyDesc}</p>
               </div>
@@ -173,7 +173,7 @@ export default function AISearchResultsPanel({
                   return (
                     <div
                       key={product.id}
-                      className="rounded-lg border border-slate-200 bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="rounded-lg shadow-sm bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="flex items-start gap-2.5 min-w-0 flex-1">
                         <div className="h-10 w-10 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 overflow-hidden">

@@ -65,7 +65,7 @@ export default function ShopVerification() {
 
   if (!form) return null;
   return (
-    <form onSubmit={save} className="mt-4 max-w-3xl space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+    <form onSubmit={save} className="mt-4 max-w-3xl space-y-4 rounded-xl shadow-sm bg-white p-5">
       <h2 className="text-lg font-bold text-slate-900">{t.title}</h2>
       <p className="text-sm text-slate-600">{t.status[form.status]}</p>
       {form.reason && <p className="text-sm text-rose-700">{form.reason}</p>}
@@ -87,7 +87,7 @@ export default function ShopVerification() {
         ))}
       </div>
       <p className="text-xs text-slate-500">{t.privacyNote}</p>
-      <button type="submit" disabled={saving} className="h-11 rounded-lg bg-slate-900 px-5 text-sm font-bold text-white disabled:opacity-50">{t.submit}</button>
+      <button type="submit" disabled={saving} className="h-11 rounded-lg bg-sky-600 px-5 text-sm font-bold text-white disabled:opacity-50">{t.submit}</button>
     </form>
   );
 }

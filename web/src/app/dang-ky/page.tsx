@@ -75,7 +75,7 @@ export default function DangKyPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col lg:grid lg:grid-cols-12 text-slate-100 antialiased">
+    <div className="min-h-screen bg-sky-600 flex flex-col lg:grid lg:grid-cols-12 text-slate-700 antialiased">
       <AuthShowcase />
 
       {/* Right Column: Ergonomic Form Workspace */}
@@ -83,28 +83,28 @@ export default function DangKyPage() {
         {/* Mobile Header */}
         <div className="flex items-center justify-between mb-8 lg:hidden">
           <Link href="/" className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 text-white font-black text-xs">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-sky-700 font-black text-xs">
               KV
             </span>
             <span className="font-black text-sm text-white">
               {dict.brand.name}
-              <span className="text-sky-400">{dict.brand.extension}</span>
+              <span>{dict.brand.extension}</span>
             </span>
           </Link>
           <Link
             href="/"
-            className="text-xs text-slate-400 hover:text-white flex items-center gap-1 transition"
+            className="text-xs text-white hover:text-white/75 flex items-center gap-1 transition"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             <span>{dict.auth.backToHome}</span>
           </Link>
         </div>
 
-        <div className="max-w-md w-full mx-auto">
+        <div className="mx-auto w-full max-w-md bg-white p-6 shadow-lg sm:p-8">
           <div className="hidden lg:block mb-6">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-sky-400 transition"
+              className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-sky-800 transition"
             >
               <ChevronLeft className="h-4 w-4" />
               <span>{dict.auth.backToHome}</span>
@@ -112,24 +112,24 @@ export default function DangKyPage() {
           </div>
 
           <div className="mb-6">
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white mb-2">
+            <h1 className="text-xl text-slate-900 mb-2">
               {dict.auth.registerTitle}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
               {dict.auth.registerSubtitle}
             </p>
           </div>
 
           {errorMsg && (
-            <div className="mb-5 rounded-xl bg-red-950/80 border border-red-800 p-3.5 flex items-center gap-3 text-xs text-red-200">
-              <ShieldAlert className="h-4 w-4 text-red-400 shrink-0" />
+            <div className="mb-5 rounded-xl bg-red-50 border border-red-200 p-3.5 flex items-center gap-3 text-xs text-red-700">
+              <ShieldAlert className="h-4 w-4 text-red-700 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           <form className="space-y-4" onSubmit={handleSubmit} noValidate>
             <div>
-              <label htmlFor="field-1" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+              <label htmlFor="field-1" className="block text-xs font-bold text-slate-700 mb-2">
                 {dict.auth.fullNameLabel}
               </label>
               <input id="field-1"
@@ -140,12 +140,12 @@ export default function DangKyPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder={dict.auth.fullNamePlaceholder}
-                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+                className="w-full min-h-[46px] rounded-xl bg-white border border-slate-300 px-4 text-sm text-slate-900 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
               />
             </div>
 
             <div>
-              <label htmlFor="field-2" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+              <label htmlFor="field-2" className="block text-xs font-bold text-slate-700 mb-2">
                 {dict.auth.emailLabel}
               </label>
               <input id="field-2"
@@ -156,12 +156,12 @@ export default function DangKyPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value.trim())}
                 placeholder={dict.auth.emailPlaceholder}
-                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+                className="w-full min-h-[46px] rounded-xl bg-white border border-slate-300 px-4 text-sm text-slate-900 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
               />
             </div>
 
             <div>
-              <label htmlFor="field-3" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+              <label htmlFor="field-3" className="block text-xs font-bold text-slate-700 mb-2">
                 {dict.auth.phoneLabel}
               </label>
               <input id="field-3"
@@ -171,12 +171,12 @@ export default function DangKyPage() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder={dict.auth.phonePlaceholder}
-                className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 px-4 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+                className="w-full min-h-[46px] rounded-xl bg-white border border-slate-300 px-4 text-sm text-slate-900 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
               />
             </div>
 
             <div>
-              <label htmlFor="field-4" className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+              <label htmlFor="field-4" className="block text-xs font-bold text-slate-700 mb-2">
                 {dict.auth.passwordLabel}
               </label>
               {/* Password with Eye Visibility Toggle Button */}
@@ -189,13 +189,13 @@ export default function DangKyPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={dict.auth.passwordPlaceholder}
-                  className="w-full min-h-[46px] rounded-xl bg-slate-900 border border-slate-800 pl-4 pr-12 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
+                  className="w-full min-h-[46px] rounded-xl bg-white border border-slate-300 pl-4 pr-12 text-sm text-slate-900 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition"
                 />
                 <button
                   type="button"
                   aria-label={showPassword ? dict.auth.hidePassword : dict.auth.showPassword}
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-0 top-0 bottom-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-slate-200 transition"
+                  className="absolute right-0 top-0 bottom-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 transition"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -206,13 +206,13 @@ export default function DangKyPage() {
               </div>
             </div>
 
-            <label className="flex min-h-[44px] items-start gap-3 text-xs leading-relaxed text-slate-300">
+            <label className="flex min-h-[44px] items-start gap-3 text-xs leading-relaxed text-slate-700">
               <input type="checkbox" required checked={accepted} onChange={(e) => setAccepted(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" />
               <span>
                 {dict.account.consentPrefix}{" "}
-                <Link href="/chinh-sach/dieu-khoan" target="_blank" className="font-bold text-sky-400 underline">{dict.account.consentTerms}</Link>{" "}
+                <Link href="/chinh-sach/dieu-khoan" target="_blank" className="font-bold text-sky-700 underline">{dict.account.consentTerms}</Link>{" "}
                 {dict.account.consentAnd}{" "}
-                <Link href="/chinh-sach/bao-mat" target="_blank" className="font-bold text-sky-400 underline">{dict.account.consentPrivacy}</Link>
+                <Link href="/chinh-sach/bao-mat" target="_blank" className="font-bold text-sky-700 underline">{dict.account.consentPrivacy}</Link>
               </span>
             </label>
 
@@ -220,7 +220,7 @@ export default function DangKyPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-sky-600 py-3 px-4 text-sm font-bold text-white hover:bg-sky-500 active:bg-sky-700 transition shadow-lg shadow-sky-600/20 disabled:opacity-50 mt-6"
+              className="w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl bg-sky-600 py-3 px-4 text-sm font-bold text-white hover:bg-sky-800 active:bg-sky-700 transition disabled:opacity-50 mt-6"
             >
               {loading ? (
                 <>
@@ -236,11 +236,11 @@ export default function DangKyPage() {
             </button>
           </form>
 
-          <div className="mt-8 border-t border-slate-800/80 pt-6 text-center text-xs text-slate-400">
+          <div className="mt-8 border-t border-slate-200 pt-6 text-center text-xs text-slate-500">
             <span>{dict.auth.hasAccount} </span>
             <Link
               href={redirectParam ? `/dang-nhap?redirect=${encodeURIComponent(redirectParam)}` : "/dang-nhap"}
-              className="font-bold text-sky-400 hover:text-sky-300 transition inline-block py-1 px-1"
+              className="font-bold text-sky-700 hover:text-sky-800 transition inline-block py-1 px-1"
             >
               {dict.auth.loginNow} &rarr;
             </Link>

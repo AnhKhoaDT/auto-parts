@@ -387,7 +387,7 @@ export default function OrderDetailModal({
             <button
               type="submit"
               disabled={!canSave}
-              className="min-h-[38px] px-4 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold transition"
+              className="min-h-[38px] px-4 rounded-lg bg-sky-600 hover:bg-sky-800 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold transition"
             >
               {saving ? od.saving : od.saveChanges}
             </button>

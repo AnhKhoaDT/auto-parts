@@ -135,7 +135,7 @@ export default function CommunityPostDetailPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-canvas text-slate-900">
       <Header
         dict={dict}
         user={user}
@@ -176,16 +176,16 @@ export default function CommunityPostDetailPage() {
         </Link>
 
         {loading ? (
-          <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500">
+          <div className="bg-white rounded-xl shadow-sm p-12 text-center text-xs text-slate-500">
             {dict.auth.loading}
           </div>
         ) : !detail ? (
-          <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500">
+          <div className="bg-white rounded-xl shadow-sm p-12 text-center text-xs text-slate-500">
             {dict.communityPage.postNotFound}
           </div>
         ) : (
           <>
-            <article className="bg-white rounded-xl border border-slate-200 border-t-4 border-t-sky-600 overflow-hidden">
+            <article className="bg-white rounded-xl shadow-sm border-t-4 border-t-sky-600 overflow-hidden">
               {detail.post.coverImageUrl && (
                 <img
                   src={detail.post.coverImageUrl}
@@ -230,7 +230,7 @@ export default function CommunityPostDetailPage() {
                     aria-label={likedByMe ? dict.communityPage.likedBtn : dict.communityPage.helpfulBtn}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-mono font-bold text-xs transition cursor-pointer ${
                       likedByMe
-                        ? "bg-sky-600 hover:bg-sky-700 text-white"
+                        ? "bg-sky-600 hover:bg-sky-800 text-white"
                         : "bg-slate-100 hover:bg-sky-50 text-slate-600 hover:text-sky-700"
                     }`}
                   >
@@ -247,7 +247,7 @@ export default function CommunityPostDetailPage() {
 
             {/* Tagged Recommended Parts */}
             {detail.recommendedProducts && detail.recommendedProducts.length > 0 && (
-              <section className="bg-white rounded-xl border border-slate-200 p-6 space-y-4 shadow-xs">
+              <section className="bg-white rounded-xl shadow-sm p-6 space-y-4">
                 <h2 className="text-sm font-black text-slate-900 flex items-center gap-2 uppercase tracking-wider">
                   <ShoppingBag className="h-4 w-4 text-sky-600" />
                   <span>{dict.communityPage.recommendedParts}</span>
@@ -270,7 +270,7 @@ export default function CommunityPostDetailPage() {
                           {formatVnd(p.retail_price)}
                         </span>
                       </div>
-                      <span className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold shrink-0 whitespace-nowrap">
+                      <span className="px-3 py-1.5 rounded-xl bg-sky-600 text-white text-[11px] font-bold shrink-0 whitespace-nowrap">
                         {dict.communityPage.viewProduct}
                       </span>
                     </Link>
@@ -280,7 +280,7 @@ export default function CommunityPostDetailPage() {
             )}
 
             {/* Discussion & Comments (Public to read, Login required to post) */}
-            <section className="bg-white rounded-xl border border-slate-200 p-6 space-y-5 shadow-xs">
+            <section className="bg-white rounded-xl shadow-sm p-6 space-y-5">
               <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
                 <MessageCircle className="h-4 w-4 text-sky-600" />
                 <span>
@@ -304,7 +304,7 @@ export default function CommunityPostDetailPage() {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-800 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
                     >
                       <Send className="h-3.5 w-3.5" />
                       <span>{dict.communityPage.sendComment}</span>
@@ -319,7 +319,7 @@ export default function CommunityPostDetailPage() {
                   </div>
                   <Link
                     href={`/dang-nhap?redirect=/goc-ky-thuat/${encodeURIComponent(slug)}`}
-                    className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 transition"
+                    className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold shrink-0 transition"
                   >
                     {dict.communityPage.loginBtn}
                   </Link>
@@ -424,7 +424,7 @@ export default function CommunityPostDetailPage() {
                               <button
                                 type="submit"
                                 disabled={replySubmitting}
-                                className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                                className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                               >
                                 {dict.communityPage.replyBtn}
                               </button>

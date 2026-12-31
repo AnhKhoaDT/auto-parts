@@ -39,14 +39,14 @@ export default function QuoteHistoryTab({ dict, quotes }: QuoteHistoryTabProps) 
         <h2 className="text-base font-bold text-slate-900">{pd.quoteHistoryTitle}</h2>
         <Link
           href="/bao-gia-si"
-          className="min-h-[36px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center transition"
+          className="min-h-[36px] px-3 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-semibold inline-flex items-center transition"
         >
           {qd.createAnother}
         </Link>
       </div>
 
       {quotes.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
+        <div className="bg-white shadow-sm rounded-xl p-8 text-center text-sm text-slate-500">
           {pd.noQuotes}
         </div>
       ) : (
@@ -54,7 +54,7 @@ export default function QuoteHistoryTab({ dict, quotes }: QuoteHistoryTabProps) 
           {quotes.map((q) => (
             <article
               key={q.id}
-              className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3"
+              className="bg-white shadow-sm rounded-xl p-4 sm:p-5 space-y-3"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="space-y-0.5">

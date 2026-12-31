@@ -94,7 +94,7 @@ export default function CommunityListPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-canvas text-slate-900">
       <Header
         dict={dict}
         user={user}
@@ -150,10 +150,10 @@ export default function CommunityListPage() {
         <div className="flex flex-wrap items-center gap-2">
           {user ? (
             <>
-              <button type="button" onClick={() => setWriting(!writing)} aria-expanded={writing} className={`h-11 rounded-lg border px-4 text-sm font-bold ${writing ? "border-sky-600 bg-sky-600 text-white hover:bg-sky-500" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
+              <button type="button" onClick={() => setWriting(!writing)} aria-expanded={writing} className={`h-11 rounded-lg border px-4 text-sm font-bold ${writing ? "border-sky-600 bg-sky-600 text-white hover:bg-sky-800" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
                 {writing ? dict.communityPage.cancelBtn : dict.communityPage.writePost}
               </button>
-              <button type="button" onClick={() => showMine(!onlyMine)} aria-pressed={onlyMine} className={`h-11 rounded-lg border px-4 text-sm font-bold ${onlyMine ? "border-sky-600 bg-sky-600 text-white hover:bg-sky-500" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
+              <button type="button" onClick={() => showMine(!onlyMine)} aria-pressed={onlyMine} className={`h-11 rounded-lg border px-4 text-sm font-bold ${onlyMine ? "border-sky-600 bg-sky-600 text-white hover:bg-sky-800" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
                 {dict.communityPage.myPosts}
               </button>
             </>
@@ -193,7 +193,7 @@ export default function CommunityListPage() {
         {loading ? (
           <div className="py-16 text-center text-xs text-slate-500">{dict.auth.loading}</div>
         ) : posts.length === 0 ? (
-          <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs text-slate-500">
+          <div className="bg-white rounded-xl shadow-sm p-10 text-center text-xs text-slate-500">
             {onlyMine ? dict.communityPage.myEmpty : dict.communityPage.empty}
           </div>
         ) : (

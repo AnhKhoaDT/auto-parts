@@ -130,7 +130,7 @@ export default function PackingSlipModal({
           <button
             type="button"
             onClick={() => window.print()}
-            className="flex-1 min-h-[40px] rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition"
+            className="flex-1 min-h-[40px] rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold text-xs flex items-center justify-center gap-2 transition"
           >
             <span>{od.printNow}</span>
           </button>

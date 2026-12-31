@@ -39,7 +39,7 @@ function ReviewForm({ item, onDone }: { item: PendingReview; onDone: () => void 
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input value={comment} maxLength={1000} onChange={(e) => setComment(e.target.value)} placeholder={t.commentPlaceholder} aria-label={t.commentPlaceholder} className="h-11 flex-1 rounded-lg border border-slate-300 px-3 text-sm focus:border-sky-600 focus:outline-none" />
-        <button type="submit" disabled={sending} className="h-11 rounded-lg bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-600 disabled:opacity-50">
+        <button type="submit" disabled={sending} className="h-11 rounded-lg bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50">
           {t.submit}
         </button>
       </div>

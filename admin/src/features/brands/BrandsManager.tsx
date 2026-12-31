@@ -130,7 +130,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
         </div>
         <button
           onClick={handleOpenCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition shadow-xs shrink-0 cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-800 rounded-lg transition shadow-xs shrink-0 cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           {dict.brandManager.addBrand}
@@ -161,7 +161,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
       </div>
 
       {/* Brands Content: Mobile Cards + Desktop Table */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className="bg-white shadow-sm rounded-lg overflow-hidden">
         {/* Mobile View (< 640px) */}
         <div className="block sm:hidden divide-y divide-slate-100">
           {isLoading ? (
@@ -367,7 +367,7 @@ export default function BrandsManager({ dict }: BrandsManagerProps) {
                 <button
                   type="submit"
                   disabled={isPending || !formName.trim()}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-lg transition cursor-pointer shadow-xs"
+                  className="px-5 py-2 bg-sky-600 hover:bg-sky-800 disabled:opacity-50 text-white font-bold rounded-lg transition cursor-pointer shadow-xs"
                 >
                   {dict.brandManager.save}
                 </button>

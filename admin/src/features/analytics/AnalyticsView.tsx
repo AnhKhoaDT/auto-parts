@@ -107,7 +107,7 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
   );
 
   const kpiLabel = "text-[11px] font-bold uppercase tracking-wider text-slate-400";
-  const kpiCard = "relative rounded-lg border border-slate-200 bg-white p-5";
+  const kpiCard = "relative rounded-lg shadow-sm bg-white p-5";
 
   return (
     <div className="relative space-y-6">
@@ -182,7 +182,7 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
         </div>
       </div>
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div className="relative rounded-lg border border-slate-200 bg-white p-6 xl:col-span-2">
+        <div className="relative rounded-lg shadow-sm bg-white p-6 xl:col-span-2">
           <LoadingOverlay visible={loading && Boolean(loaded)} label={a.refresh} />
           <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div>
@@ -230,7 +230,7 @@ export default function AnalyticsView({ dict, initialOverview, onNavigateToOrder
         />
       </div>
       {showCategoryDetail && shares.length > 0 && <CategoryDetailTable shares={shares} formatVnd={formatVnd} dict={a} />}
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-lg shadow-sm bg-white">
         <div className="flex flex-col justify-between gap-2 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
           <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
             <ShoppingBag className="h-4 w-4 text-sky-600" />

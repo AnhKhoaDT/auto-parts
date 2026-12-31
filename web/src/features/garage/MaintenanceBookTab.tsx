@@ -293,7 +293,7 @@ export default function MaintenanceBookTab({
   return (
     <div className="space-y-6">
       {/* 01. Header Card with Vehicle Selector & ODO Controller */}
-      <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+      <div className="bg-white rounded-xl shadow-sm p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
           <div>
             <div className="flex items-center gap-2">
@@ -313,7 +313,7 @@ export default function MaintenanceBookTab({
           <button
             type="button"
             onClick={() => handleOpenLogModal()}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs shrink-0 self-start lg:self-auto"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shadow-xs shrink-0 self-start lg:self-auto"
           >
             <Plus className="h-4 w-4" />
             <span>{hp.addServiceLogBtn}</span>
@@ -336,7 +336,7 @@ export default function MaintenanceBookTab({
                     onClick={() => setSelectedVehicleId(v.id)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
                       isSelected
-                        ? "bg-slate-900 text-white shadow-xs"
+                        ? "bg-sky-600 text-white shadow-xs"
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700"
                     }`}
                   >
@@ -399,7 +399,7 @@ export default function MaintenanceBookTab({
         </div>
 
         {isLoadingMilestones ? (
-          <div className="p-8 text-center text-xs text-slate-500 bg-white rounded-xl border border-slate-200">
+          <div className="p-8 text-center text-xs text-slate-500 bg-white rounded-xl shadow-sm">
             <div className="w-5 h-5 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
             <span>{hp.loadingSchedule}</span>
           </div>
@@ -525,7 +525,7 @@ export default function MaintenanceBookTab({
       </div>
 
       {/* 03. Actual Vehicle Service History Records */}
-      <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="bg-white rounded-xl shadow-sm p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div>
             <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
@@ -555,7 +555,7 @@ export default function MaintenanceBookTab({
             <button
               type="button"
               onClick={() => handleOpenLogModal()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shadow-xs"
             >
               <Plus className="h-4 w-4" />
               <span>{hp.addServiceLogBtn}</span>
@@ -781,7 +781,7 @@ export default function MaintenanceBookTab({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-sm"
+                  className="flex-1 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shadow-sm"
                 >
                   {hp.saveLog}
                 </button>

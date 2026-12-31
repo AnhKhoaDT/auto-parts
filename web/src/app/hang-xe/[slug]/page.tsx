@@ -9,6 +9,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
 import { catalogApi, Product } from "@/lib/api";
 import { MakeSummary, groupMakes } from "@/features/catalog/vehicleMakes";
+import CatalogProductCard, { PRODUCT_GRID } from "@/features/catalog/CatalogProductCard";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -53,7 +54,7 @@ export default function HangXeDetailPage() {
   }, [slug]);
   const makeName = make?.name ?? "";
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col md:pb-12">
+    <div className="min-h-screen bg-canvas text-slate-900 antialiased flex flex-col md:pb-12">
       <Header
         dict={dict}
         user={user}
@@ -70,7 +71,7 @@ export default function HangXeDetailPage() {
         setSearchCategory={setSearchCategory}
       />
 
-      <main className="mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6 flex-1 space-y-6">
+      <main className="mx-auto max-w-page w-full px-3 sm:px-5 py-6 flex-1 space-y-6">
         <Breadcrumbs
           items={[
             { label: dict.hangXePage.allMakesBreadcrumb, href: "/hang-xe" },
@@ -84,11 +85,11 @@ export default function HangXeDetailPage() {
           <p role="alert" className="text-sm text-rose-700">{dict.hangXePage.loadError}</p>
         )}
         {status === "ready" && !make && (
-          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-4">
+          <div className="bg-white shadow-sm rounded-xl p-10 text-center space-y-4">
             <p className="text-sm text-slate-700">{dict.hangXePage.notFound}</p>
             <Link
               href="/hang-xe"
-              className="inline-block px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
+              className="inline-block px-4 py-2 rounded-lg bg-sky-600 text-white text-xs font-bold hover:bg-sky-800"
             >
               {dict.hangXePage.backToMakes}
             </Link>
@@ -110,7 +111,7 @@ export default function HangXeDetailPage() {
                 </p>
               </div>
             </div>
-            <section className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-4">
+            <section className="bg-white rounded-xl shadow-sm p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                 <h2 className="text-sm font-bold text-slate-900">
                   {dict.hangXePage.modelsList} {makeName}
@@ -149,30 +150,9 @@ export default function HangXeDetailPage() {
               {products.length === 0 && (
                 <p className="text-sm text-slate-500">{dict.hangXePage.noParts}</p>
               )}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              <div className={PRODUCT_GRID}>
                 {products.map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-400 transition flex flex-col justify-between min-w-0"
-                  >
-                    <div>
-                      <span className="text-[10px] font-mono font-bold text-slate-500 block mb-1 truncate">
-                        {dict.catalogPage.oem}: {p.oem_number}
-                      </span>
-                      <h3 className="font-bold text-slate-900 text-xs sm:text-sm line-clamp-2 break-words mb-2">
-                        {p.name}
-                      </h3>
-                      <div className="text-xs font-black text-slate-900 mb-3 tabular-nums">
-                        {new Intl.NumberFormat("vi-VN").format(p.retail_price)} đ
-                      </div>
-                    </div>
-                    <Link
-                      href={`/phu-tung/${p.slug}`}
-                      className="w-full text-center py-2.5 rounded-lg bg-slate-100 hover:bg-slate-900 hover:text-white text-slate-700 text-xs font-bold transition"
-                    >
-                      {dict.hangXePage.viewPartDetail}
-                    </Link>
-                  </div>
+                  <CatalogProductCard key={p.id} product={p} />
                 ))}
               </div>
             </section>

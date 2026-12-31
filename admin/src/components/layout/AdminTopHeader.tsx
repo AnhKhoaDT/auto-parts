@@ -9,8 +9,6 @@ import {
   Search,
   ExternalLink,
   Bell,
-  Clock,
-  ShieldCheck,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import type { AdminTab } from "@/components/layout/AdminSidebar";
@@ -33,7 +31,7 @@ interface AdminTopHeaderProps {
   onSelectOrder?: (order: AdminOrder) => void;
 }
 
-// AdminTopHeader renders enterprise warehouse telemetry, quick search, and sidebar collapse toggle.
+// AdminTopHeader renders quick search, notifications and the sidebar toggle.
 export default function AdminTopHeader({
   dict,
   isCollapsed,
@@ -47,7 +45,6 @@ export default function AdminTopHeader({
   onNavigateTab,
   onSelectOrder,
 }: AdminTopHeaderProps) {
-  const [timeString, setTimeString] = useState<string>("");
   const [storefrontUrl, setStorefrontUrl] = useState<string>("http://localhost:3000");
 
   useEffect(() => {
@@ -56,28 +53,9 @@ export default function AdminTopHeader({
     }
   }, []);
 
-  useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      setTimeString(
-        now.toLocaleTimeString("vi-VN", {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: false,
-        })
-      );
-    };
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
   return (
-    <header className="h-14 border-b border-slate-200 bg-white px-4 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-20">
-      {/* Left: Sidebar toggle buttons and warehouse operational status */}
+    <header className="h-14 bg-white shadow-sm px-4 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-20">
       <div className="flex items-center gap-3">
-        {/* Mobile toggle */}
         <button
           type="button"
           onClick={onOpenMobile}
@@ -87,7 +65,6 @@ export default function AdminTopHeader({
           <Menu className="h-5 w-5" />
         </button>
 
-        {/* Desktop collapse toggle */}
         <button
           type="button"
           onClick={onToggleCollapse}
@@ -101,17 +78,9 @@ export default function AdminTopHeader({
           )}
         </button>
 
-        <div className="hidden lg:flex items-center gap-2 pl-2 border-l border-slate-200 text-xs">
-          <span className="flex h-2 w-2 relative">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-          </span>
-          <span className="font-bold text-slate-800">{dict.topbar.warehouseActive}</span>
-        </div>
       </div>
 
-      {/* Center: Universal cross-domain search with inline dropdown */}
-      <div className="hidden md:flex items-center flex-1 max-w-lg mx-3 lg:mx-6 relative">
+      <div className="hidden md:flex items-center flex-1 max-w-xl mx-2 relative">
         <AdminUniversalSearch
           dict={dict}
           orders={orders}
@@ -121,18 +90,9 @@ export default function AdminTopHeader({
         />
       </div>
 
-      {/* Right: Realtime Clock, Notifications & Storefront Link */}
       <div className="flex items-center gap-3 text-xs">
-        {timeString && (
-          <div className="hidden xl:flex items-center gap-1.5 font-mono text-slate-600 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
-            <Clock className="h-3.5 w-3.5 text-slate-400" />
-            <span className="font-semibold">{timeString} (GMT+7)</span>
-          </div>
-        )}
-
         <EnableNotifications />
 
-        {/* Operations notifications button */}
         <div className="relative">
           <button
             type="button"
@@ -142,14 +102,13 @@ export default function AdminTopHeader({
           >
             <Bell className="h-4 w-4" />
             {(unreadNotificationsCount > 0 || pendingOrdersCount > 0) && (
-              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-amber-500 text-[9px] font-black text-slate-950 flex items-center justify-center animate-pulse">
+              <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-rose-600 text-[10px] text-white flex items-center justify-center">
                 {unreadNotificationsCount > 0 ? unreadNotificationsCount : pendingOrdersCount}
               </span>
             )}
           </button>
         </div>
 
-        {/* Link to customer Storefront */}
         <a
           href={storefrontUrl}
           target="_blank"

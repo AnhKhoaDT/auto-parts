@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Cog, Disc3, Droplet, Layers, Package, Wrench, Zap, type LucideIcon } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
 import { Category } from "@/lib/api";
 
@@ -10,103 +10,43 @@ interface CategoriesGridProps {
   initialCategories?: Category[];
 }
 
-// CategoriesGrid renders the automotive mechanical systems in high-contrast bento cards.
-export default function CategoriesGrid({ dict, initialCategories }: CategoriesGridProps) {
-  const [categories, setCategories] = useState<Category[]>(initialCategories || []);
+const ICONS: Record<string, LucideIcon> = {
+  "phu-tung-dong-co": Cog,
+  "he-thong-phanh": Disc3,
+  "gam-giam-xoc": Wrench,
+  "dien-dieu-hoa": Zap,
+  "dau-nhot-phu-gia": Droplet,
+  "than-vo-den": Layers,
+};
 
-  useEffect(() => {
-    if (initialCategories && initialCategories.length > 0) {
-      setCategories(initialCategories);
-    }
-  }, [initialCategories]);
+// CategoriesGrid renders categories as one flat strip of icon cells.
+export default function CategoriesGrid({ dict, initialCategories }: CategoriesGridProps) {
+  if (!initialCategories?.length) return null;
 
   return (
-    <section>
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-            {dict.categories.title}
-          </h2>
-          <span className="text-xs text-slate-500">
-            {dict.categories.subtitle}
-          </span>
-        </div>
-        <Link
-          href="/phu-tung"
-          className="text-xs font-bold text-sky-600 hover:text-sky-700 transition"
-        >
-          {dict.categories.viewAll} &rarr;
+    <section className="bg-white shadow-sm">
+      <div className="flex items-center justify-between px-4 py-3">
+        <h2 className="text-base text-slate-600">{dict.categories.title}</h2>
+        <Link href="/phu-tung" className="flex items-center text-sm text-sky-700 hover:underline">
+          {dict.categories.viewAll}
         </Link>
       </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        {categories.length > 0 ? (
-          categories.map((c, idx) => (
+      <div className="grid grid-cols-3 border-l border-t border-slate-100 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
+        {initialCategories.map((c) => {
+          const Icon = ICONS[c.slug] ?? Package;
+          return (
             <Link
               key={c.id}
               href={`/phu-tung?category=${encodeURIComponent(c.slug)}`}
-              className="border border-slate-200 bg-white p-4 rounded-lg hover:border-slate-400 transition cursor-pointer group block"
+              title={c.description}
+              className="flex flex-col items-center gap-2.5 border-b border-r border-slate-100 px-2 py-5 text-center text-xs text-slate-800 transition hover:shadow-md sm:text-sm"
             >
-              <span className="text-[10px] font-mono font-bold text-slate-500 block mb-1 group-hover:text-sky-600 transition">
-                {String(c.sort_order || idx + 1).padStart(2, "0")} / {c.code || "SYS"}
-              </span>
-              <h3 className="font-bold text-slate-900 text-xs sm:text-sm group-hover:text-sky-600 transition line-clamp-1">
-                {c.name}
-              </h3>
-              <p className="text-[11px] text-slate-500 mt-1 leading-snug line-clamp-2">
-                {c.description || "—"}
-              </p>
+              <Icon className="h-9 w-9 text-sky-600" strokeWidth={1.25} />
+              <span className="line-clamp-2">{c.name}</span>
             </Link>
-          ))
-        ) : (
-          <>
-            <Link
-              href="/phu-tung?category=phu-tung-dong-co"
-              className="border border-slate-200 bg-white p-4 rounded-xl hover:border-sky-500 hover:shadow-md transition cursor-pointer group shadow-xs block"
-            >
-              <span className="text-[10px] font-mono font-bold text-slate-500 block mb-1 group-hover:text-sky-600 transition">
-                01 / ENG
-              </span>
-              <h3 className="font-bold text-slate-900 text-sm group-hover:text-sky-600 transition">{dict.categories.engine.title}</h3>
-              <p className="text-[11px] text-slate-500 mt-1 leading-snug">{dict.categories.engine.desc}</p>
-            </Link>
-
-            <Link
-              href="/phu-tung?category=he-thong-phanh"
-              className="border border-slate-200 bg-white p-4 rounded-xl hover:border-sky-500 hover:shadow-md transition cursor-pointer group shadow-xs block"
-            >
-              <span className="text-[10px] font-mono font-bold text-slate-500 block mb-1 group-hover:text-sky-600 transition">
-                02 / BRK
-              </span>
-              <h3 className="font-bold text-slate-900 text-sm group-hover:text-sky-600 transition">{dict.categories.brake.title}</h3>
-              <p className="text-[11px] text-slate-500 mt-1 leading-snug">{dict.categories.brake.desc}</p>
-            </Link>
-
-            <Link
-              href="/phu-tung?category=gam-giam-xoc"
-              className="border border-slate-200 bg-white p-4 rounded-xl hover:border-sky-500 hover:shadow-md transition cursor-pointer group shadow-xs block"
-            >
-              <span className="text-[10px] font-mono font-bold text-slate-500 block mb-1 group-hover:text-sky-600 transition">
-                03 / SUS
-              </span>
-              <h3 className="font-bold text-slate-900 text-sm group-hover:text-sky-600 transition">{dict.categories.suspension.title}</h3>
-              <p className="text-[11px] text-slate-500 mt-1 leading-snug">{dict.categories.suspension.desc}</p>
-            </Link>
-
-            <Link
-              href="/phu-tung?category=dien-dieu-hoa"
-              className="border border-slate-200 bg-white p-4 rounded-xl hover:border-sky-500 hover:shadow-md transition cursor-pointer group shadow-xs block"
-            >
-              <span className="text-[10px] font-mono font-bold text-slate-500 block mb-1 group-hover:text-sky-600 transition">
-                04 / ELE
-              </span>
-              <h3 className="font-bold text-slate-900 text-sm group-hover:text-sky-600 transition">{dict.categories.electrical.title}</h3>
-              <p className="text-[11px] text-slate-500 mt-1 leading-snug">{dict.categories.electrical.desc}</p>
-            </Link>
-          </>
-        )}
+          );
+        })}
       </div>
     </section>
   );
 }
-

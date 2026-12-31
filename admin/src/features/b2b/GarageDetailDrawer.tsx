@@ -221,7 +221,7 @@ export default function GarageDetailDrawer({ dict, garageId, onClose, onSaved }:
               <button
                 type="submit"
                 disabled={busy}
-                className="col-span-2 min-h-[40px] rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold transition cursor-pointer disabled:opacity-50"
+                className="col-span-2 min-h-[40px] rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold transition cursor-pointer disabled:opacity-50"
               >
                 {b.saveGarage}
               </button>
