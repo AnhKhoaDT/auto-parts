@@ -55,7 +55,7 @@ export default function FeeStatements({ admin = false }: { admin?: boolean }) {
   };
 
   return (
-    <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+    <section className="space-y-3 rounded-xl shadow-sm bg-white p-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="text-sm font-black text-slate-900">{admin ? t.adminTitle : t.ownTitle}</h2>
         {admin && (
@@ -64,7 +64,7 @@ export default function FeeStatements({ admin = false }: { admin?: boolean }) {
               {t.month}
               <input type="month" value={month} max={currentMonth()} onChange={(e) => e.target.value && setMonth(e.target.value)} className="mt-1 block h-11 rounded-lg border border-slate-300 px-3" />
             </label>
-            <button type="button" disabled={busy} onClick={() => void run(`/admin/sellers/fee-statements/generate?month=${month}`, "POST")} className="h-11 rounded-lg bg-slate-900 px-4 text-xs font-bold text-white disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => void run(`/admin/sellers/fee-statements/generate?month=${month}`, "POST")} className="h-11 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white disabled:opacity-50">
               {t.generate}
             </button>
           </div>

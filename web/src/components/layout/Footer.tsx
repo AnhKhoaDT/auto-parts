@@ -97,50 +97,50 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
       : ["VietQR", "COD"];
 
   return (
-    <footer className="bg-slate-900 border-t border-slate-800 text-slate-400 pt-10 pb-8 px-4 sm:px-8 xl:px-12 mt-12">
-      <div className="mx-auto max-w-[1560px] grid grid-cols-1 md:grid-cols-4 gap-8 mb-8 text-xs">
+    <footer className="border-t-4 border-sky-600 bg-white text-slate-600 pt-10 pb-8 mt-10">
+      <div className="mx-auto max-w-page px-3 sm:px-5 grid grid-cols-1 md:grid-cols-4 gap-8 mb-8 text-xs">
         {/* Col 1: Company Profile */}
         <div className="md:col-span-1 space-y-3">
           <div className="flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-600 text-white font-black text-xs">
               KV
             </span>
-            <span className="text-base font-black text-white">
+            <span className="text-base font-black text-slate-900">
               {dict.brand.name}
-              <span className="text-sky-400">{dict.brand.extension}</span>
+              <span className="text-sky-700">{dict.brand.extension}</span>
             </span>
           </div>
-          <p className="text-[11px] leading-relaxed font-bold text-slate-200">
+          <p className="text-xs leading-relaxed font-bold text-slate-900">
             {companyName}
           </p>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-600 leading-relaxed">
             {addressHcm}
           </p>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-600 leading-relaxed">
             {addressHn}
           </p>
-          <p className="text-xs font-bold text-sky-400">
+          <p className="text-xs font-bold text-sky-700">
             {phoneText}
           </p>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-600">
             {emailText}
           </p>
         </div>
 
         {/* Col 2: Customer Care */}
         <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">
+          <h4 className="text-xs font-bold text-slate-900 mb-3">
             {dict.footer.colCustomerCare}
           </h4>
-          <ul className="space-y-0 sm:space-y-2 text-[11px]">
+          <ul className="space-y-0 sm:space-y-2 text-xs">
             {customerLinks.map((item, idx) => (
               <li key={idx}>
                 {item.url && item.url !== "#" ? (
-                  <Link href={item.url} className="hover:text-white transition flex items-center min-h-[44px] sm:min-h-0">
+                  <Link href={item.url} className="hover:text-sky-700 transition flex items-center min-h-[44px] sm:min-h-0">
                     {item.title}
                   </Link>
                 ) : (
-                  <span className="hover:text-white cursor-pointer transition flex items-center min-h-[44px] sm:min-h-0">
+                  <span className="hover:text-sky-700 cursor-pointer transition flex items-center min-h-[44px] sm:min-h-0">
                     {item.title}
                   </span>
                 )}
@@ -151,18 +151,18 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
 
         {/* Col 3: About KV Platform */}
         <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">
+          <h4 className="text-xs font-bold text-slate-900 mb-3">
             {dict.footer.colAbout}
           </h4>
-          <ul className="space-y-0 sm:space-y-2 text-[11px]">
+          <ul className="space-y-0 sm:space-y-2 text-xs">
             {aboutLinks.map((item, idx) => (
               <li key={idx}>
                 {item.url && item.url !== "#" ? (
-                  <Link href={item.url} className="hover:text-white transition flex items-center min-h-[44px] sm:min-h-0">
+                  <Link href={item.url} className="hover:text-sky-700 transition flex items-center min-h-[44px] sm:min-h-0">
                     {item.title}
                   </Link>
                 ) : (
-                  <span className="hover:text-white cursor-pointer transition flex items-center min-h-[44px] sm:min-h-0">
+                  <span className="hover:text-sky-700 cursor-pointer transition flex items-center min-h-[44px] sm:min-h-0">
                     {item.title}
                   </span>
                 )}
@@ -173,26 +173,26 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
 
         {/* Col 4: Payments & Security */}
         <div>
-          <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-3">
+          <h4 className="text-xs font-bold text-slate-900 mb-3">
             {dict.footer.colPayment}
           </h4>
-          <p className="text-[11px] leading-relaxed text-slate-400 mb-3">
+          <p className="text-xs leading-relaxed text-slate-600 mb-3">
             {paymentDesc}
           </p>
           <div className="flex flex-wrap gap-2">
             {paymentMethods.map((method, idx) => (
               <span
                 key={idx}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300"
+                className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-700"
               >
                 {method}
               </span>
             ))}
           </div>
-          <ul className="mt-3 space-y-0 sm:space-y-2 text-[11px]">
+          <ul className="mt-3 space-y-0 sm:space-y-2 text-xs">
             {legalLinks.map((item, idx) => (
               <li key={idx}>
-                <Link href={item.url} className="hover:text-white transition flex items-center min-h-[44px] sm:min-h-0">
+                <Link href={item.url} className="hover:text-sky-700 transition flex items-center min-h-[44px] sm:min-h-0">
                   {item.title}
                 </Link>
               </li>
@@ -201,7 +201,7 @@ export default function Footer({ dict, initialSettings, skipInitialFetch }: Foot
         </div>
       </div>
 
-      <div className="mx-auto max-w-[1560px] pt-6 pr-16 md:pr-0 border-t border-slate-800 text-center text-[11px] text-slate-400">
+      <div className="mx-auto max-w-page pt-6 pl-3 pr-16 md:px-5 border-t border-slate-200 text-center text-xs text-slate-600">
         {copyrightText}
       </div>
     </footer>

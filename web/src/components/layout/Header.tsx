@@ -4,20 +4,14 @@ import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import {
-  Phone,
-  MessageSquare,
   ShieldCheck,
   Search,
   Camera,
   Car,
   User as UserIcon,
-  LogOut,
   Building2,
-  ShoppingBag,
-  Layers,
+  ShoppingCart,
   ChevronDown,
-  Wrench,
-  BookOpen,
   Package,
 } from "lucide-react";
 import type { getDictionary } from "@/lib/i18n";
@@ -45,7 +39,7 @@ interface HeaderProps {
   skipInitialFetch?: boolean;
 }
 
-// Header renders the utility bar, search, and navigation in light industrial theme.
+// Header renders the utility bar plus the sticky brand-blue search, cart and category links.
 export default function Header({
   dict,
   user,
@@ -160,262 +154,174 @@ export default function Header({
 
   return (
     <>
-      {/* 01. Top Utility Hotline Bar (Deep Charcoal) */}
-      <div className="w-full bg-slate-900 text-slate-300 text-xs py-1.5 px-4 sm:px-8 xl:px-12 border-b border-slate-800">
-        <div className="mx-auto max-w-[1560px] flex items-center justify-between gap-2">
-          <div className="flex shrink-0 items-center gap-4">
-            <span className="flex items-center gap-1.5 text-sky-400 font-bold hover:text-sky-300 transition">
-              <Phone className="h-3.5 w-3.5" />
-              <span>{siteSettings?.hotline ? `Hotline: ${siteSettings.hotline}` : dict.topBar.hotline}</span>
-            </span>
-            <span className="hidden md:flex items-center gap-1 text-emerald-400">
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span>{siteSettings?.zalo ? `Zalo: ${siteSettings.zalo}` : dict.topBar.zalo}</span>
-            </span>
-          </div>
-
-          <div className="flex min-w-0 items-center gap-4 text-[11px]">
+      <div className="w-full bg-sky-600 text-xs text-white">
+        <div className="mx-auto flex max-w-page items-center justify-between gap-3 px-3 py-1 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3 whitespace-nowrap">
             {user?.role !== "SELLER" && (
-              <Link
-                href="/ban-hang/dang-ky"
-                className="inline-flex shrink-0 items-center font-bold text-amber-400 hover:text-amber-300 transition"
-              >
+              <Link href="/ban-hang/dang-ky" className="inline-flex shrink-0 items-center hover:text-white/75">
                 {dict.storefrontSeller.becomeSeller}
               </Link>
             )}
-            <span className="hidden lg:inline whitespace-nowrap text-slate-400">
-              {siteSettings?.working_hours || dict.topBar.workingHours}
+            <span className="hidden border-l border-white/30 pl-3 md:inline">
+              {siteSettings?.hotline ? `Hotline: ${siteSettings.hotline}` : dict.topBar.hotline}
             </span>
-            <span className="text-slate-300 hidden sm:flex min-w-0 items-center gap-1 font-medium">
-              <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
-              <span className="truncate">{siteSettings?.announcement || dict.topBar.genuineGuarantee}</span>
+            <span className="hidden border-l border-white/30 pl-3 md:inline">
+              {siteSettings?.zalo ? `Zalo: ${siteSettings.zalo}` : dict.topBar.zalo}
             </span>
+            <span className="hidden truncate border-l border-white/30 pl-3 xl:inline">
+              {siteSettings?.announcement || dict.topBar.genuineGuarantee}
+            </span>
+          </div>
+
+          <div className="flex min-h-[30px] shrink-0 items-center gap-3">
+            {user && <NotificationBell />}
+            {!isLoading &&
+              (user ? (
+                <>
+                  <Link href="/don-hang" className="hidden items-center gap-1 hover:text-white/75 sm:flex">
+                    <Package className="h-4 w-4" />
+                    {dict.ordersPage.headerNav}
+                  </Link>
+                  <Link href="/ho-so" title={user.full_name} className="flex items-center gap-1 hover:text-white/75">
+                    {user.role === "GARAGE" && siteSettings?.feature_flags?.b2b_garage === true ? (
+                      <Building2 className="h-4 w-4 shrink-0" />
+                    ) : user.role === "ADMIN" ? (
+                      <ShieldCheck className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <UserIcon className="h-4 w-4 shrink-0" />
+                    )}
+                    <span className="max-w-[120px] truncate">{user.full_name}</span>
+                  </Link>
+                  <button type="button" onClick={logout} className="flex items-center border-l border-white/30 pl-3 hover:text-white/75">
+                    {dict.nav.logout}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link href="/dang-ky" className="flex items-center font-bold hover:text-white/75">
+                    {dict.nav.register}
+                  </Link>
+                  <Link href="/dang-nhap" className="flex items-center border-l border-white/30 pl-3 font-bold hover:text-white/75">
+                    {dict.nav.login}
+                  </Link>
+                </>
+              ))}
           </div>
         </div>
       </div>
 
-      {/* 02 & 03: Pinned Sticky Navigation Wrapper */}
-      <div className="w-full sticky top-0 z-50 shadow-md bg-white">
-        {/* Main Header (Crisp White with Sky Blue accents) */}
-        <header className="bg-white border-b border-slate-200">
-        <div className="mx-auto max-w-[1560px] flex flex-wrap lg:flex-nowrap items-center justify-between px-3 sm:px-8 xl:px-12 py-2.5 sm:py-3 gap-2 sm:gap-4">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-2.5 shrink-0 min-h-[44px]">
-            <span className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-sky-600 text-white font-black text-sm sm:text-base shadow-sm shrink-0">
+      <header className="sticky top-0 z-50 w-full bg-sky-600 text-white shadow-md">
+        <div className="mx-auto flex max-w-page items-center gap-3 px-3 py-2 sm:gap-6 sm:px-5 md:pt-3">
+          <Link href="/" aria-label={`${dict.brand.name}${dict.brand.extension}`} className="flex shrink-0 items-center gap-2.5">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-white text-base font-black text-sky-600">
               KV
             </span>
-            <div className="hidden min-[480px]:block">
-              <span className="block text-sm sm:text-xl font-black tracking-tight text-slate-900 leading-none whitespace-nowrap">
-                {dict.brand.name}
-                <span className="text-sky-600">{dict.brand.extension}</span>
-              </span>
-              <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider hidden 2xl:block mt-1">
-                {dict.brand.tagline}
-              </span>
-            </div>
+            <span className="hidden whitespace-nowrap text-lg font-black leading-none lg:block">
+              {dict.brand.name}
+              {dict.brand.extension}
+            </span>
           </Link>
 
-          {/* Mega Search Bar: its own full-width row below lg, inline from lg up. */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const sp = new URLSearchParams();
-              if (searchQuery.trim()) sp.set("q", searchQuery.trim());
-              if (searchCategory && searchCategory !== "ALL") sp.set("category", searchCategory);
-              const query = sp.toString() ? `?${sp.toString()}` : "";
-              router.push(`/phu-tung${query}`);
-            }}
-            className="order-last flex w-full min-h-[44px] lg:order-none lg:w-auto lg:min-h-0 lg:flex-1 min-w-0 lg:max-w-2xl lg:mx-2 xl:mx-6 items-center rounded-xl bg-slate-50 border border-slate-300 focus-within:border-sky-600 focus-within:bg-white p-1 transition relative"
-          >
-            <select
-              aria-label={dict.hero.allCategories}
-              value={searchCategory}
-              onChange={(e) => setSearchCategory(e.target.value)}
-              className="hidden xl:block bg-white text-slate-700 text-xs font-semibold rounded-lg px-2.5 py-1.5 border border-slate-200 outline-none focus:outline-none cursor-pointer max-w-[150px] truncate"
+          <div className="min-w-0 flex-1">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const sp = new URLSearchParams();
+                if (searchQuery.trim()) sp.set("q", searchQuery.trim());
+                if (searchCategory && searchCategory !== "ALL") sp.set("category", searchCategory);
+                const query = sp.toString() ? `?${sp.toString()}` : "";
+                router.push(`/phu-tung${query}`);
+              }}
+              className="relative flex h-[50px] w-full items-center rounded bg-white p-[3px] md:h-11"
             >
-              <option value="ALL">{dict.hero.allCategories}</option>
-              {categories.length > 0 ? (
-                categories.map((c) => (
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setIsAutocompleteOpen(e.target.value.trim().length >= 2);
+                }}
+                onFocus={() => {
+                  if (searchQuery.trim().length >= 2) setIsAutocompleteOpen(true);
+                }}
+                aria-label={dict.hero.searchPlaceholder}
+                placeholder={dict.hero.searchPlaceholder}
+                className="kv-search-input h-full w-full min-w-0 border-0 bg-transparent px-3 text-sm text-slate-900 placeholder-slate-500"
+              />
+              <select
+                aria-label={dict.hero.allCategories}
+                value={searchCategory}
+                onChange={(e) => setSearchCategory(e.target.value)}
+                className="hidden h-7 max-w-[160px] cursor-pointer truncate border-l border-slate-200 bg-white px-2 text-xs text-slate-700 xl:block"
+              >
+                <option value="ALL">{dict.hero.allCategories}</option>
+                {categories.map((c) => (
                   <option key={c.id} value={c.slug}>
                     {c.name}
                   </option>
-                ))
-              ) : (
-                <>
-                  <option value="phu-tung-dong-co">{dict.hero.engineParts}</option>
-                  <option value="he-thong-phanh">{dict.hero.brakeChassis}</option>
-                  <option value="dien-dieu-hoa">{dict.hero.electricAircon}</option>
-                </>
-              )}
-            </select>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setIsAutocompleteOpen(e.target.value.trim().length >= 2);
-              }}
-              onFocus={() => {
-                if (searchQuery.trim().length >= 2) setIsAutocompleteOpen(true);
-              }}
-              aria-label={dict.hero.searchPlaceholder}
-              placeholder={dict.hero.searchPlaceholder}
-              className="w-full min-w-0 px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 bg-transparent border-0 outline-none focus:outline-none focus:ring-0"
-            />
-            <button
-              type="button"
-              onClick={() => setIsVinScannerOpen(true)}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-slate-100 transition mr-1"
-              title={dict.hero.scanVin}
-            >
-              <Camera className="h-4 w-4 text-sky-600" />
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition flex items-center gap-1.5 shrink-0 shadow-sm"
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span>{dict.hero.searchAction}</span>
-            </button>
-
-            <SearchAutocomplete
-              query={searchQuery}
-              isOpen={isAutocompleteOpen}
-              onClose={() => setIsAutocompleteOpen(false)}
-              dict={dict}
-            />
-          </form>
-
-          {/* Right Actions: My Garage, Profile, Cart */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            {/* Garage link with the chosen car; without room for the label it only repeats the profile link. */}
-            <Link
-              href="/ho-so"
-              aria-label={dict.profileModal.garageVehicles}
-              className="hidden xl:flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100/70 px-3 py-1.5 text-xs text-sky-800 transition shrink-0"
-            >
-              <Car className="h-4 w-4 text-sky-600 shrink-0" />
-              <div className="text-left">
-                <span className="block text-[9px] uppercase font-bold text-sky-600 leading-none">
-                  {dict.profileModal.garageVehicles.split(" ")[0]}
-                </span>
-                <span title={activeCarFilter || storedCarFilter || dict.hero.selectYourCar} className="block text-xs font-bold text-slate-900 max-w-[130px] truncate leading-tight">
-                  {activeCarFilter || storedCarFilter || dict.hero.selectYourCar}
-                </span>
-              </div>
-            </Link>
-
-            {/* User Session Profile Link */}
-            {!isLoading && (
-              <>
-                {user ? (
-                  <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-                    <Link
-                      href="/ho-so"
-                      aria-label={user.full_name}
-                      className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/80 py-1 px-2 sm:px-2.5 min-h-[44px] min-w-[44px] justify-center sm:min-h-0 sm:min-w-0 rounded-xl border border-slate-200 transition shrink-0"
-                    >
-                      {user.role === "GARAGE" && siteSettings?.feature_flags?.b2b_garage === true ? (
-                        <Building2 className="h-4 w-4 text-amber-600 shrink-0" />
-                      ) : user.role === "ADMIN" ? (
-                        <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
-                      ) : (
-                        <UserIcon className="h-4 w-4 text-sky-600 shrink-0" />
-                      )}
-                      <div className="text-left">
-                        <span title={user.full_name} className="hidden xl:block text-xs font-bold text-slate-800 leading-tight max-w-[100px] truncate">
-                          {user.full_name}
-                        </span>
-                        <span className="text-[9px] uppercase font-bold text-sky-700 hidden xl:block leading-tight">
-                          {user.role}
-                        </span>
-                      </div>
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Link
-                      href="/dang-nhap"
-                      className="min-h-[44px] sm:min-h-[36px] px-2.5 sm:px-3 flex items-center text-xs font-bold text-slate-700 hover:text-sky-600 transition"
-                    >
-                      {dict.nav.login}
-                    </Link>
-                    <Link
-                      href="/dang-ky"
-                      className="min-h-[36px] px-3 sm:px-3.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-sm hidden sm:flex items-center transition"
-                    >
-                      {dict.nav.register}
-                    </Link>
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* Orders Trigger */}
-            {user && (
-              <Link
-                href="/don-hang"
-                className="h-11 w-11 sm:h-9 sm:w-9 rounded-xl border border-slate-200 bg-slate-100 hover:bg-sky-50 hover:border-sky-300 hidden sm:flex items-center justify-center text-slate-700 hover:text-sky-600 transition shrink-0"
-                title={dict.ordersPage.headerNav}
-              >
-                <Package className="h-4 w-4" />
-              </Link>
-            )}
-
-            {/* Cart Trigger */}
-            {user && <NotificationBell />}
-            <Link
-              id="kv-header-cart-btn"
-              href="/gio-hang"
-              className="h-11 w-11 sm:h-9 sm:w-9 rounded-xl border border-slate-200 bg-slate-100 hover:bg-sky-50 hover:border-sky-300 flex items-center justify-center relative text-slate-700 hover:text-sky-600 transition shrink-0"
-              title={dict.hero.cartTitle}
-            >
-              <ShoppingBag className="h-4 w-4" />
-              {cartCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-sky-600 text-[9px] font-black text-white">
-                  {cartCount}
-                </span>
-              )}
-            </Link>
-
-            {/* Sign-out sits last so it is not hit by mistake between everyday actions. */}
-            {!isLoading && user && (
+                ))}
+              </select>
               <button
                 type="button"
-                onClick={logout}
-                title={dict.nav.logout}
-                aria-label={dict.nav.logout}
-                className="h-11 w-11 sm:h-9 sm:w-9 flex items-center justify-center rounded-xl border border-slate-200 bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 transition shrink-0"
+                onClick={() => setIsVinScannerOpen(true)}
+                aria-label={dict.hero.scanVin}
+                title={dict.hero.scanVin}
+                className="flex h-full w-10 shrink-0 items-center justify-center text-slate-500 hover:text-sky-600"
               >
-                <LogOut className="h-4 w-4" />
+                <Camera className="h-5 w-5" />
               </button>
-            )}
-          </div>
-        </div>
-      </header>
+              <button
+                type="submit"
+                aria-label={dict.hero.searchAction}
+                className="flex h-full w-12 shrink-0 items-center justify-center rounded bg-sky-600 text-white hover:bg-sky-800 sm:w-16"
+              >
+                <Search className="h-4 w-4" />
+              </button>
 
-      {/* 03. Horizontal Mega Category Bar (Dynamic active indicator with Suspense boundary) */}
-      <Suspense
-        fallback={
-          <nav className="hidden md:block bg-slate-900 border-b border-slate-800 text-xs font-semibold text-slate-200">
-            <div className="mx-auto max-w-[1560px] flex items-center justify-between px-4 sm:px-8 xl:px-12 py-2.5">
-              <div className="flex items-center gap-6">
-                <span className="flex items-center gap-2 text-sky-400 font-bold">
-                  <Layers className="h-4 w-4" />
-                  <span>{dict.megaNav.allCategories}</span>
-                </span>
-              </div>
-            </div>
-          </nav>
-        }
-      >
-        <MegaCategoryNav
-          dict={dict}
-          showFastQuote={siteSettings?.feature_flags?.b2b_garage === true && siteSettings.feature_flags.b2b_fast_quote !== false}
-          showForum={siteSettings?.feature_flags?.forum === true}
-        />
-      </Suspense>
-      </div>
+              <SearchAutocomplete
+                query={searchQuery}
+                isOpen={isAutocompleteOpen}
+                onClose={() => setIsAutocompleteOpen(false)}
+                dict={dict}
+              />
+            </form>
+          </div>
+
+          <Link
+            href="/ho-so"
+            aria-label={dict.profileModal.garageVehicles}
+            className="hidden shrink-0 items-center gap-2 text-xs hover:text-white/75 xl:flex"
+          >
+            <Car className="h-6 w-6 shrink-0" />
+            <span title={activeCarFilter || storedCarFilter || undefined} className="max-w-[130px] truncate">
+              {activeCarFilter || storedCarFilter || dict.hero.selectYourCar}
+            </span>
+          </Link>
+
+          <Link
+            id="kv-header-cart-btn"
+            href="/gio-hang"
+            aria-label={dict.hero.cartTitle}
+            title={dict.hero.cartTitle}
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center hover:text-white/75"
+          >
+            <ShoppingCart className="h-6 w-6" />
+            {cartCount > 0 && (
+              <span className="absolute right-0 top-0 flex h-[18px] min-w-[20px] items-center justify-center rounded-full border border-sky-600 bg-white px-1 text-[11px] font-bold text-sky-700">
+                {cartCount}
+              </span>
+            )}
+          </Link>
+        </div>
+
+        <Suspense fallback={<div className="hidden h-8 md:block" />}>
+          <MegaCategoryNav
+            dict={dict}
+            showFastQuote={siteSettings?.feature_flags?.b2b_garage === true && siteSettings.feature_flags.b2b_fast_quote !== false}
+            showForum={siteSettings?.feature_flags?.forum === true}
+          />
+        </Suspense>
+      </header>
 
       <VinScannerModal
         isOpen={isVinScannerOpen}
@@ -471,171 +377,89 @@ function MegaCategoryNav({
     { label: dict.megaNav.allParts, href: "/phu-tung" },
   ];
 
+  const linkCls = (active: boolean) =>
+    `flex items-center gap-1 py-1.5 hover:text-white/75 ${active ? "font-bold underline underline-offset-4" : ""}`;
+  const panelCls = "absolute left-0 top-full z-50 rounded bg-white p-2 text-slate-800 shadow-lg";
+  const itemCls = "flex items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-slate-50 hover:text-sky-700";
+  const hover = (key: string) => ({
+    onMouseEnter: () => setOpenDropdown(key),
+    onMouseLeave: () => setOpenDropdown(null),
+  });
+
   return (
-    <nav className="hidden md:block bg-slate-900 border-b border-slate-800 text-xs font-semibold text-slate-200 relative z-30 whitespace-nowrap">
-      <div className="mx-auto max-w-[1560px] flex items-center justify-between px-4 sm:px-8 xl:px-12 py-2">
-        <div className="flex items-center gap-3 lg:gap-6">
-          {/* 1. Diễn Đàn */}
-          {showForum && (
-            <Link
-              href="/goc-ky-thuat"
-              className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
-                pathname.startsWith("/goc-ky-thuat")
-                  ? "text-sky-400 font-bold border-sky-400"
-                  : "text-slate-300 hover:text-white font-medium border-transparent"
-              }`}
-            >
-              <BookOpen className="hidden lg:block h-4 w-4" />
-              <span>{dict.megaNav.community}</span>
-            </Link>
+    <nav className="relative z-30 mx-auto hidden max-w-page items-center justify-between whitespace-nowrap px-5 pb-1 text-xs md:flex">
+      <div className="flex items-center gap-5">
+        <div className="relative" {...hover("systems")}>
+          <Link href="/phu-tung" className={linkCls(pathname === "/phu-tung")}>
+            {dict.megaNav.partsBySystem}
+            <ChevronDown className="h-3 w-3" />
+          </Link>
+          {openDropdown === "systems" && (
+            <div className={`${panelCls} w-56`}>
+              {systems.map((s) => (
+                <Link key={s.href} href={s.href} className={itemCls}>
+                  {s.label}
+                </Link>
+              ))}
+            </div>
           )}
+        </div>
 
-          {/* 2. Phụ Tùng Theo Hệ Thống */}
-          <div
-            className="relative"
-            onMouseEnter={() => setOpenDropdown("systems")}
-            onMouseLeave={() => setOpenDropdown(null)}
-          >
-            <Link
-              href="/phu-tung"
-              className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
-                pathname === "/phu-tung"
-                  ? "text-sky-400 font-bold border-sky-400"
-                  : "text-slate-300 hover:text-white font-medium border-transparent"
-              }`}
-            >
-              <Layers className="hidden lg:block h-4 w-4" />
-              <span>{dict.megaNav.partsBySystem}</span>
-              <ChevronDown className="h-3 w-3 text-slate-400" />
-            </Link>
-
-            {openDropdown === "systems" && (
-              <div className="absolute top-full left-0 w-56 rounded-xl bg-slate-950 border border-slate-800 shadow-md p-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
-                {systems.map((s, idx) => (
-                  <Link
-                    key={idx}
-                    href={s.href}
-                    className="block px-3 py-2 text-xs rounded-xl text-slate-300 hover:text-white hover:bg-sky-950/60 font-medium transition"
-                  >
-                    {s.label}
+        <div className="relative" {...hover("makes")}>
+          <Link href="/hang-xe" className={linkCls(pathname.startsWith("/hang-xe"))}>
+            {dict.megaNav.makesAndModels}
+            <ChevronDown className="h-3 w-3" />
+          </Link>
+          {openDropdown === "makes" && (
+            <div className={`${panelCls} w-72`}>
+              <div className="grid grid-cols-2">
+                {popularMakes.map((m) => (
+                  <Link key={m.slug} href={`/hang-xe/${m.slug}`} className={itemCls}>
+                    {m.name}
                   </Link>
                 ))}
               </div>
-            )}
-          </div>
-
-          {/* 3. Tra Cứu Theo Hãng Xe */}
-          <div
-            className="relative"
-            onMouseEnter={() => setOpenDropdown("makes")}
-            onMouseLeave={() => setOpenDropdown(null)}
-          >
-            <Link
-              href="/hang-xe"
-              className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
-                pathname.startsWith("/hang-xe")
-                  ? "text-sky-400 font-bold border-sky-400"
-                  : "text-slate-300 hover:text-white font-medium border-transparent"
-              }`}
-            >
-              <Car className="hidden lg:block h-4 w-4" />
-              <span>{dict.megaNav.makesAndModels}</span>
-              <ChevronDown className="h-3 w-3 text-slate-400" />
-            </Link>
-
-            {openDropdown === "makes" && (
-              <div className="absolute top-full left-0 w-64 rounded-xl bg-slate-950 border border-slate-800 shadow-md p-3 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
-                <div className="grid grid-cols-2 gap-1 mb-2">
-                  {popularMakes.map((m) => (
-                    <Link
-                      key={m.slug}
-                      href={`/hang-xe/${m.slug}`}
-                      className="px-2.5 py-1.5 text-xs rounded-lg text-slate-300 hover:text-white hover:bg-sky-950/60 font-medium transition text-center"
-                    >
-                      {m.name}
-                    </Link>
-                  ))}
-                </div>
-                <Link
-                  href="/hang-xe"
-                  className="block text-center text-[11px] font-bold text-sky-400 hover:text-sky-300 pt-2 border-t border-slate-800/80 transition"
-                >
-                  {dict.megaNav.viewAllMakes}
-                </Link>
-              </div>
-            )}
-          </div>
-
-          {/* 3. Thương Hiệu & OEM */}
-          <div
-            className="relative"
-            onMouseEnter={() => setOpenDropdown("brands")}
-            onMouseLeave={() => setOpenDropdown(null)}
-          >
-            <Link
-              href="/thuong-hieu"
-              className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
-                pathname.startsWith("/thuong-hieu")
-                  ? "text-sky-400 font-bold border-sky-400"
-                  : "text-slate-300 hover:text-white font-medium border-transparent"
-              }`}
-            >
-              <ShieldCheck className="hidden lg:block h-4 w-4" />
-              <span>{dict.megaNav.brandsAndOem}</span>
-              <ChevronDown className="h-3 w-3 text-slate-400" />
-            </Link>
-
-            {openDropdown === "brands" && (
-              <div className="absolute top-full left-0 w-60 rounded-xl bg-slate-950 border border-slate-800 shadow-md p-3 z-50 animate-in fade-in slide-in-from-top-1 duration-150">
-                <div className="space-y-1 mb-2">
-                  {popularBrands.map((b) => (
-                    <Link
-                      key={b.slug}
-                      href={`/phu-tung?brand=${b.slug}`}
-                      className="flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg text-slate-300 hover:text-white hover:bg-sky-950/60 font-medium transition"
-                    >
-                      <span>{b.name}</span>
-                      <span className="text-[10px] text-slate-400 font-normal">{b.country}</span>
-                    </Link>
-                  ))}
-                </div>
-                <Link
-                  href="/thuong-hieu"
-                  className="block text-center text-[11px] font-bold text-sky-400 hover:text-sky-300 pt-2 border-t border-slate-800/80 transition"
-                >
-                  {dict.megaNav.viewAllBrands}
-                </Link>
-              </div>
-            )}
-          </div>
-
-          {/* 4. Gói Bảo Dưỡng */}
-          <Link
-            href="/bao-hanh"
-            className={`flex items-center gap-1.5 py-1.5 transition pb-0.5 border-b-2 ${
-              pathname === "/bao-hanh"
-                ? "text-sky-400 font-bold border-sky-400"
-                : "text-slate-300 hover:text-white font-medium border-transparent"
-            }`}
-          >
-            <Wrench className="hidden lg:block h-4 w-4" />
-            <span>{dict.megaNav.maintenancePackages}</span>
-          </Link>
+              <Link href="/hang-xe" className="block border-t border-slate-100 pt-2 text-center text-xs text-sky-700">
+                {dict.megaNav.viewAllMakes}
+              </Link>
+            </div>
+          )}
         </div>
 
-        {/* Right Action Shortcuts */}
-        {showFastQuote && (
-          <div className="flex items-center gap-4 text-[11px]">
-            <Link
-              href="/bao-gia-si"
-              className="text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 transition"
-            >
-              <span>{dict.megaNav.wholesalePolicy}</span>
-            </Link>
-          </div>
+        <div className="relative" {...hover("brands")}>
+          <Link href="/thuong-hieu" className={linkCls(pathname.startsWith("/thuong-hieu"))}>
+            {dict.megaNav.brandsAndOem}
+            <ChevronDown className="h-3 w-3" />
+          </Link>
+          {openDropdown === "brands" && (
+            <div className={`${panelCls} w-60`}>
+              {popularBrands.map((b) => (
+                <Link key={b.slug} href={`/phu-tung?brand=${b.slug}`} className={itemCls}>
+                  <span>{b.name}</span>
+                  <span className="text-slate-500">{b.country}</span>
+                </Link>
+              ))}
+              <Link href="/thuong-hieu" className="block border-t border-slate-100 pt-2 text-center text-xs text-sky-700">
+                {dict.megaNav.viewAllBrands}
+              </Link>
+            </div>
+          )}
+        </div>
+
+        <Link href="/bao-hanh" className={linkCls(pathname === "/bao-hanh")}>
+          {dict.megaNav.maintenancePackages}
+        </Link>
+        {showForum && (
+          <Link href="/goc-ky-thuat" className={linkCls(pathname.startsWith("/goc-ky-thuat"))}>
+            {dict.megaNav.community}
+          </Link>
         )}
       </div>
+      {showFastQuote && (
+        <Link href="/bao-gia-si" className={linkCls(pathname === "/bao-gia-si")}>
+          {dict.megaNav.wholesalePolicy}
+        </Link>
+      )}
     </nav>
   );
 }
-

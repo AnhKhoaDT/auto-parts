@@ -1,7 +1,7 @@
 import type { Product } from "@/lib/api";
 
 export type SortKey = "NEWEST" | "PRICE_ASC" | "PRICE_DESC";
-export const PAGE_SIZE = 12;
+export const PAGE_SIZE = 20;
 
 export interface CatalogFilters {
   category: string;

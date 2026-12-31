@@ -76,7 +76,7 @@ export default async function RootLayout({
           />
         )}
       </head>
-      <body className="min-h-screen bg-[var(--background)] text-[var(--foreground)] antialiased overflow-x-hidden">
+      <body className="min-h-screen bg-canvas text-[var(--foreground)] antialiased overflow-x-hidden">
         <ToastProvider>
           {children}
           <SupportChatWidget />

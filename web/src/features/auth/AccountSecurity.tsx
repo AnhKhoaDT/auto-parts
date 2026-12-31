@@ -6,7 +6,7 @@ import type { getDictionary } from "@/lib/i18n";
 import { accountApi } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
 
-const card = "bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 space-y-4";
+const card = "bg-white rounded-xl shadow-sm p-5 sm:p-6 space-y-4";
 const input = "min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800 focus:border-sky-600 outline-none";
 
 export function accountError(err: unknown, errors: Record<string, string>): string {
@@ -77,7 +77,7 @@ export default function AccountSecurity({ dict }: { dict: ReturnType<typeof getD
         {passwordMsg && (
           <p role="status" className={`text-sm ${passwordMsg.ok ? "text-emerald-700" : "text-rose-700"}`}>{passwordMsg.text}</p>
         )}
-        <button type="submit" disabled={busy} className="min-h-[44px] rounded-lg bg-sky-600 hover:bg-sky-500 px-5 text-sm font-bold text-white disabled:opacity-50">
+        <button type="submit" disabled={busy} className="min-h-[44px] rounded-lg bg-sky-600 hover:bg-sky-800 px-5 text-sm font-bold text-white disabled:opacity-50">
           {t.changePassword}
         </button>
       </form>

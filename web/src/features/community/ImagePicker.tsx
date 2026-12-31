@@ -29,7 +29,7 @@ export default function ImagePicker({ urls, max, onChange }: { urls: string[]; m
         <span key={url} className="relative">
           <img src={url} alt="" className="h-16 w-16 rounded-lg border border-slate-200 object-cover" />
           <button type="button" aria-label={t.removeImage} onClick={() => onChange(urls.filter((u) => u !== url))} className="absolute -right-3 -top-3 flex h-11 w-11 items-start justify-end p-1">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-white">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-600 text-white">
                   <X className="h-3 w-3" />
                 </span>
               </button>

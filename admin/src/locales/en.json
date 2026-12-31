@@ -49,10 +49,12 @@
     }
   },
   "brand": {
+    "adminRole": "Administrator",
     "title": "ADMIN PORTAL",
     "subtitle": "Automotive Operations & Fitment Management"
   },
   "sidebar": {
+    "sellerGroups": {"home": "Overview", "orders": "Orders", "products": "Products", "customers": "Customers & Marketing", "shop": "Shop"},
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "controlCenter": "OPERATIONS CENTER",
@@ -1358,6 +1360,13 @@
     "delete": "Delete",
     "close": "Close",
     "dashboard": {
+      "viewAll": "View all",
+      "todoTitle": "To do list",
+      "salesTitle": "Sales overview",
+      "todoUnpaid": "Awaiting payment",
+      "todoShipping": "Shipping",
+      "todoClaims": "New warranty claims",
+      "todoOutOfStock": "Out of stock products",
       "title": "Shop overview",
       "subtitle": "Track revenue, pending orders, stock, and private shop vouchers.",
       "kpiRevenue": "Revenue (completed orders)",

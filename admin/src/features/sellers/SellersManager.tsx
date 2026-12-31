@@ -549,7 +549,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
           type="button"
           disabled={busy}
           onClick={() => handleSaveCommission(seller)}
-          className="inline-flex h-9 items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white transition hover:bg-amber-500 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer whitespace-nowrap"
+          className="inline-flex h-9 items-center gap-1 rounded-lg bg-sky-600 px-3 text-xs font-bold text-white transition hover:bg-sky-800 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer whitespace-nowrap"
         >
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           <span>{dict.sellers.saveRate}</span>
@@ -570,7 +570,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-amber-500">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
               <Store className="h-4 w-4" />
             </span>
             <h1 className="text-lg font-black tracking-tight text-slate-900 sm:text-xl">
@@ -600,7 +600,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
           onClick={() => setActiveTab("list")}
           className={`shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition cursor-pointer ${
             activeTab === "list"
-              ? "border-amber-500 text-slate-900"
+              ? "border-sky-600 text-sky-700"
               : "border-transparent text-slate-500 hover:text-slate-900"
           }`}
         >
@@ -611,7 +611,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
           onClick={() => setActiveTab("feeConfig")}
           className={`shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition cursor-pointer ${
             activeTab === "feeConfig"
-              ? "border-amber-500 text-slate-900"
+              ? "border-sky-600 text-sky-700"
               : "border-transparent text-slate-500 hover:text-slate-900"
           }`}
         >
@@ -622,7 +622,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
           onClick={() => setActiveTab("statements")}
           className={`shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition cursor-pointer ${
             activeTab === "statements"
-              ? "border-amber-500 text-slate-900"
+              ? "border-sky-600 text-sky-700"
               : "border-transparent text-slate-500 hover:text-slate-900"
           }`}
         >
@@ -649,7 +649,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
                   onClick={() => setFilter(chip.key)}
                   className={`shrink-0 rounded-lg border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
                     active
-                      ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                      ? "border-sky-600 bg-sky-600 text-white shadow-xs"
                       : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
                   }`}
                 >
@@ -661,7 +661,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
 
           <PendingFees version={sellers} />
 
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+          <div className="overflow-hidden rounded-xl shadow-sm bg-white">
             {isLoading ? (
               <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-slate-500">
                 <Loader2 className="h-6 w-6 animate-spin text-amber-500" />
@@ -674,7 +674,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
                 <button
                   type="button"
                   onClick={() => loadSellers(filter)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-bold text-white transition hover:bg-amber-500 hover:text-slate-950 cursor-pointer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white transition hover:bg-sky-800 hover:text-slate-950 cursor-pointer"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>{dict.sellers.retry}</span>
@@ -844,7 +844,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
                   <button
                     type="button"
                     onClick={() => void openDetailModal(detailTargetId)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white cursor-pointer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 text-xs font-bold text-white cursor-pointer"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     <span>{dict.sellers.retry}</span>
@@ -994,7 +994,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
               <button
                 type="button"
                 onClick={() => setDetailTargetId(null)}
-                className="inline-flex min-h-[40px] items-center rounded-lg bg-slate-900 px-4 text-xs font-bold text-white transition hover:bg-amber-500 hover:text-slate-950 cursor-pointer"
+                className="inline-flex min-h-[40px] items-center rounded-lg bg-sky-600 px-4 text-xs font-bold text-white transition hover:bg-sky-800 hover:text-slate-950 cursor-pointer"
               >
                 {dict.sellers.close}
               </button>
@@ -1047,7 +1047,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
                   <button
                     type="button"
                     onClick={() => void openEditModal(editTargetId)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-bold text-white cursor-pointer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 text-xs font-bold text-white cursor-pointer"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     <span>{dict.sellers.retry}</span>
@@ -1275,7 +1275,7 @@ export default function SellersManager({ dict }: SellersManagerProps) {
               <button
                 type="submit"
                 disabled={editSaving || editLoading || !editForm}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-bold text-white transition hover:bg-amber-500 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white transition hover:bg-sky-800 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
               >
                 {editSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>{dict.sellers.saveChanges}</span>

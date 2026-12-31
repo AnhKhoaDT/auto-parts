@@ -188,7 +188,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
                   <button
                     type="button"
                     onClick={() => handleDelete(t.id)}
-                    className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-600"
+                    className="p-1.5 rounded-lg shadow-sm bg-white text-slate-400 hover:text-rose-600"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -229,7 +229,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
               <select
                 value={form.tier_key}
                 onChange={(e) => setForm({ ...form, tier_key: e.target.value })}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white"
+                className="w-full rounded-lg shadow-sm px-3 py-2 bg-white"
               >
                 <option value="GENUINE">GENUINE</option>
                 <option value="OEM_GENUINE">OEM_GENUINE</option>
@@ -352,7 +352,7 @@ export default function ProductTiersModal({ product, onClose, dict }: ProductTie
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold"
             >
               <Save className="h-3.5 w-3.5" />
               <span>{dict.banners.save}</span>

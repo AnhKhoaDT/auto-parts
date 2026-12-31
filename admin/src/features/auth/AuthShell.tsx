@@ -1,17 +1,14 @@
 "use client";
 
 import { InputHTMLAttributes, ReactNode, useId, useState } from "react";
-import { Be_Vietnam_Pro } from "next/font/google";
 import { Eye, EyeOff, Loader2, Package, ShieldAlert, Tag, Truck } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
 
-const font = Be_Vietnam_Pro({ subsets: ["vietnamese", "latin"], weight: ["400", "500", "700"] });
-
-// The top rule color tells the two portals apart at a glance.
-const PORTALS = { admin: "border-t-slate-900", seller: "border-t-amber-500" };
+// The page color tells the two portals apart at a glance.
+const PORTALS = { admin: "bg-brand-navy", seller: "bg-sky-600" };
 
 export const inputClass =
-  "w-full h-11 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15";
+  "w-full h-11 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-600/20";
 
 export const linkClass = "font-medium text-sky-700 underline-offset-4 hover:underline";
 
@@ -26,20 +23,20 @@ interface AuthShellProps {
 export default function AuthShell({ portal, title, hint, children, footer }: AuthShellProps) {
   const dict = getDictionary("vi");
   return (
-    <main className={`${font.className} flex min-h-screen bg-slate-50 text-slate-900`}>
+    <main className={`flex min-h-screen text-slate-900 ${PORTALS[portal]}`}>
       {portal === "seller" && <SellerShowcase />}
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-10">
         <div className="w-full max-w-[420px]">
-          <p className="mb-4 flex items-center gap-2.5 text-sm font-bold">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-amber-400">KV</span>
+          <p className="mb-4 flex items-center gap-2.5 text-base font-bold text-white">
+            <span className="flex h-9 w-9 items-center justify-center rounded bg-white text-sky-700">KV</span>
             {portal === "admin" ? dict.auth.portalName : dict.auth.sellerPortalName}
           </p>
-          <div className={`rounded-xl border border-t-4 border-slate-200 bg-white p-6 sm:p-8 ${PORTALS[portal]}`}>
-            <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+          <div className="bg-white p-6 shadow-lg sm:p-8">
+            <h1 className="text-xl font-bold">{title}</h1>
             {hint && <p className="mt-1.5 text-sm text-slate-600">{hint}</p>}
             <div className="mt-6">{children}</div>
           </div>
-          {footer && <div className="mt-5 space-y-2 text-center text-sm text-slate-600">{footer}</div>}
+          {footer && <div className="mt-5 space-y-2 text-center text-sm text-white [&_a]:text-white [&_a]:underline">{footer}</div>}
         </div>
       </div>
     </main>
@@ -55,17 +52,17 @@ function SellerShowcase() {
     { icon: Tag, title: s.feature3Title, desc: s.feature3Desc },
   ];
   return (
-    <aside className="hidden w-5/12 flex-col justify-center border-r border-slate-800 bg-slate-900 p-12 text-white lg:flex">
+    <aside className="hidden w-5/12 flex-col justify-center p-12 text-white lg:flex">
       <h2 className="mb-8 text-3xl font-bold leading-tight tracking-tight">{s.heading}</h2>
       <ul className="space-y-6">
         {features.map(({ icon: Icon, title, desc }) => (
           <li key={title} className="flex gap-4">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-amber-400">
-              <Icon className="h-4 w-4" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center text-white">
+              <Icon className="h-6 w-6" strokeWidth={1.5} />
             </span>
             <span>
               <span className="mb-1 block text-sm font-bold">{title}</span>
-              <span className="block text-sm leading-relaxed text-slate-400">{desc}</span>
+              <span className="block text-sm leading-relaxed text-white/80">{desc}</span>
             </span>
           </li>
         ))}
@@ -117,7 +114,7 @@ export function SubmitButton({ busy, children }: { busy: boolean; children: Reac
     <button
       type="submit"
       disabled={busy}
-      className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60"
+      className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-60"
     >
       {busy && <Loader2 className="h-4 w-4 animate-spin" />}
       {children}

@@ -127,14 +127,14 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-xs transition self-start sm:self-auto"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold shadow-xs transition self-start sm:self-auto"
         >
           <Plus className="h-4 w-4" />
           <span>{cd.addCoupon}</span>
         </button>
       </div>
 
-      <div className="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
+      <div className="bg-white rounded-lg shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -240,7 +240,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                     onChange={(e) =>
                       setForm({ ...form, discount_type: e.target.value as "PERCENT" | "FIXED" })
                     }
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white"
+                    className="w-full rounded-lg shadow-sm px-3 py-2 bg-white"
                   >
                     <option value="PERCENT">{cd.typePercent}</option>
                     <option value="FIXED">{cd.typeFixed}</option>
@@ -328,7 +328,7 @@ export default function CouponsManager({ dict }: CouponsManagerProps) {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold"
                 >
                   <Save className="h-3.5 w-3.5" />
                   <span>{cd.save}</span>

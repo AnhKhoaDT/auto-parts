@@ -88,7 +88,7 @@ export default function AuthRequiredModal({
           <button
             type="button"
             onClick={handleConfirmLogin}
-            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-sm flex items-center justify-center gap-1.5"
+            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shadow-sm flex items-center justify-center gap-1.5"
           >
             <LogIn className="h-4 w-4" />
             <span>{dict.auth.loginNow}</span>

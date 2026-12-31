@@ -19,12 +19,12 @@ export default function NotificationBell() {
 
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen(!open)} aria-label={t.title} aria-expanded={open} className="relative flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-600 transition">
+      <button type="button" onClick={() => setOpen(!open)} aria-label={t.title} aria-expanded={open} className="relative flex h-7 w-7 items-center justify-center text-white hover:text-white/75">
         <Bell className="h-4 w-4" />
         {unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white">{unread}</span>}
       </button>
       {open && (
-        <div style={{ width: "min(20rem, 85vw)" }} className="absolute right-0 top-12 z-50 overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-lg">
+        <div style={{ width: "min(20rem, 85vw)" }} className="absolute right-0 top-8 z-[60] overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-lg">
           <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2">
             <span className="text-sm font-bold text-slate-900">{t.title}</span>
             {unread > 0 && (

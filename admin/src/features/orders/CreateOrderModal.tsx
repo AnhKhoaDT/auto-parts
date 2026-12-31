@@ -234,7 +234,7 @@ export default function CreateOrderModal({
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-[38px] px-4 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-xs font-bold transition"
+              className="min-h-[38px] px-4 rounded-lg bg-sky-600 hover:bg-sky-800 disabled:opacity-60 text-white text-xs font-bold transition"
             >
               {submitting ? od.saving : od.createSubmit}
             </button>

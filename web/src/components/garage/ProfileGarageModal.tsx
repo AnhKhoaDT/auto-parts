@@ -162,7 +162,7 @@ export default function ProfileGarageModal({
                 </button>
                 <button
                   type="submit"
-                  className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-xs"
+                  className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-800 text-xs font-bold text-white shadow-xs"
                 >
                   {dict.profileModal.saveCar}
                 </button>

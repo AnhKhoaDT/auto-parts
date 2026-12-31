@@ -79,7 +79,7 @@ export default function MultiVendorVietQRPanel({
   return (
     <section className="space-y-4 text-left">
       {subOrders.length > 1 && (
-      <div className="rounded-xl bg-slate-900 text-white p-5 sm:p-6 border border-slate-800">
+      <div className="rounded-xl bg-sky-600 text-white p-5 sm:p-6 border border-sky-600">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
@@ -141,7 +141,7 @@ export default function MultiVendorVietQRPanel({
                     {sub.shopName || sub.orderCode}
                   </h3>
                 </div>
-                <span className="font-mono text-xs font-bold px-2 py-1 rounded bg-slate-900 text-amber-500 shrink-0">
+                <span className="font-mono text-xs font-bold px-2 py-1 rounded bg-slate-100 text-slate-800 shrink-0">
                   {sub.orderCode}
                 </span>
               </div>
@@ -258,7 +258,7 @@ export default function MultiVendorVietQRPanel({
                       <button
                         type="button"
                         onClick={() => handleCopy(sub.orderCode, contentKey)}
-                        className={`min-h-[44px] px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                        className={`min-h-[44px] px-3 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition ${
                           sub.bankAccountNumber ? "" : "sm:col-span-2"
                         }`}
                       >

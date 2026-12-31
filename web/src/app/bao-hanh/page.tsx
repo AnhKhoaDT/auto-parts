@@ -154,7 +154,7 @@ function WarrantyContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col">
+    <div className="min-h-screen bg-canvas text-[var(--foreground)] antialiased flex flex-col">
       <Header
         dict={dict}
         user={user}
@@ -514,7 +514,7 @@ function WarrantyContent() {
 
 export default function WarrantyPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[var(--background)]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-canvas" />}>
       <WarrantyContent />
     </Suspense>
   );

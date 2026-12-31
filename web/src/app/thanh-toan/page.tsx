@@ -432,8 +432,8 @@ function CheckoutPageContent() {
   // Guard view while verifying authentication session
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col justify-center items-center p-6">
-        <div className="bg-white border border-slate-200 p-8 rounded-xl shadow-sm text-center max-w-md w-full space-y-4">
+      <div className="min-h-screen bg-canvas text-slate-900 antialiased flex flex-col justify-center items-center p-6">
+        <div className="bg-white shadow-sm p-8 rounded-xl shadow-sm text-center max-w-md w-full space-y-4">
           <div className="h-12 w-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
             <Package className="h-6 w-6 animate-pulse" />
           </div>
@@ -445,7 +445,7 @@ function CheckoutPageContent() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+      <div className="min-h-screen bg-canvas flex flex-col text-slate-900">
         <Header
           dict={dict}
           user={null}
@@ -483,7 +483,7 @@ function CheckoutPageContent() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+    <div className="min-h-screen bg-canvas flex flex-col text-slate-900">
       <Header
         dict={dict}
         user={user}
@@ -500,7 +500,7 @@ function CheckoutPageContent() {
         setSearchCategory={setSearchCategory}
       />
 
-      <main className="flex-1 mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6">
+      <main className="flex-1 mx-auto max-w-page w-full px-3 sm:px-5 py-6">
         {/* Breadcrumb */}
         <div className="crumbs mb-6">
           <Link href="/" className="hover:text-sky-600 transition">
@@ -603,7 +603,7 @@ function CheckoutPageContent() {
             <div className="flex flex-col sm:flex-row gap-3">
               <Link
                 href="/don-hang"
-                className="flex-1 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition shadow-sm"
+                className="flex-1 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition shadow-sm"
               >
                 <span>{cdict.trackOrderBtn}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -618,7 +618,7 @@ function CheckoutPageContent() {
           </div>
         ) : checkoutReady && checkoutItems.length === 0 ? (
           /* Empty Redirection */
-          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center max-w-md mx-auto shadow-xs">
+          <div className="bg-white shadow-sm rounded-xl p-10 text-center max-w-md mx-auto">
             <h2 className="text-base font-bold text-slate-900 mb-2">{cdict.emptyTitle}</h2>
             <p className="text-xs text-slate-500 mb-4">{cdict.emptyDesc}</p>
             <Link
@@ -641,7 +641,7 @@ function CheckoutPageContent() {
               )}
 
               {/* 1. Delivery Info */}
-              <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="bg-white shadow-sm rounded-xl p-5 sm:p-6 space-y-4">
                 <div className="pb-3 border-b border-slate-100">
                   <h2 className="text-sm sm:text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
                     <Truck className="h-4 w-4 text-sky-600" />
@@ -795,7 +795,7 @@ function CheckoutPageContent() {
               </div>
 
               {/* 2. Payment Method */}
-              <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="bg-white shadow-sm rounded-xl p-5 sm:p-6 space-y-4">
                 <div className="pb-3 border-b border-slate-100">
                   <h2 className="text-sm sm:text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
                     <CreditCard className="h-4 w-4 text-sky-600" />
@@ -915,7 +915,7 @@ function CheckoutPageContent() {
               </div>
 
               {/* 3. VAT Invoice Option */}
-              <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="bg-white shadow-sm rounded-xl p-5 sm:p-6 space-y-4">
                 <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-900 select-none">
                   <input
                     type="checkbox"
@@ -986,7 +986,7 @@ function CheckoutPageContent() {
 
             {/* Right Column: Order Summary (5 cols, Sticky) */}
             <div className="lg:col-span-5 space-y-4">
-              <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs sticky top-28 space-y-5">
+              <div className="bg-white shadow-sm rounded-xl p-6 sticky top-28 space-y-5">
                 <h3 className="text-base font-black text-slate-900 tracking-tight pb-3 border-b border-slate-100 flex items-center justify-between">
                   <span className="flex items-center gap-2">
                     <span>{cdict.orderSummary}</span>
@@ -1049,7 +1049,7 @@ function CheckoutPageContent() {
                         type="button"
                         onClick={() => handleApplyCoupon()}
                         disabled={checkingCoupon || !couponInput.trim()}
-                        className="px-3.5 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold transition"
+                        className="px-3.5 h-9 rounded-xl bg-sky-600 hover:bg-sky-800 disabled:opacity-40 text-white text-xs font-bold transition"
                       >
                         {cdict.applyCoupon}
                       </button>
@@ -1099,7 +1099,7 @@ function CheckoutPageContent() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full min-h-[48px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-sm flex items-center justify-center gap-2 transition shadow-sm disabled:opacity-50"
+                  className="w-full min-h-[48px] rounded-xl bg-sky-600 hover:bg-sky-800 text-white font-black text-sm flex items-center justify-center gap-2 transition shadow-sm disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <span>{cdict.processing}</span>

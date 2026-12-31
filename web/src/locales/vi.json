@@ -97,6 +97,8 @@
     }
   },
   "hero": {
+    "prevSlide": "Banner trước",
+    "nextSlide": "Banner sau",
     "badge": "100% Phụ tùng chuẩn mã OEM & Bảo hành điện tử",
     "title": "Tra Cứu Phụ Tùng Theo Số VIN & Mã Kỹ Thuật",
     "subtitle": "Tìm kiếm chính xác linh kiện xe hơi theo Hãng, Dòng xe, Mã phụ tùng gốc hoặc quét camera số khung.",
@@ -225,6 +227,7 @@
     "featureDisabledDesc": "Chức năng báo giá sỉ B2B hiện chưa mở. Vui lòng liên hệ hotline để được hỗ trợ trực tiếp."
   },
   "featured": {
+    "viewMore": "Xem thêm",
     "title": "Phụ Tùng Khuyên Dùng Cho Dòng Xe Phổ Biến",
     "subtitle": "Cam kết chuẩn mã lắp vừa 100%, bảo hành chính hãng từ 12 - 24 tháng",
     "addToCart": "Thêm vào giỏ",
@@ -477,6 +480,7 @@
     "quoteReplyLabel": "Phản hồi từ KV:"
   },
   "productDetail": {
+    "specsTitle": "Chi tiết sản phẩm",
     "breadcrumbHome": "Trang chủ",
     "breadcrumbCatalog": "Phụ tùng",
     "oemNumber": "Mã OEM gốc",
@@ -560,6 +564,10 @@
     "specOrigin": "Xuất xứ"
   },
   "cart": {
+    "colProduct": "Sản phẩm",
+    "colUnitPrice": "Đơn giá",
+    "colAmount": "Số tiền",
+    "colActions": "Thao tác",
     "title": "Giỏ Hàng & Đối Soát Độ Khớp Xe",
     "decrease": "Giảm số lượng",
     "increase": "Tăng số lượng",

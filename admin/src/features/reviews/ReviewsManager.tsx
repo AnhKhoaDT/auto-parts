@@ -47,9 +47,9 @@ export default function ReviewsManager() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold text-slate-900">{t.title}</h1>
-      {items.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">{t.empty}</p>}
+      {items.length === 0 && <p className="rounded-xl shadow-sm bg-white p-8 text-center text-sm text-slate-500">{t.empty}</p>}
       {items.map((r) => (
-        <article key={r.id} className={`rounded-xl border border-slate-200 bg-white p-4 ${r.is_hidden ? "opacity-60" : ""}`}>
+        <article key={r.id} className={`rounded-xl shadow-sm bg-white p-4 ${r.is_hidden ? "opacity-60" : ""}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-slate-900">{r.product_name}</h2>
@@ -81,7 +81,7 @@ export default function ReviewsManager() {
                 aria-label={t.replyPlaceholder}
                 className="h-11 flex-1 rounded-lg border border-slate-300 px-3 text-sm"
               />
-              <button type="submit" className="h-11 rounded-lg bg-slate-900 px-4 text-sm font-bold text-white">
+              <button type="submit" className="h-11 rounded-lg bg-sky-600 px-4 text-sm font-bold text-white">
                 {t.reply}
               </button>
             </form>

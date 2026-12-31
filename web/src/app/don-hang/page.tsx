@@ -15,6 +15,8 @@ import { getDictionary } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useAuth } from "@/features/auth/useAuth";
 import { useCart } from "@/features/cart/useCart";
+import AccountSidebar from "@/features/garage/AccountSidebar";
+import { useFeature } from "@/features/settings/useFeature";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -40,6 +42,7 @@ export default function OrdersPage() {
   const router = useRouter();
   const { user, fetchUser, logout, isLoading: authLoading } = useAuth();
   const { cartCount } = useCart();
+  const b2b = useFeature("b2b_garage");
 
   const [orders, setOrders] = useState<UserOrder[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
@@ -123,7 +126,7 @@ export default function OrdersPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+    <div className="min-h-screen bg-canvas flex flex-col text-slate-900">
       <Header
         dict={dict}
         user={user}
@@ -152,8 +155,7 @@ export default function OrdersPage() {
           />
         </>
       ) : (
-        <main className="flex-1 mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6 space-y-6">
-          {/* Breadcrumb */}
+        <main className="flex-1 mx-auto max-w-page w-full px-3 sm:px-5 py-4 space-y-4">
           <div className="crumbs">
             <Link href="/" className="hover:text-sky-600 transition">
               {dict.nav.home}
@@ -162,40 +164,40 @@ export default function OrdersPage() {
             <span className="font-semibold text-slate-900">{od.breadcrumbOrders}</span>
           </div>
 
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[190px_minmax(0,1fr)]">
+          {user && (
+            <AccountSidebar
+              dict={dict}
+              user={user}
+              roleLabel={
+                user.role === "ADMIN"
+                  ? dict.hoSoPage.roleAdmin
+                  : user.role === "GARAGE" && b2b
+                  ? dict.hoSoPage.roleGarage
+                  : dict.hoSoPage.roleCustomer
+              }
+              active="orders"
+              showQuotes={b2b}
+            />
+          )}
+          <div className="min-w-0 space-y-3">
           <PendingReviews />
+          <h1 className="sr-only">{od.title}</h1>
 
-          {/* Page Header */}
-          <div className="border-b border-slate-200 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div className="border-l-4 border-sky-600 pl-4 space-y-1">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-                <Package className="h-6 w-6 text-sky-600" />
-                <span>{od.title}</span>
-              </h1>
-              <p className="text-xs text-slate-500">{od.subtitle}</p>
-            </div>
-            <Link
-              href="/phu-tung"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 whitespace-nowrap shrink-0 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition self-start sm:self-auto"
-            >
-              <ShoppingBag className="h-4 w-4" />
-              <span>{dict.hoSoPage.shopNow}</span>
-            </Link>
-          </div>
-
-          {/* Status Filter Tabs */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex overflow-x-auto [scrollbar-width:none] bg-white shadow-sm">
             {filterTabs.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
+                aria-pressed={statusFilter === tab.key}
                 onClick={() => {
                   setStatusFilter(tab.key);
                   setVisibleCount(PAGE_SIZE);
                 }}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+                className={`min-h-[52px] shrink-0 grow border-b-2 px-3 text-sm ${
                   statusFilter === tab.key
-                    ? "bg-slate-900 text-white border-slate-900"
-                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
+                    ? "border-sky-600 text-sky-700"
+                    : "border-transparent text-slate-800 hover:text-sky-700"
                 }`}
               >
                 {tab.label}
@@ -203,9 +205,8 @@ export default function OrdersPage() {
             ))}
           </div>
 
-          {/* Orders List */}
           {loadingOrders && orders.length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500">
+            <div className="bg-white rounded-xl shadow-sm p-12 text-center text-xs text-slate-500">
               {dict.auth.loading}
             </div>
           ) : loadFailed ? (
@@ -225,13 +226,13 @@ export default function OrdersPage() {
               <p className="text-xs font-semibold text-slate-500">{dict.hoSoPage.noOrders}</p>
               <Link
                 href="/phu-tung"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 whitespace-nowrap shrink-0 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 whitespace-nowrap shrink-0 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition"
               >
                 <span>{dict.hoSoPage.shopNow}</span>
               </Link>
             </div>
           ) : filteredOrders.length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-xs font-semibold text-slate-500">
+            <div className="bg-white rounded-xl shadow-sm p-10 text-center text-xs font-semibold text-slate-500">
               {od.emptyFiltered}
             </div>
           ) : (
@@ -239,26 +240,24 @@ export default function OrdersPage() {
               {filteredOrders.slice(0, visibleCount).map((ord) => (
                 <div
                   key={ord.orderCode}
-                  className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4"
+                  className="space-y-4 bg-white p-4 shadow-sm sm:px-6"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                     <div className="flex items-center gap-2.5">
-                      <span className="font-mono font-bold text-sm text-sky-700">
-                        #{ord.orderCode}
-                      </span>
+                      <span className="text-sm text-slate-900">{ord.orderCode}</span>
                       <span className="text-xs text-slate-500">
-                        • {new Date(ord.createdAt).toLocaleString("vi-VN")}
+                        {new Date(ord.createdAt).toLocaleString("vi-VN")}
                       </span>
                     </div>
                     <span
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 ${
-                        ord.status === "DANG_GIAO_2H"
-                          ? "bg-sky-100 text-sky-700"
-                          : ord.status === "HOAN_THANH"
-                          ? "bg-emerald-100 text-emerald-700"
+                      className={`flex items-center gap-1.5 text-sm ${
+                        ord.status === "HOAN_THANH"
+                          ? "text-emerald-700"
                           : ord.status === "DA_HUY"
-                          ? "bg-rose-100 text-rose-700"
-                          : "bg-amber-100 text-amber-700"
+                          ? "text-rose-700"
+                          : ord.status === "DANG_GIAO_2H"
+                          ? "text-sky-700"
+                          : "text-amber-700"
                       }`}
                     >
                       {ord.status === "DANG_GIAO_2H" ? (
@@ -278,19 +277,21 @@ export default function OrdersPage() {
                     </span>
                   </div>
 
-                  <div className="space-y-1.5 text-xs">
+                  <ul className="divide-y divide-slate-100">
                     {ord.items.map((item, idx) => (
-                      <div key={idx} className="flex justify-between gap-3 text-slate-700">
-                        <span className="min-w-0 break-words">
-                          {item.quantity}x {item.name}{" "}
-                          <span className="text-slate-500">({item.oem})</span>
+                      <li key={idx} className="flex items-center gap-3 py-2 text-sm">
+                        <span className="flex h-16 w-16 shrink-0 items-center justify-center border border-slate-200 bg-slate-50 text-slate-300">
+                          <Package className="h-7 w-7" strokeWidth={1} />
                         </span>
-                        <span className="font-bold text-slate-900 shrink-0">
-                          {formatVnd(item.price * item.quantity)}
+                        <span className="min-w-0 flex-1">
+                          <span className="block break-words text-slate-900">{item.name}</span>
+                          <span className="block text-xs text-slate-500">{item.oem}</span>
+                          <span className="block text-xs text-slate-900">x{item.quantity}</span>
                         </span>
-                      </div>
+                        <span className="shrink-0 tabular-nums text-sky-700">{formatVnd(item.price * item.quantity)}</span>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
 
                   {ord.status !== "DA_HUY" && (
                     <OrderStatusTracker
@@ -322,10 +323,10 @@ export default function OrdersPage() {
                       ) : null}
                     </p>
                   </div>
-                  <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs">
+                  <div className="-mx-4 !-mb-4 flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 bg-sky-50/40 p-4 sm:-mx-6 sm:px-6">
+                    <div className="mr-auto text-sm">
                       <span className="text-slate-500">{dict.checkout.total}: </span>
-                      <span className="font-black text-sky-700 text-sm">
+                      <span className="text-xl font-bold tabular-nums text-sky-700">
                         {formatVnd(ord.totalAmount)}
                       </span>
                     </div>
@@ -385,6 +386,8 @@ export default function OrdersPage() {
               )}
             </div>
           )}
+          </div>
+          </div>
         </main>
       )}
 

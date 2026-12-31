@@ -50,7 +50,7 @@ export default function ActivityTab({ dict }: { dict: ReturnType<typeof getDicti
         <p className="text-xs text-slate-500 mt-0.5">{t.subtitle}</p>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white border border-slate-200 rounded-xl p-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white shadow-sm rounded-xl p-4">
         <label className="col-span-2 space-y-1 text-xs font-semibold text-slate-600">
           <span>{t.typeLabel}</span>
           <select value={filter.action} onChange={(e) => narrow({ action: e.target.value })} className={control}>
@@ -70,7 +70,7 @@ export default function ActivityTab({ dict }: { dict: ReturnType<typeof getDicti
         </label>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-white shadow-sm rounded-xl overflow-hidden">
         {failed ? (
           <div className="p-8 text-center space-y-3">
             <p className="text-sm text-rose-700">{t.loadError}</p>

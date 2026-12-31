@@ -13,8 +13,8 @@ interface Props {
   onVerified: () => void;
 }
 
-const primary = "min-h-[44px] w-full rounded-lg bg-sky-600 px-4 text-sm font-bold text-white hover:bg-sky-500 disabled:opacity-50";
-const secondary = "min-h-[44px] w-full text-sm font-semibold text-slate-300 hover:text-white disabled:opacity-50";
+const primary = "min-h-[44px] w-full rounded-lg bg-sky-600 px-4 text-sm font-bold text-white hover:bg-sky-800 disabled:opacity-50";
+const secondary = "min-h-[44px] w-full text-sm font-semibold text-slate-700 hover:text-slate-900 disabled:opacity-50";
 
 // PhoneVerifyDialog activates the account by phone; it cannot be skipped, only signed out of.
 export default function PhoneVerifyDialog({ dict, initialPhone = "", onSignOut, onVerified }: Props) {
@@ -66,12 +66,12 @@ export default function PhoneVerifyDialog({ dict, initialPhone = "", onSignOut, 
 
   return (
     <div role="dialog" aria-modal="true" aria-label={t.title} className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/90 p-4 overflow-y-auto">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-slate-700 bg-slate-900 p-5">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-5">
         <div>
-          <h2 className="text-base font-bold text-white">{t.title}</h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-400">{t.hint}</p>
+          <h2 className="text-base font-bold text-slate-900">{t.title}</h2>
+          <p className="mt-1 text-xs leading-relaxed text-slate-500">{t.hint}</p>
         </div>
-        <label className="block space-y-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+        <label className="block space-y-2 text-xs font-bold text-slate-700">
           <span>{t.phone}</span>
           <input
             type="tel"
@@ -82,12 +82,12 @@ export default function PhoneVerifyDialog({ dict, initialPhone = "", onSignOut, 
             readOnly={sent}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            className="min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm text-white read-only:text-slate-400 focus:border-sky-500 outline-none"
+            className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 read-only:text-slate-500 focus:border-sky-500 outline-none"
           />
         </label>
         {sent && <OtpField label={t.code} value={code} onChange={setCode} />}
-        {devCode && <p className="text-xs text-amber-300">{t.devCode.replace("{code}", devCode)}</p>}
-        {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+        {devCode && <p className="text-xs text-amber-700">{t.devCode.replace("{code}", devCode)}</p>}
+        {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
         <button type="submit" disabled={busy || (sent && code.length < 6)} className={primary}>
           {sent ? t.confirm : t.sendCode}
         </button>

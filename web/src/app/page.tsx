@@ -13,13 +13,10 @@ import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import HeroBannerCarousel from "@/components/home/HeroBannerCarousel";
 import ValuePillars from "@/components/home/ValuePillars";
 import CategoriesGrid from "@/components/home/CategoriesGrid";
-import FeaturedProductTabs, { DisplayProduct } from "@/components/home/FeaturedProductTabs";
+import FeaturedProductTabs from "@/components/home/FeaturedProductTabs";
 import BrandsGrid from "@/components/home/BrandsGrid";
-import AddToCartModal from "@/components/product/AddToCartModal";
-import { triggerFlyToCart } from "@/lib/flyToCart";
-import { toast } from "@/components/ui/ToastProvider";
 
-// HomePage composes decoupled architectural components in a balanced Sky Blue, White, and Black theme.
+// HomePage composes the marketplace landing: banners, vehicle filter, categories and product feed.
 export default function HomePage() {
   const router = useRouter();
   const dict = getDictionary("vi");
@@ -33,14 +30,10 @@ export default function HomePage() {
   const [activeCarFilter, setActiveCarFilter] = useState("");
   const [searchCategory, setSearchCategory] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const { items, cartCount, addToCart, updateQuantity } = useCart();
+  const { cartCount } = useCart();
   const [overview, setOverview] = useState<HomeOverview | null>(null);
   const [apiProducts, setApiProducts] = useState<ApiProduct[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
-  const [modalProduct, setModalProduct] = useState<{
-    product: DisplayProduct;
-    sourceEl: HTMLElement | null;
-  } | null>(null);
 
   useEffect(() => {
     fetchUser();
@@ -130,8 +123,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100/70 text-slate-900 antialiased flex flex-col justify-between">
-      {/* Decoupled Header Bar */}
+    <div className="min-h-screen bg-canvas text-slate-900 antialiased flex flex-col justify-between">
       <Header
         dict={dict}
         user={user}
@@ -151,9 +143,7 @@ export default function HomePage() {
         skipInitialFetch={true}
       />
 
-      {/* Main Body with Balanced Margins and Zero Empty Voids */}
-      <main className="mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6 space-y-8 flex-1">
-        {/* Full-width Hero Banner Carousel & Cascading Vehicle Fitment */}
+      <main className="mx-auto max-w-page w-full px-3 sm:px-5 py-4 space-y-4 flex-1">
         <HeroBannerCarousel
           dict={dict}
           selectedYear={selectedYear}
@@ -171,34 +161,17 @@ export default function HomePage() {
           initialVehicles={overview?.vehicles}
         />
 
-        {/* 4 Technical Service Value Pillars */}
         <ValuePillars dict={dict} initialSettings={overview?.settings} />
 
-        {/* Categories Bento Grid */}
         <CategoriesGrid dict={dict} initialCategories={overview?.categories} />
 
-        {/* Featured Products with Tabs */}
-        <FeaturedProductTabs
-          dict={dict}
-          onAddToCart={(p: DisplayProduct, sourceEl?: HTMLElement | null) => {
-            setModalProduct({ product: p, sourceEl: sourceEl ?? null });
-          }}
-          onBuyNow={(p: DisplayProduct) => {
-            router.push(`/phu-tung/${p.slug}`);
-          }}
-          apiProducts={apiProducts}
-          cartItems={items}
-          isLoading={productsLoading}
-        />
+        <FeaturedProductTabs dict={dict} products={apiProducts} isLoading={productsLoading} />
 
-        {/* Global Partner Brands */}
         <BrandsGrid dict={dict} />
       </main>
 
-      {/* Decoupled Footer */}
       <Footer dict={dict} initialSettings={overview?.settings} skipInitialFetch={true} />
 
-      {/* Mobile Sticky Bottom Navigation */}
       <MobileBottomNav
         dict={dict}
         user={user}
@@ -207,53 +180,6 @@ export default function HomePage() {
           router.push("/ho-so");
         }}
       />
-
-      {modalProduct && (() => {
-        const p = modalProduct.product;
-        const src = p.raw;
-        const targetId = src?.id ?? p.id;
-        const existing = items.find((i) => i.id === targetId);
-        return (
-          <AddToCartModal
-            isOpen={true}
-            onClose={() => setModalProduct(null)}
-            productName={src?.name ?? p.name}
-            initialQuantity={existing ? existing.quantity : 1}
-            maxQuantity={src?.stock_quantity ?? 50}
-            dict={dict}
-            isUpdate={Boolean(existing)}
-            onConfirm={(qty) => {
-              const displayName = src?.name ?? p.name;
-              if (existing) {
-                updateQuantity(targetId, qty);
-              } else {
-                addToCart(
-                  {
-                    id: targetId,
-                    slug: src?.slug ?? p.slug,
-                    seller_id: src?.seller_id,
-                    oem_number: src?.oem_number ?? p.oem,
-                    name: displayName,
-                    brand_name: src?.brand_name ?? p.brand,
-                    grade: src?.grade ?? p.grade,
-                    retail_price: src?.retail_price ?? p.price,
-                    wholesale_price: src?.wholesale_price ?? p.price,
-                    stock_quantity: src?.stock_quantity ?? 10,
-                    warranty_months: src?.warranty_months ?? p.warrantyMonths,
-                    image_url: src?.image_url,
-                  },
-                  qty,
-                  { silentToast: true }
-                );
-              }
-              setModalProduct(null);
-              triggerFlyToCart(modalProduct.sourceEl, () => {
-                toast.success(`${dict.toast.addedToCart}: ${displayName}`);
-              });
-            }}
-          />
-        );
-      })()}
     </div>
   );
 }

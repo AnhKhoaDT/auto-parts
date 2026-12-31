@@ -194,7 +194,7 @@ export default function FastQuoteForm({ dict, initialCar = "" }: FastQuoteFormPr
 
   if (ticketCode) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 max-w-xl space-y-5">
+      <div className="bg-white shadow-sm rounded-xl p-6 sm:p-8 max-w-xl space-y-5">
         <div className="flex items-start gap-3">
           <Check className="h-5 w-5 text-emerald-600 mt-0.5 shrink-0" />
           <div className="space-y-1">
@@ -216,7 +216,7 @@ export default function FastQuoteForm({ dict, initialCar = "" }: FastQuoteFormPr
         <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
           <Link
             href="/ho-so?tab=quotes"
-            className="min-h-[40px] px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium inline-flex items-center transition"
+            className="min-h-[40px] px-4 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-sm font-medium inline-flex items-center transition"
           >
             {qdict.viewHistory}
           </Link>
@@ -242,7 +242,7 @@ export default function FastQuoteForm({ dict, initialCar = "" }: FastQuoteFormPr
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       <form
         onSubmit={handleSubmit}
-        className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5"
+        className="lg:col-span-8 bg-white shadow-sm rounded-xl p-5 sm:p-6 space-y-5"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -441,7 +441,7 @@ export default function FastQuoteForm({ dict, initialCar = "" }: FastQuoteFormPr
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full sm:w-auto min-h-[44px] px-6 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white text-sm font-semibold transition inline-flex items-center justify-center gap-2"
+          className="w-full sm:w-auto min-h-[44px] px-6 rounded-lg bg-sky-600 hover:bg-sky-800 disabled:opacity-60 text-white text-sm font-semibold transition inline-flex items-center justify-center gap-2"
         >
           <Send className="h-4 w-4" />
           <span>{isSubmitting ? qdict.submitting : qdict.submit}</span>

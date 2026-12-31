@@ -36,7 +36,7 @@ export default function ChangePasswordForm() {
   };
 
   return (
-    <form onSubmit={submit} className="mt-6 max-w-3xl space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+    <form onSubmit={submit} className="mt-6 max-w-3xl space-y-4 rounded-xl shadow-sm bg-white p-5">
       <div>
         <h2 className="text-base font-bold text-slate-900">{t.passwordTitle}</h2>
         <p className="text-xs text-slate-500">{t.passwordHint}</p>
@@ -52,7 +52,7 @@ export default function ChangePasswordForm() {
         </label>
       </div>
       {message && <p role="status" className={`text-sm ${message.ok ? "text-emerald-700" : "text-rose-700"}`}>{message.text}</p>}
-      <button type="submit" disabled={busy} className="h-11 rounded-lg bg-slate-900 px-5 text-sm font-bold text-white disabled:opacity-50">
+      <button type="submit" disabled={busy} className="h-11 rounded-lg bg-sky-600 px-5 text-sm font-bold text-white disabled:opacity-50">
         {t.changePassword}
       </button>
     </form>

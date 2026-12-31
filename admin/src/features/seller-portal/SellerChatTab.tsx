@@ -169,8 +169,8 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
 
   if (loadingList) {
     return (
-      <div className="flex min-h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-600">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin text-amber-500" />
+      <div className="flex min-h-[360px] items-center justify-center rounded-xl shadow-sm bg-white p-8 text-sm text-slate-600">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin text-sky-600" />
         {sp.loading}
       </div>
     );
@@ -184,7 +184,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
         <button
           type="button"
           onClick={() => fetchConversations()}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white transition hover:bg-slate-800 cursor-pointer"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-medium text-white transition hover:bg-sky-800 cursor-pointer"
         >
           <RefreshCw className="h-4 w-4" />
           {sp.retry}
@@ -195,7 +195,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
 
   if (conversations.length === 0) {
     return (
-      <div className="flex min-h-[320px] flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-8 text-center">
+      <div className="flex min-h-[320px] flex-col items-center justify-center gap-2 rounded-xl shadow-sm bg-white p-8 text-center">
         <MessageCircle className="h-8 w-8 text-slate-300" />
         <p className="text-sm font-medium text-slate-600">{t.empty}</p>
       </div>
@@ -205,10 +205,10 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
   return (
     <section
       aria-label={t.title}
-      className="grid min-h-[540px] overflow-hidden rounded-xl border border-slate-200 bg-white md:grid-cols-[300px_1fr]"
+      className="grid h-[calc(100dvh-6rem)] min-h-[480px] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-xl shadow-sm bg-white md:grid-cols-[300px_1fr]"
     >
       <aside
-        className={`flex flex-col border-b border-slate-200 md:border-b-0 md:border-r ${
+        className={`flex min-h-0 flex-col overflow-y-auto border-b border-slate-200 md:border-b-0 md:border-r ${
           activeId ? "hidden md:flex" : "flex"
         }`}
       >
@@ -231,7 +231,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
                   onClick={() => handleSelectConversation(conv.id)}
                   className={`flex min-h-[68px] w-full flex-col gap-1 px-4 py-3 text-left transition cursor-pointer ${
                     isSelected
-                      ? "border-l-4 border-l-amber-500 bg-slate-900 text-white"
+                      ? "border-l-4 border-l-sky-600 bg-sky-50 text-slate-900"
                       : "hover:bg-slate-50 text-slate-900"
                   }`}
                 >
@@ -239,7 +239,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
                     <span className="truncate text-sm font-semibold">{customerName}</span>
                     <span
                       className={`shrink-0 text-[11px] ${
-                        isSelected ? "text-slate-300" : "text-slate-400"
+                        isSelected ? "text-slate-500" : "text-slate-500"
                       }`}
                     >
                       {formatMessageTime(conv.last_message_at)}
@@ -248,13 +248,13 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`truncate text-xs ${
-                        isSelected ? "text-slate-300" : "text-slate-500"
+                        isSelected ? "text-slate-500" : "text-slate-500"
                       }`}
                     >
                       {conv.last_message_preview || t.emptyMessages}
                     </span>
                     {unread > 0 && (
-                      <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-bold text-slate-900">
+                      <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white">
                         {unread}
                       </span>
                     )}
@@ -267,7 +267,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
       </aside>
 
       <div
-        className={`flex min-h-[480px] flex-col ${activeId ? "flex" : "hidden md:flex"}`}
+        className={`flex min-h-0 min-w-0 flex-col ${activeId ? "flex" : "hidden md:flex"}`}
       >
         {!activeId ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
@@ -303,7 +303,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
             <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/70 p-4">
               {loadingMessages ? (
                 <div className="flex items-center justify-center py-12 text-sm text-slate-500">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-amber-500" />
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-sky-600" />
                   {sp.loading}
                 </div>
               ) : messagesError ? (
@@ -312,7 +312,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
                   <button
                     type="button"
                     onClick={() => fetchMessages(activeId)}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-medium text-white cursor-pointer"
                   >
                     <RefreshCw className="h-4 w-4" />
                     {sp.retry}
@@ -338,7 +338,7 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
                           isOrderCard
                             ? "border border-amber-300 bg-amber-50 text-slate-900"
                             : isSeller
-                              ? "bg-slate-900 text-white"
+                              ? "bg-sky-600 text-white"
                               : "border border-slate-200 bg-white text-slate-900"
                         }`}
                       >
@@ -407,12 +407,12 @@ export default function SellerChatTab({ dict }: SellerChatTabProps) {
                   placeholder={t.placeholder}
                   aria-label={t.placeholder}
                   disabled={sending}
-                  className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3.5 text-sm text-slate-900 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 disabled:bg-slate-100"
+                  className="min-h-[44px] flex-1 rounded-lg border border-slate-300 px-3.5 text-sm text-slate-900 outline-none transition focus:border-sky-600 focus:ring-2 focus:ring-sky-600/20 disabled:bg-slate-100"
                 />
                 <button
                   type="submit"
                   disabled={sending || (!draft.trim() && !image.count)}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-bold text-slate-900 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-bold text-white transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
                   {sending ? (
                     <>

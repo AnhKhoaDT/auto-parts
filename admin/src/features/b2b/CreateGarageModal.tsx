@@ -257,7 +257,7 @@ export default function CreateGarageModal({ dict, onClose, onCreated }: Props) {
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[40px] px-4 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer disabled:opacity-50"
+            className="min-h-[40px] px-4 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold cursor-pointer disabled:opacity-50"
           >
             {b.saveGarage}
           </button>

@@ -282,7 +282,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
             disabled={!isDirty || isSaving}
             className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-bold text-xs shadow-sm transition cursor-pointer ${
               isDirty
-                ? "bg-sky-600 hover:bg-sky-500 text-white shadow-sky-600/20"
+                ? "bg-sky-600 hover:bg-sky-800 text-white shadow-sky-600/20"
                 : "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-70"
             }`}
           >
@@ -394,7 +394,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
 
       <form onSubmit={handleSave} className="space-y-6">
         {activeTab === "features" && (
-          <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+          <div className="rounded-lg shadow-sm bg-white p-5 space-y-4">
             <div className="pb-3 border-b border-slate-100">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
                 {dict.siteSettings.featuresSection}
@@ -473,7 +473,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
         )}
         {/* Tab 1: Header & Contacts */}
         {activeTab === "general" && (
-          <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+          <div className="rounded-lg shadow-sm bg-white p-5 space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <Phone className="h-4 w-4 text-sky-600" />
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
@@ -757,7 +757,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
 
         {/* Tab 2: Company & Locations */}
         {activeTab === "company" && (
-          <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+          <div className="rounded-lg shadow-sm bg-white p-5 space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <Building2 className="h-4 w-4 text-sky-600" />
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
@@ -823,7 +823,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
         {activeTab === "footer" && (
           <div className="space-y-6">
             {/* Column 2: Customer Support Links */}
-            <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+            <div className="rounded-lg shadow-sm bg-white p-5 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2">
                   <FileText className="h-4 w-4 text-sky-600" />
@@ -878,7 +878,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
             </div>
 
             {/* Column 3: About Us Links */}
-            <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+            <div className="rounded-lg shadow-sm bg-white p-5 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2">
                   <FileText className="h-4 w-4 text-emerald-600" />
@@ -933,7 +933,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
             </div>
 
             {/* Column 4: Legal Links */}
-            <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+            <div className="rounded-lg shadow-sm bg-white p-5 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2">
                   <FileText className="h-4 w-4 text-emerald-600" />
@@ -987,7 +987,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+            <div className="rounded-lg shadow-sm bg-white p-5 space-y-4">
               <div className="pb-3 border-b border-slate-100">
                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
                   {dict.siteSettings.legalInfoSection}
@@ -1016,7 +1016,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
             </div>
 
             {/* Column 4: Payment Methods & Copyright */}
-            <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+            <div className="rounded-lg shadow-sm bg-white p-5 space-y-4">
               <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
                 <CreditCard className="h-4 w-4 text-sky-600" />
                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
@@ -1068,7 +1068,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
 
         {/* Tab 4: 4 Service Value Props */}
         {activeTab === "value_props" && (
-          <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+          <div className="rounded-lg shadow-sm bg-white p-5 space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
@@ -1080,7 +1080,7 @@ export default function SiteSettingsManager({ dict, onSettingsSaved }: SiteSetti
               {formSettings.value_props.map((prop, idx) => (
                 <div key={prop.id || idx} className="p-4 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center justify-center h-5 w-5 rounded-full bg-slate-900 text-[10px] font-black text-white shrink-0">
+                    <span className="inline-flex items-center justify-center h-5 w-5 rounded-full bg-sky-600 text-[10px] font-black text-white shrink-0">
                       {idx + 1}
                     </span>
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">

@@ -30,7 +30,7 @@ export default function CatalogPagination({ dict, page, totalPages, onPage }: Pr
             type="button"
             aria-current={n === page ? "page" : undefined}
             onClick={() => onPage(n)}
-            className={`${btn} ${n === page ? "!bg-slate-900 !text-white !border-slate-900" : ""}`}
+            className={`${btn} ${n === page ? "!bg-sky-600 !text-white !border-sky-600" : ""}`}
           >
             {n}
           </button>

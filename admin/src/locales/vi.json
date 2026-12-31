@@ -49,16 +49,18 @@
     }
   },
   "brand": {
+    "adminRole": "Quản trị viên",
     "title": "PHỤ TÙNG Ô TÔ KV",
     "subtitle": "Hệ thống Quản trị & Điều phối Phụ tùng Ô tô KV"
   },
   "sidebar": {
-    "collapse": "Thu gọn thanh điều hướng",
-    "expand": "Mở rộng thanh điều hướng",
-    "controlCenter": "TRUNG TÂM ĐIỀU HÀNH",
-    "operations": "VẬN HÀNH HẰNG NGÀY",
-    "catalogGroup": "KHO BÃI & SẢN PHẨM",
-    "systemGroup": "NỘI DUNG & HỆ THỐNG"
+    "sellerGroups": {"home": "Tổng quan", "orders": "Quản lý đơn hàng", "products": "Quản lý sản phẩm", "customers": "Khách hàng & Marketing", "shop": "Quản lý shop"},
+    "collapse": "Thu gọn menu",
+    "expand": "Mở rộng menu",
+    "controlCenter": "Kênh Quản Trị",
+    "operations": "Vận hành",
+    "catalogGroup": "Kho & Sản phẩm",
+    "systemGroup": "Nội dung & Hệ thống"
   },
   "topbar": {
     "warehouseActive": "Kho Tổng Tân Bình • Sẵn Sàng Xuất Kho",
@@ -113,22 +115,22 @@
     "pendingOrders": "Đơn Chờ Xuất Kho 2H"
   },
   "nav": {
-    "vehicles": "Dữ Liệu Xe & Fitment",
-    "categories": "Danh Mục & Cơ Cấu",
-    "inventory": "Quản Lý Kho & Vị Trí",
-    "orders": "Đơn Hàng & Chốt VIN",
-    "warranty": "Bảo Hành & RMA",
+    "vehicles": "Dữ liệu xe",
+    "categories": "Danh mục",
+    "inventory": "Kho & Sản phẩm",
+    "orders": "Đơn hàng",
+    "warranty": "Bảo hành",
     "quotes": "Báo Giá Nhanh B2B",
-    "chat": "Tin Nhắn Khách Hàng",
-    "notifications": "Thông Báo & Cảnh Báo",
+    "chat": "Tin nhắn khách",
+    "notifications": "Thông báo",
     "b2b": "Garage B2B & Công Nợ",
-    "banners": "Banner & Truyền Thông",
-    "community": "Bài Đăng & Diễn Đàn",
-    "users": "Tài Khoản Người Dùng",
-    "analytics": "Báo Cáo Tài Chính",
-    "audit": "Nhật Ký Hệ Thống",
-    "coupons": "Mã Giảm Giá & Khuyến Mãi",
-    "settings": "Cấu Hình Website & Footer"
+    "banners": "Banner",
+    "community": "Bài đăng & Diễn đàn",
+    "users": "Tài khoản",
+    "analytics": "Báo cáo",
+    "audit": "Nhật ký hệ thống",
+    "coupons": "Mã giảm giá",
+    "settings": "Cấu hình website"
   },
   "fitment": {
     "title": "Ma Trận Phụ Tùng & Xe Tương Thích (Fitment Matrix)",
@@ -1358,6 +1360,13 @@
     "delete": "Xóa",
     "close": "Đóng",
     "dashboard": {
+      "viewAll": "Xem tất cả",
+      "todoTitle": "Danh sách cần làm",
+      "salesTitle": "Phân tích bán hàng",
+      "todoUnpaid": "Chờ thanh toán",
+      "todoShipping": "Đang giao",
+      "todoClaims": "Yêu cầu bảo hành mới",
+      "todoOutOfStock": "Sản phẩm hết hàng",
       "title": "Tổng quan gian hàng",
       "subtitle": "Theo dõi doanh thu, đơn chờ xử lý, tồn kho và mã giảm giá của shop.",
       "kpiRevenue": "Doanh thu (đơn hoàn thành)",

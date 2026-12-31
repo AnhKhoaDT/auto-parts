@@ -114,7 +114,7 @@ export default function GarageVehicleTab({
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+      <div className="bg-white rounded-xl shadow-sm p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100">
           <div>
             <h2 className="text-base sm:text-lg font-black text-slate-900">
@@ -130,7 +130,7 @@ export default function GarageVehicleTab({
             <button
               type="button"
               onClick={() => setIsAddingCar(!isAddingCar)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shrink-0 shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shrink-0 shadow-sm"
             >
               <Plus className="h-4 w-4" />
               <span>{dict.hoSoPage.addNewCar}</span>
@@ -273,7 +273,7 @@ export default function GarageVehicleTab({
             <div className="flex gap-2 pt-2">
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs"
+                className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shadow-xs"
               >
                 {dict.hoSoPage.saveCar}
               </button>
@@ -304,7 +304,7 @@ export default function GarageVehicleTab({
               <button
                 type="button"
                 onClick={() => setIsAddingCar(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shadow-xs"
               >
                 <Plus className="h-4 w-4" />
                 <span>{dict.hoSoPage.addNewCar}</span>

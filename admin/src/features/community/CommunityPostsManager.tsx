@@ -258,7 +258,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-xs cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition shadow-xs cursor-pointer self-start sm:self-auto"
         >
           <Plus className="h-4 w-4" />
           <span>{dict.community.createPost}</span>
@@ -280,7 +280,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
             </div>
             <button
               type="submit"
-              className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white text-xs font-bold transition cursor-pointer"
             >
               {dict.audit.searchBtn}
             </button>
@@ -312,7 +312,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
         <DateRangeFilter value={dateRange} onChange={setDateRange} labels={dict.filters} />
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+      <div className="rounded-lg shadow-sm bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200 font-bold">
@@ -436,7 +436,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
                 <select
                   value={formCategory}
                   onChange={(e) => setFormCategory(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 bg-white font-bold"
+                  className="w-full rounded-lg shadow-sm px-3 py-2 bg-white font-bold"
                 >
                   <option value="KY_THUAT">{dict.community.categories.KY_THUAT}</option>
                   <option value="BAO_DUONG">{dict.community.categories.BAO_DUONG}</option>
@@ -562,7 +562,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold cursor-pointer disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>{dict.community.savePost}</span>
@@ -642,7 +642,7 @@ export default function CommunityPostsManager({ dict }: CommunityPostsManagerPro
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-800 text-white font-bold cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{dict.community.replyBtn}</span>

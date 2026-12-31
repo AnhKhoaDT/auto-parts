@@ -168,20 +168,20 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-slate-900 p-5 text-white sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-slate-900">
+          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center bg-sky-50 text-sky-700">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
             <h2 className="text-base font-bold">{t.title}</h2>
-            <p className="mt-0.5 text-sm text-slate-300">{t.subtitle}</p>
+            <p className="mt-0.5 text-sm text-slate-600">{t.subtitle}</p>
           </div>
         </div>
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-bold text-slate-900 transition hover:bg-amber-400 cursor-pointer"
+          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-bold text-white transition hover:bg-sky-800 cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           {t.addBtn}
@@ -189,8 +189,8 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
       </div>
 
       {loading ? (
-        <div className="flex min-h-[240px] items-center justify-center rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-600">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin text-amber-500" />
+        <div className="flex min-h-[240px] items-center justify-center rounded-xl shadow-sm bg-white p-8 text-sm text-slate-600">
+          <Loader2 className="mr-2 h-4 w-4 animate-spin text-sky-600" />
           {sp.loading}
         </div>
       ) : error ? (
@@ -200,20 +200,20 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
           <button
             type="button"
             onClick={fetchCoupons}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white transition hover:bg-slate-800 cursor-pointer"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-medium text-white transition hover:bg-sky-800 cursor-pointer"
           >
             <RefreshCw className="h-4 w-4" />
             {sp.retry}
           </button>
         </div>
       ) : coupons.length === 0 ? (
-        <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-8 text-center">
+        <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 rounded-xl shadow-sm bg-white p-8 text-center">
           <Tag className="h-8 w-8 text-slate-300" />
           <p className="text-sm font-medium text-slate-600">{t.empty}</p>
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 cursor-pointer"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-4 text-sm font-semibold text-white transition hover:bg-sky-800 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             {t.addBtn}
@@ -221,7 +221,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
         </div>
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white md:block">
+          <div className="hidden overflow-x-auto rounded-xl shadow-sm bg-white md:block">
             <table className="w-full min-w-[780px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
                 <tr>
@@ -238,7 +238,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                 {coupons.map((coupon) => (
                   <tr key={coupon.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-md bg-slate-900 px-2.5 py-1 font-mono text-xs font-bold text-amber-400">
+                      <span className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 font-mono text-xs font-bold text-sky-800">
                         {coupon.code}
                       </span>
                     </td>
@@ -308,10 +308,10 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
             {coupons.map((coupon) => (
               <article
                 key={coupon.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+                className="rounded-xl shadow-sm bg-white p-4"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <span className="inline-flex rounded-md bg-slate-900 px-2.5 py-1 font-mono text-xs font-bold text-amber-400">
+                  <span className="inline-flex rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 font-mono text-xs font-bold text-sky-800">
                     {coupon.code}
                   </span>
                   <button
@@ -421,7 +421,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                   required
                   value={form.code}
                   onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 font-mono text-sm font-bold uppercase text-slate-900 outline-none focus:border-amber-500"
+                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 font-mono text-sm font-bold uppercase text-slate-900 outline-none focus:border-sky-600"
                 />
               </div>
 
@@ -433,7 +433,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                   type="text"
                   value={form.description}
                   onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-amber-500"
+                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-sky-600"
                 />
               </div>
 
@@ -450,7 +450,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                         discount_type: e.target.value as "PERCENT" | "FIXED",
                       }))
                     }
-                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-amber-500"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-600"
                   >
                     <option value="PERCENT">{t.typePercent}</option>
                     <option value="FIXED">{t.typeFixed}</option>
@@ -470,7 +470,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                     onChange={(e) =>
                       setForm((f) => ({ ...f, discount_value: Number(e.target.value) }))
                     }
-                    className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-amber-500"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-sky-600"
                   />
                 </div>
               </div>
@@ -488,7 +488,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                     onChange={(e) =>
                       setForm((f) => ({ ...f, max_discount: Number(e.target.value) }))
                     }
-                    className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-amber-500 disabled:bg-slate-100"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-sky-600 disabled:bg-slate-100"
                   />
                 </div>
 
@@ -503,7 +503,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                     onChange={(e) =>
                       setForm((f) => ({ ...f, min_order_amount: Number(e.target.value) }))
                     }
-                    className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-amber-500"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-sky-600"
                   />
                 </div>
               </div>
@@ -519,7 +519,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                   onChange={(e) =>
                     setForm((f) => ({ ...f, usage_limit: Number(e.target.value) }))
                   }
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-amber-500"
+                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm text-slate-900 outline-none focus:border-sky-600"
                 />
               </div>
 
@@ -547,7 +547,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                   type="checkbox"
                   checked={form.is_active}
                   onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))}
-                  className="h-4 w-4 accent-amber-500"
+                  className="h-4 w-4 accent-sky-600"
                 />
                 <span>{t.active}</span>
               </label>
@@ -564,7 +564,7 @@ export default function SellerCouponsTab({ dict }: SellerCouponsTabProps) {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-amber-500 px-5 text-sm font-bold text-slate-900 transition hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-sky-600 px-5 text-sm font-bold text-white transition hover:bg-sky-800 disabled:opacity-50 cursor-pointer"
                 >
                   {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                   {saving ? sp.saving : sp.save}

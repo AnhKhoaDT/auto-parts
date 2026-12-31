@@ -54,7 +54,7 @@ export default function ActivityHistory({ dict }: { dict: ReturnType<typeof getD
         <p className="text-xs text-slate-500 mt-0.5">{t.subtitle}</p>
       </div>
 
-      <div className="flex flex-col gap-3 bg-white border border-slate-200 rounded-lg p-3.5">
+      <div className="flex flex-col gap-3 bg-white shadow-sm rounded-lg p-3.5">
         <select
           aria-label={t.typeLabel}
           value={action}
@@ -79,7 +79,7 @@ export default function ActivityHistory({ dict }: { dict: ReturnType<typeof getD
         />
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className="bg-white shadow-sm rounded-lg overflow-hidden">
         {status === "loading" && <p className="p-8 text-center text-sm text-slate-500">{t.loading}</p>}
         {status === "error" && (
           <div className="p-8 text-center space-y-3">

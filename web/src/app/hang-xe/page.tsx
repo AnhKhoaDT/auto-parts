@@ -40,7 +40,7 @@ export default function HangXePage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col md:pb-12">
+    <div className="min-h-screen bg-canvas text-slate-900 antialiased flex flex-col md:pb-12">
       <Header
         dict={dict}
         user={user}
@@ -57,7 +57,7 @@ export default function HangXePage() {
         setSearchCategory={setSearchCategory}
       />
 
-      <main className="mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6 flex-1 space-y-6">
+      <main className="mx-auto max-w-page w-full px-3 sm:px-5 py-6 flex-1 space-y-6">
         <Breadcrumbs
           items={[
             { label: dict.hangXePage.allMakesBreadcrumb },
@@ -65,7 +65,7 @@ export default function HangXePage() {
         />
 
         {/* Page Header */}
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-6 sm:p-8 text-white relative overflow-hidden">
+        <div className="rounded-xl bg-sky-600 border border-sky-600 p-6 sm:p-8 text-white relative overflow-hidden">
           <div className="max-w-2xl relative z-10">
             <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-3 py-0.5 text-xs font-semibold text-sky-300">
               <Car className="h-3.5 w-3.5 text-sky-400" />
@@ -98,7 +98,7 @@ export default function HangXePage() {
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white font-black text-sm group-hover:bg-sky-600 transition">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-600 text-white font-black text-sm group-hover:bg-sky-800 transition">
                       {maker.name.slice(0, 2).toUpperCase()}
                     </span>
                     <div>
@@ -138,7 +138,7 @@ export default function HangXePage() {
 
               <Link
                 href={`/hang-xe/${maker.slug}`}
-                className="w-full flex items-center justify-center gap-1.5 py-2.5 whitespace-nowrap rounded-xl bg-slate-50 hover:bg-sky-600 text-slate-700 hover:text-white font-bold text-xs border border-slate-200 hover:border-sky-600 transition"
+                className="w-full flex items-center justify-center gap-1.5 py-2.5 whitespace-nowrap rounded-xl bg-slate-50 hover:bg-sky-800 text-slate-700 hover:text-white font-bold text-xs border border-slate-200 hover:border-sky-600 transition"
               >
                 <span>{dict.hangXePage.viewModels}</span>
                 <ChevronRight className="h-3.5 w-3.5" />

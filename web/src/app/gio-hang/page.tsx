@@ -8,17 +8,12 @@ import { useRouter } from "next/navigation";
 import {
   ChevronRight,
   ShoppingBag,
-  Trash2,
   Plus,
   Minus,
-  CheckCircle2,
   AlertTriangle,
-  Info,
   Car,
+  Package,
   ShieldCheck,
-  Truck,
-  RotateCcw,
-  QrCode,
   ArrowRight,
 } from "lucide-react";
 import { getDictionary } from "@/lib/i18n";
@@ -29,6 +24,10 @@ import { getSelectedCartIds, setSelectedCartIds } from "@/lib/checkoutSession";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
+
+const CHECKBOX = "h-4 w-4 shrink-0 cursor-pointer accent-sky-600";
+const ROW =
+  "grid-cols-[16px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 md:grid-cols-[16px_minmax(0,1fr)_130px_130px_130px_70px]";
 
 // CartPage renders shopping cart with real-time vehicle fitment warnings.
 export default function CartPage() {
@@ -131,13 +130,17 @@ export default function CartPage() {
   const formatVnd = (amount: number) =>
     new Intl.NumberFormat("vi-VN").format(amount) + "\u00a0đ";
 
+  const allSelected = items.length > 0 && selectedIds.length === items.length;
+  const gradeLabel = (grade: string) =>
+    grade === "OEM_GENUINE" ? cdict.gradeOEM : grade === "GENUINE" ? cdict.gradeGenuine : cdict.gradeAftermarket;
+
   // Count items incompatible with active garage car
   const incompatibleItems = items.filter(
     (item) => checkFitment(item, activeCarFilter) === "INCOMPATIBLE"
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900">
+    <div className="min-h-screen bg-canvas flex flex-col text-slate-900">
       <Header
         dict={dict}
         user={user}
@@ -154,90 +157,28 @@ export default function CartPage() {
         setSearchCategory={setSearchCategory}
       />
 
-      <main className="flex-1 mx-auto max-w-[1560px] w-full px-4 sm:px-8 xl:px-12 py-6">
-        {/* Breadcrumb */}
-        <div className="crumbs mb-6">
+      <main className="flex-1 mx-auto max-w-page w-full px-3 sm:px-5 py-4">
+        <div className="crumbs mb-4">
           <Link href="/" className="hover:text-sky-600 transition">
             {cdict.breadcrumbHome}
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="font-semibold text-slate-900">{cdict.breadcrumbCart}</span>
+          <span className="text-slate-900">{cdict.breadcrumbCart}</span>
+        </div>
+        <h1 className="sr-only">{cdict.title}</h1>
+
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-slate-800">
+          <Car className="h-5 w-5 shrink-0 text-amber-700" />
+          <span className="min-w-0 flex-1 basis-56">
+            {activeCarFilter ? `${cdict.activeCarBanner}: ${activeCarFilter}` : cdict.noActiveCar}
+          </span>
+          <Link href="/ho-so" className="flex items-center text-sky-700 hover:underline">
+            {activeCarFilter ? cdict.changeCar : cdict.selectCarNow}
+          </Link>
         </div>
 
-        {/* Page Heading */}
-        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-              <ShoppingBag className="h-6 w-6 text-sky-600" />
-              <span>{cdict.title}</span>
-              <span className="text-sm font-semibold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-700">
-                {cartCount}
-              </span>
-            </h1>
-          </div>
-
-          {items.length > 0 && (
-            <button
-              type="button"
-              onClick={clearCart}
-              className="text-xs font-semibold text-slate-500 hover:text-rose-600 transition flex items-center gap-1.5 self-start sm:self-auto"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>{cdict.clearCart}</span>
-            </button>
-          )}
-        </div>
-
-        {/* Active Vehicle Fitment Banner */}
-        <div className="mb-6 rounded-xl border p-4 bg-white shadow-xs transition">
-          {activeCarFilter ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-600 shrink-0">
-                  <Car className="h-5 w-5" />
-                </div>
-                <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-                    {cdict.activeCarBanner}
-                  </span>
-                  <span className="text-sm font-black text-slate-900">
-                    {activeCarFilter}
-                  </span>
-                </div>
-              </div>
-              <Link
-                href="/ho-so"
-                className="text-xs font-bold text-sky-600 hover:text-sky-700 bg-sky-50 hover:bg-sky-100 px-3.5 py-2 rounded-xl transition flex items-center gap-1 self-start sm:self-auto shrink-0"
-              >
-                <span>{cdict.changeCar}</span>
-                <ChevronRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          ) : (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
-                  <Info className="h-5 w-5" />
-                </div>
-                <div>
-                  <span className="text-xs font-medium text-slate-700">
-                    {cdict.noActiveCar}
-                  </span>
-                </div>
-              </div>
-              <Link
-                href="/ho-so"
-                className="text-xs font-bold text-slate-900 hover:text-sky-600 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-xl transition shrink-0 text-center"
-              >
-                {cdict.selectCarNow}
-              </Link>
-            </div>
-          )}
-        </div>
-
-        {/* Empty Cart View */}
         {isLoaded && items.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-10 sm:p-16 text-center max-w-xl mx-auto shadow-xs">
+          <div className="bg-white shadow-sm rounded-xl p-10 sm:p-16 text-center ">
             <div className="h-20 w-20 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-5">
               <ShoppingBag className="h-10 w-10" />
             </div>
@@ -249,318 +190,184 @@ export default function CartPage() {
             </p>
             <Link
               href="/"
-              className="inline-flex items-center gap-2 px-6 py-3 whitespace-nowrap rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black transition shadow-sm"
+              className="inline-flex items-center gap-2 px-6 py-3 whitespace-nowrap rounded-xl bg-sky-600 hover:bg-sky-800 text-white text-xs font-black transition shadow-sm"
             >
               <span>{cdict.emptyAction}</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         ) : (
-          /* Two Column Cart Layout */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left Column: Cart Items (8 cols) */}
-            <div className="lg:col-span-8 space-y-4">
-              {/* Incompatibility Global Alert Banner if any */}
-              {activeCarFilter && incompatibleItems.length > 0 && (
-                <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-start gap-3 text-rose-900 shadow-xs">
-                  <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
-                  <div>
-                    <h4 className="text-xs font-bold">
-                      {cdict.incompatibleAlertTitle}
-                    </h4>
-                    <p className="text-[11px] text-rose-700 mt-0.5">
-                      {cdict.incompatibleAlertDesc
-                        .replace("{count}", incompatibleItems.length.toString())
-                        .replace("{car}", activeCarFilter)}
-                    </p>
-                  </div>
+          <>
+            {activeCarFilter && incompatibleItems.length > 0 && (
+              <div role="alert" className="mb-3 flex items-start gap-3 border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+                <div>
+                  <p className="font-bold">{cdict.incompatibleAlertTitle}</p>
+                  <p>
+                    {cdict.incompatibleAlertDesc
+                      .replace("{count}", incompatibleItems.length.toString())
+                      .replace("{car}", activeCarFilter)}
+                  </p>
                 </div>
-              )}
-
-              {/* Select All Bar */}
-              <div className="bg-white border border-slate-200 rounded-xl px-4 sm:px-5 py-3 flex items-center justify-between gap-3 shadow-xs">
-                <label className="flex items-center gap-3 cursor-pointer select-none text-xs font-bold text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={items.length > 0 && selectedIds.length === items.length}
-                    onChange={toggleSelectAll}
-                    className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                  />
-                  <span>{cdict.selectAll.replace("{count}", String(items.length))}</span>
-                </label>
-
-                {selectedIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleRemoveSelected}
-                    className="text-xs font-bold text-rose-600 hover:text-rose-700 transition flex items-center gap-1"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>{cdict.removeSelected}</span>
-                  </button>
-                )}
               </div>
+            )}
 
-              {/* Items List */}
-              <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 shadow-xs overflow-hidden">
-                {items.map((item) => {
-                  const fitStatus = checkFitment(item, activeCarFilter);
-                  const isItemIncompatible = fitStatus === "INCOMPATIBLE";
-                  const isItemCompatible = fitStatus === "COMPATIBLE";
-                  const isSelected = selectedIds.includes(item.id);
-                  const itemPrice = isGarageUser ? item.wholesale_price : item.retail_price;
-                  const lineTotal = itemPrice * item.quantity;
-
-                  return (
-                    <div
-                      key={item.id}
-                      className={`p-4 sm:p-5 transition flex flex-col sm:flex-row gap-4 justify-between items-start ${
-                        isItemIncompatible
-                          ? "bg-rose-50/40"
-                          : isSelected
-                          ? "bg-sky-50/20 hover:bg-slate-50/60"
-                          : "hover:bg-slate-50/60"
-                      }`}
-                    >
-                      {/* Checkbox + Left Info */}
-                      <div className="flex items-start gap-3 flex-1">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectItem(item.id)}
-                          aria-label={item.name}
-                          className="mt-1 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer shrink-0"
-                        />
-                        <div className="flex-1">
-                        <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                          <span
-                            className={`whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                              item.grade === "OEM_GENUINE"
-                                ? "bg-sky-50 text-sky-700 border border-sky-200"
-                                : item.grade === "GENUINE"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-slate-100 text-slate-700 border border-slate-200"
-                            }`}
-                          >
-                            {item.grade === "OEM_GENUINE"
-                              ? cdict.gradeOEM
-                              : item.grade === "GENUINE"
-                              ? cdict.gradeGenuine
-                              : cdict.gradeAftermarket}
-                          </span>
-                          <span className="text-[10px] font-mono text-slate-500">
-                            OEM: {item.oem_number}
-                          </span>
-                          <span className="text-[10px] text-slate-500 font-medium">
-                            • {item.brand_name}
-                          </span>
-                        </div>
-
-                        <Link
-                          href={`/phu-tung/${item.slug}`}
-                          className="font-bold text-sm text-slate-900 hover:text-sky-600 transition block mb-2 leading-snug"
-                        >
-                          {item.name}
-                        </Link>
-
-                        {/* Fitment Status Badge */}
-                        <div className="mb-3">
-                          {isItemCompatible ? (
-                            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                              <span>{cdict.compatibleBadge}</span>
-                            </div>
-                          ) : isItemIncompatible ? (
-                            <div className="space-y-1">
-                              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200">
-                                <AlertTriangle className="h-3.5 w-3.5 text-rose-600 shrink-0" />
-                                <span>
-                                  {cdict.incompatibleBadge.replace("{car}", activeCarFilter)}
-                                </span>
-                              </div>
-                              <p className="text-[10px] text-rose-600 leading-tight">
-                                {cdict.incompatibleDetail}
-                              </p>
-                            </div>
-                          ) : (
-                            <div className="inline-flex items-center gap-1.5 text-[10px] font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
-                              <Info className="h-3 w-3 shrink-0" />
-                              <span>{cdict.unknownBadge}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Warranty & Badges */}
-                        <div className="text-[10px] text-slate-500 flex items-center gap-3">
-                          <span>
-                            {cdict.warranty.replace("{months}", item.warranty_months.toString())}
-                          </span>
-                        </div>
-                        </div>
-                      </div>
-
-                      {/* Right: Quantity & Pricing */}
-                      <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-3 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                        {/* Price Unit */}
-                        <div className="text-left sm:text-right">
-                          <div className="text-sm font-black text-slate-900">
-                            {formatVnd(lineTotal)}
-                          </div>
-                          <div className="text-[10px] text-slate-500">
-                            {formatVnd(itemPrice)} {cdict.perUnit}
-                          </div>
-                          {isGarageUser && (
-                            <span className="inline-block mt-0.5 text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                              {cdict.wholesaleBadge}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Stepper + Remove */}
-                        <div className="flex items-center gap-2">
-                          <div className="flex items-center border border-slate-200 rounded-xl bg-slate-50 overflow-hidden">
-                            <button
-                              type="button"
-                              onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                              className="h-8 w-8 flex items-center justify-center text-slate-600 hover:bg-slate-200 transition"
-                              title={cdict.decrease}
-                              aria-label={cdict.decrease}
-                            >
-                              <Minus className="h-3.5 w-3.5" />
-                            </button>
-                            <span className="w-8 text-center text-xs font-black text-slate-900">
-                              {item.quantity}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                              className="h-8 w-8 flex items-center justify-center text-slate-600 hover:bg-slate-200 transition disabled:opacity-40 disabled:cursor-not-allowed"
-                              title={cdict.increase}
-                              aria-label={cdict.increase}
-                              disabled={item.quantity >= (item.stock_quantity || 999)}
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => removeFromCart(item.id)}
-                            className="h-8 w-8 flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition"
-                            title={cdict.remove}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Continue Shopping Link */}
-              <div className="pt-2">
-                <Link
-                  href="/"
-                  className="inline-flex items-center gap-2 text-xs font-bold text-sky-600 hover:text-sky-700 transition"
-                >
-                  <ChevronRight className="h-4 w-4 rotate-180" />
-                  <span>{cdict.continueShopping}</span>
-                </Link>
-              </div>
+            <div className={`${ROW} mb-3 hidden bg-white py-4 text-sm text-slate-500 shadow-sm md:grid`}>
+              <input
+                type="checkbox"
+                aria-label={cdict.selectAll.replace("{count}", String(items.length))}
+                checked={allSelected}
+                onChange={toggleSelectAll}
+                className={CHECKBOX}
+              />
+              <span className="text-slate-900">{cdict.colProduct}</span>
+              <span className="text-center">{cdict.colUnitPrice}</span>
+              <span className="text-center">{cdict.quantity}</span>
+              <span className="text-center">{cdict.colAmount}</span>
+              <span className="text-center">{cdict.colActions}</span>
             </div>
 
-            {/* Right Column: Order Summary (4 cols, Sticky) */}
-            <div className="lg:col-span-4 space-y-4">
-              <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs sticky top-28 space-y-5">
-                <h3 className="text-base font-black text-slate-900 tracking-tight pb-3 border-b border-slate-100 flex items-center justify-between">
-                  <span>{cdict.summaryTitle}</span>
-                  <span className="text-xs font-bold text-slate-500">
-                    {selectedCount} {cdict.itemUnitSuffix}
+            <div className="divide-y divide-slate-100 bg-white shadow-sm">
+              {items.map((item) => {
+                const fitStatus = checkFitment(item, activeCarFilter);
+                const itemPrice = isGarageUser ? item.wholesale_price : item.retail_price;
+                return (
+                  <div key={item.id} className={`${ROW} grid py-4 text-sm`}>
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(item.id)}
+                      onChange={() => toggleSelectItem(item.id)}
+                      aria-label={item.name}
+                      className={CHECKBOX}
+                    />
+                    <div className="flex min-w-0 gap-3">
+                      <Link
+                        href={`/phu-tung/${item.slug}`}
+                        aria-label={item.name}
+                        className="flex h-20 w-20 shrink-0 items-center justify-center border border-slate-200 bg-slate-50 text-slate-300"
+                      >
+                        {item.image_url ? (
+                          <img src={item.image_url} alt="" className="h-full w-full object-contain" />
+                        ) : (
+                          <Package className="h-8 w-8" strokeWidth={1} />
+                        )}
+                      </Link>
+                      <div className="min-w-0">
+                        <Link href={`/phu-tung/${item.slug}`} className="line-clamp-2 break-words text-slate-900 hover:text-sky-700">
+                          {item.name}
+                        </Link>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {gradeLabel(item.grade)} · {item.oem_number} · {cdict.warranty.replace("{months}", item.warranty_months.toString())}
+                        </p>
+                        {fitStatus === "COMPATIBLE" ? (
+                          <p className="mt-1 text-xs text-emerald-700">{cdict.compatibleBadge}</p>
+                        ) : fitStatus === "INCOMPATIBLE" ? (
+                          <p title={cdict.incompatibleDetail} className="mt-1 text-xs text-rose-700">
+                            {cdict.incompatibleBadge.replace("{car}", activeCarFilter)}
+                          </p>
+                        ) : (
+                          <p className="mt-1 text-xs text-slate-500">{cdict.unknownBadge}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="col-start-2 tabular-nums md:col-start-auto md:text-center">
+                      {formatVnd(itemPrice)}
+                      {isGarageUser && <span className="block text-xs text-amber-700">{cdict.wholesaleBadge}</span>}
+                    </div>
+                    <div className="col-start-2 md:col-start-auto md:justify-self-center">
+                      <div className="inline-flex items-center border border-slate-300 bg-white">
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                          className="flex h-8 w-8 items-center justify-center text-slate-600 hover:bg-slate-100"
+                          title={cdict.decrease}
+                          aria-label={cdict.decrease}
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="w-12 border-x border-slate-300 py-1.5 text-center tabular-nums">{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                          className="flex h-8 w-8 items-center justify-center text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          title={cdict.increase}
+                          aria-label={cdict.increase}
+                          disabled={item.quantity >= (item.stock_quantity || 999)}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="col-start-2 font-bold tabular-nums text-sky-700 md:col-start-auto md:text-center">
+                      {formatVnd(itemPrice * item.quantity)}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeFromCart(item.id)}
+                      className="col-start-2 justify-self-start text-slate-700 hover:text-rose-600 md:col-start-auto md:justify-self-center"
+                    >
+                      {cdict.remove}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="sticky bottom-[calc(57px+env(safe-area-inset-bottom))] z-30 mt-3 bg-white shadow-[0_-3px_10px_rgb(0_0_0/0.08)] md:bottom-0">
+              <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 border-b border-dashed border-slate-200 px-4 py-2.5 text-xs text-slate-600 sm:text-sm">
+                <span>
+                  {cdict.subtotal}: <span className="tabular-nums text-slate-900">{formatVnd(subtotal)}</span>
+                </span>
+                {isGarageUser && wholesaleSavings > 0 && (
+                  <span className="text-amber-700">
+                    {cdict.wholesaleBadge}: -{formatVnd(wholesaleSavings)}
                   </span>
-                </h3>
-
-                {/* Pricing Breakdown */}
-                <div className="space-y-3 text-xs">
-                  <div className="flex justify-between text-slate-600">
-                    <span>{cdict.subtotal}</span>
-                    <span className="font-bold text-slate-900">{formatVnd(subtotal)}</span>
-                  </div>
-
-                  {isGarageUser && wholesaleSavings > 0 && (
-                    <div className="flex justify-between text-amber-700 bg-amber-50 p-2 rounded-xl border border-amber-100 font-medium">
-                      <span>{cdict.wholesaleBadge}</span>
-                      <span className="font-bold">-{formatVnd(wholesaleSavings)}</span>
-                    </div>
-                  )}
-
-                  <div className="flex justify-between text-slate-600">
-                    <div>
-                      <span>{cdict.shippingFee}</span>
-                      <p className="text-[10px] text-slate-500">{cdict.shippingNote}</p>
-                    </div>
-                    <span className="font-bold text-emerald-600">
-                      {isFreeShipping ? cdict.shippingFree : formatVnd(shippingFee)}
-                    </span>
-                  </div>
+                )}
+                <span title={cdict.shippingNote}>
+                  {cdict.shippingFee}:{" "}
+                  <span className="text-slate-900">{isFreeShipping ? cdict.shippingFree : formatVnd(shippingFee)}</span>
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-sm">
+                <label className="flex cursor-pointer items-center gap-3">
+                  <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} className={CHECKBOX} />
+                  {cdict.selectAll.replace("{count}", String(items.length))}
+                </label>
+                {selectedIds.length > 0 && (
+                  <button type="button" onClick={handleRemoveSelected} className="hidden hover:text-rose-600 md:block">
+                    {cdict.removeSelected}
+                  </button>
+                )}
+                <button type="button" onClick={clearCart} className="hidden hover:text-rose-600 md:block">
+                  {cdict.clearCart}
+                </button>
+                <div className="ml-auto text-right">
+                  <span>
+                    {cdict.total} ({selectedCount} {cdict.itemUnitSuffix}):{" "}
+                  </span>
+                  <span className="text-xl font-bold tabular-nums text-sky-700">{formatVnd(totalAmount)}</span>
+                  <span className="block text-xs text-slate-500">{cdict.vatIncluded}</span>
                 </div>
-
-                {/* Total */}
-                <div className="pt-3 border-t border-slate-100 flex items-end justify-between">
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 block">
-                      {cdict.total}
-                    </span>
-                    <span className="text-[10px] text-slate-500">
-                      {cdict.vatIncluded}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xl font-black text-sky-600 tracking-tight">
-                      {formatVnd(totalAmount)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Checkout CTA */}
                 <button
                   type="button"
                   onClick={handleProceedToCheckout}
                   disabled={selectedItems.length === 0}
-                  className="w-full min-h-[48px] rounded-xl bg-sky-600 hover:bg-sky-500 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition shadow-sm"
+                  className="min-h-[44px] w-full bg-sky-600 px-8 text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600 sm:w-auto"
                 >
-                  <span>
-                    {selectedItems.length === 0
-                      ? cdict.selectAtLeastOne
-                      : user
-                      ? `${cdict.checkoutBtn} (${selectedCount})`
-                      : cdict.loginToCheckout}
-                  </span>
-                  {selectedItems.length > 0 && <ArrowRight className="h-4 w-4" />}
+                  {selectedItems.length === 0 ? cdict.selectAtLeastOne : user ? cdict.checkoutBtn : cdict.loginToCheckout}
                 </button>
-
-                {/* Trust Pillars */}
-                <div className="pt-4 border-t border-slate-100 space-y-2 text-[11px] text-slate-500">
-                  <div className="flex items-center gap-2">
-                    <QrCode className="h-3.5 w-3.5 text-sky-600 shrink-0" />
-                    <span>{cdict.guarantee1}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <RotateCcw className="h-3.5 w-3.5 text-sky-600 shrink-0" />
-                    <span>{cdict.guarantee2}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Truck className="h-3.5 w-3.5 text-sky-600 shrink-0" />
-                    <span>{cdict.guarantee3}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                    <span>{cdict.guarantee4}</span>
-                  </div>
-                </div>
               </div>
             </div>
-          </div>
+
+            <ul className="mt-4 grid gap-x-6 gap-y-2 bg-white px-4 py-4 text-xs text-slate-600 shadow-sm sm:grid-cols-2">
+              {[cdict.guarantee1, cdict.guarantee2, cdict.guarantee3, cdict.guarantee4].map((text) => (
+                <li key={text} className="flex items-start gap-2">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-sky-600" />
+                  {text}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </main>
 

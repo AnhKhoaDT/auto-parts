@@ -122,7 +122,7 @@ export default function OrderItemRow({
         </button>
       </div>
       {!product && searched && (
-        <ul className="rounded-lg border border-slate-200 divide-y divide-slate-100 bg-white">
+        <ul className="rounded-lg shadow-sm divide-y divide-slate-100 bg-white">
           {results.length === 0 ? (
             <li className="px-3 py-2 text-slate-400">{od.noProductFound}</li>
           ) : (
