@@ -39,6 +39,8 @@ type RegisterSellerInput struct {
 	BankAccountName   string `json:"bank_account_name"`
 	SupportsCOD       *bool  `json:"supports_cod"`
 	AcceptTerms       bool   `json:"accept_terms"`
+	// Verification is the identity and tax data an admin reviews with the application.
+	Verification Verification `json:"verification"`
 }
 
 func (in RegisterSellerInput) shop() ApplySellerInput {
@@ -53,6 +55,7 @@ func (in RegisterSellerInput) shop() ApplySellerInput {
 		BankAccountNumber: in.BankAccountNumber,
 		BankAccountName:   in.BankAccountName,
 		SupportsCOD:       in.SupportsCOD,
+		Legal:             &in.Verification,
 	}
 }
 
@@ -70,6 +73,9 @@ func validateRegisterInput(in *RegisterSellerInput) error {
 	}
 	if !in.AcceptTerms {
 		return ErrConsentRequired
+	}
+	if err := in.Verification.validate(); err != nil {
+		return err
 	}
 	applyIn := in.shop()
 	if err := validateApplyInput(&applyIn); err != nil {
@@ -116,16 +122,20 @@ func (r *Repository) RegisterWithAccount(ctx context.Context, in RegisterSellerI
 		supportsCOD = *in.SupportsCOD
 	}
 
+	legalType, legalName, idNumber, taxNo, legalAddress, verification := in.Verification.columns()
+
 	var s Seller
 	err = tx.QueryRow(ctx, `
 		INSERT INTO sellers (
 			id, user_id, code, shop_name, slug, phone, address, province,
 			logo_url, description, bank_code, bank_name, bank_account_number,
-			bank_account_name, supports_cod, approval_status, is_platform_owned
+			bank_account_name, supports_cod, approval_status, is_platform_owned,
+			legal_type, legal_name, legal_id_number, legal_tax_code, legal_address, verification_status
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8,
 			'', $9, $10, $11, $12,
-			$13, $14, $15, FALSE
+			$13, $14, $15, FALSE,
+			$16, $17, $18, $19, $20, $21
 		)
 		RETURNING id, user_id, code, shop_name, slug, phone, address, province,
 			logo_url, description, bank_code, bank_name, bank_account_number,
@@ -134,6 +144,7 @@ func (r *Repository) RegisterWithAccount(ctx context.Context, in RegisterSellerI
 	`, sellerID, userID, code, in.ShopName, shopSlug, in.Phone, in.Address, in.Province,
 		in.Description, in.BankCode, in.BankName, in.BankAccountNumber,
 		in.BankAccountName, supportsCOD, StatusPending,
+		legalType, legalName, idNumber, taxNo, legalAddress, verification,
 	).Scan(
 		&s.ID, &s.UserID, &s.Code, &s.ShopName, &s.Slug, &s.Phone, &s.Address, &s.Province,
 		&s.LogoURL, &s.Description, &s.BankCode, &s.BankName, &s.BankAccountNumber,

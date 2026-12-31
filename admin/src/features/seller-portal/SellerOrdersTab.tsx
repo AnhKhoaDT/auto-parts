@@ -22,7 +22,7 @@ const STATUS_TEXT: Record<string, string> = {
   HOAN_THANH: "text-emerald-700",
   DA_HUY: "text-rose-700",
 };
-const GRID = "md:grid md:grid-cols-[minmax(0,1fr)_150px_150px_170px] md:gap-4";
+const GRID = "xl:grid xl:grid-cols-[minmax(0,1fr)_150px_150px_170px] xl:gap-4";
 
 function statusLabel(status: string, dict: Dict): string {
   if (status === "ALL") return dict.sellerPortal.orders.filterAll;
@@ -68,7 +68,7 @@ function OrderCard({
           {od.colCode} <span className="text-sm text-slate-900">{order.order_code}</span> · {new Date(order.created_at).toLocaleString("vi-VN")}
         </span>
       </div>
-      <div className={`space-y-3 p-4 text-sm md:space-y-0 ${GRID}`}>
+      <div className={`space-y-3 p-4 text-sm xl:space-y-0 ${GRID}`}>
         <div className="min-w-0 space-y-3">
           <ul className="space-y-2">
             {order.items.map((line, i) => (
@@ -109,7 +109,7 @@ function OrderCard({
           )}
         </div>
         {step && (
-          <div className="flex gap-2 md:flex-col">
+          <div className="flex gap-2 xl:flex-col">
             <button
               type="button"
               disabled={busy}

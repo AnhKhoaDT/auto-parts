@@ -106,6 +106,14 @@ func (r *Repository) getVerification(ctx context.Context, column string, id uuid
 	return sellerID, &v, nil
 }
 
+// columns are the insert values for a new shop; no identity means nothing to review yet.
+func (v *Verification) columns() (legalType, name, idNumber, tax, address, status string) {
+	if v == nil {
+		return "", "", "", "", "", "UNSUBMITTED"
+	}
+	return v.LegalType, v.LegalName, v.IDNumber, v.TaxCode, v.Address, "PENDING"
+}
+
 // VerificationHandler serves identity submission and review; it never logs identifiers.
 type VerificationHandler struct{ repo *Repository }
 

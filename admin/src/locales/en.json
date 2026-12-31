@@ -54,7 +54,13 @@
     "subtitle": "Automotive Operations & Fitment Management"
   },
   "sidebar": {
-    "sellerGroups": {"home": "Overview", "orders": "Orders", "products": "Products", "customers": "Customers & Marketing", "shop": "Shop"},
+    "sellerGroups": {
+      "home": "Overview",
+      "orders": "Orders",
+      "products": "Products",
+      "customers": "Customers & Marketing",
+      "shop": "Shop"
+    },
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "controlCenter": "OPERATIONS CENTER",
@@ -1483,15 +1489,12 @@
     },
     "sellerRegister": {
       "title": "Register as a seller",
-      "stepAccount": "Account",
-      "stepShop": "Shop",
-      "stepBank": "Payout",
+      "stepShop": "Shop info",
       "existingHint": "Already shop at KV? Use your existing email and password.",
       "fullName": "Full name",
       "phone": "Phone number",
       "passwordHint": "At least 8 characters",
       "shopName": "Shop name",
-      "address": "Warehouse or store address",
       "province": "Province / City",
       "description": "Shop description",
       "optional": "optional",
@@ -1513,7 +1516,24 @@
       "alreadyAppliedError": "This account already applied. Sign in to see the status.",
       "invalidError": "Some details are not valid. Check the fields.",
       "tooManyError": "Too many attempts. Wait a minute and try again.",
-      "networkError": "Cannot reach the server. Try again later."
+      "networkError": "Cannot reach the server. Try again later.",
+      "stepShipping": "Shipping",
+      "stepIdentity": "Identity",
+      "stepTax": "Tax",
+      "stepDone": "Done",
+      "pickupAddress": "Pickup address",
+      "fieldErrors": {
+        "required": "This field is required",
+        "email": "Invalid email, or it belongs to another account",
+        "password": "Password must be 8 to 72 characters",
+        "fullName": "Name must be 2 to 100 characters",
+        "phone": "Invalid phone number format",
+        "shopName": "Shop name must be 2 to 120 characters",
+        "citizenId": "A citizen ID has 12 digits",
+        "regNumber": "A registration number has 5 to 20 characters",
+        "taxCode": "A tax code has 10 or 12 digits",
+        "tooLong": "Too long"
+      }
     },
     "showcase": {
       "heading": "Open your parts shop on KV",

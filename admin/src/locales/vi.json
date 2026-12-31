@@ -54,7 +54,13 @@
     "subtitle": "Hệ thống Quản trị & Điều phối Phụ tùng Ô tô KV"
   },
   "sidebar": {
-    "sellerGroups": {"home": "Tổng quan", "orders": "Quản lý đơn hàng", "products": "Quản lý sản phẩm", "customers": "Khách hàng & Marketing", "shop": "Quản lý shop"},
+    "sellerGroups": {
+      "home": "Tổng quan",
+      "orders": "Quản lý đơn hàng",
+      "products": "Quản lý sản phẩm",
+      "customers": "Khách hàng & Marketing",
+      "shop": "Quản lý shop"
+    },
     "collapse": "Thu gọn menu",
     "expand": "Mở rộng menu",
     "controlCenter": "Kênh Quản Trị",
@@ -1483,15 +1489,12 @@
     },
     "sellerRegister": {
       "title": "Đăng ký bán hàng",
-      "stepAccount": "Tài khoản",
-      "stepShop": "Gian hàng",
-      "stepBank": "Nhận tiền",
+      "stepShop": "Thông tin Shop",
       "existingHint": "Đã mua hàng tại KV? Dùng luôn email và mật khẩu cũ.",
       "fullName": "Họ và tên",
       "phone": "Số điện thoại",
       "passwordHint": "Ít nhất 8 ký tự",
       "shopName": "Tên gian hàng",
-      "address": "Địa chỉ kho hoặc cửa hàng",
       "province": "Tỉnh / Thành phố",
       "description": "Mô tả gian hàng",
       "optional": "không bắt buộc",
@@ -1513,7 +1516,24 @@
       "alreadyAppliedError": "Tài khoản này đã gửi hồ sơ. Đăng nhập để xem trạng thái.",
       "invalidError": "Thông tin chưa hợp lệ. Kiểm tra lại các ô đã nhập.",
       "tooManyError": "Bạn thử quá nhiều lần. Đợi một phút rồi thử lại.",
-      "networkError": "Không kết nối được máy chủ. Thử lại sau."
+      "networkError": "Không kết nối được máy chủ. Thử lại sau.",
+      "stepShipping": "Vận chuyển",
+      "stepIdentity": "Định danh",
+      "stepTax": "Thuế",
+      "stepDone": "Hoàn tất",
+      "pickupAddress": "Địa chỉ lấy hàng",
+      "fieldErrors": {
+        "required": "Vui lòng nhập mục này",
+        "email": "Email không hợp lệ hoặc đã dùng cho tài khoản khác",
+        "password": "Mật khẩu từ 8 đến 72 ký tự",
+        "fullName": "Họ tên từ 2 đến 100 ký tự",
+        "phone": "Định dạng số điện thoại không hợp lệ",
+        "shopName": "Tên gian hàng từ 2 đến 120 ký tự",
+        "citizenId": "Số định danh cá nhân gồm 12 chữ số",
+        "regNumber": "Số đăng ký gồm 5 đến 20 ký tự",
+        "taxCode": "Mã số thuế gồm 10 hoặc 12 chữ số",
+        "tooLong": "Nội dung quá dài"
+      }
     },
     "showcase": {
       "heading": "Mở gian hàng phụ tùng trên KV",

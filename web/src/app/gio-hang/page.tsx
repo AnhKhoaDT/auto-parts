@@ -27,7 +27,7 @@ import MobileBottomNav from "@/components/layout/MobileBottomNav";
 
 const CHECKBOX = "h-4 w-4 shrink-0 cursor-pointer accent-sky-600";
 const ROW =
-  "grid-cols-[16px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 md:grid-cols-[16px_minmax(0,1fr)_130px_130px_130px_70px]";
+  "grid-cols-[16px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 lg:grid-cols-[16px_minmax(0,1fr)_130px_130px_130px_70px]";
 
 // CartPage renders shopping cart with real-time vehicle fitment warnings.
 export default function CartPage() {
@@ -212,7 +212,7 @@ export default function CartPage() {
               </div>
             )}
 
-            <div className={`${ROW} mb-3 hidden bg-white py-4 text-sm text-slate-500 shadow-sm md:grid`}>
+            <div className={`${ROW} mb-3 hidden bg-white py-4 text-sm text-slate-500 shadow-sm lg:grid`}>
               <input
                 type="checkbox"
                 aria-label={cdict.selectAll.replace("{count}", String(items.length))}
@@ -270,11 +270,11 @@ export default function CartPage() {
                         )}
                       </div>
                     </div>
-                    <div className="col-start-2 tabular-nums md:col-start-auto md:text-center">
+                    <div className="col-start-2 tabular-nums lg:col-start-auto lg:text-center">
                       {formatVnd(itemPrice)}
                       {isGarageUser && <span className="block text-xs text-amber-700">{cdict.wholesaleBadge}</span>}
                     </div>
-                    <div className="col-start-2 md:col-start-auto md:justify-self-center">
+                    <div className="col-start-2 lg:col-start-auto lg:justify-self-center">
                       <div className="inline-flex items-center border border-slate-300 bg-white">
                         <button
                           type="button"
@@ -298,13 +298,13 @@ export default function CartPage() {
                         </button>
                       </div>
                     </div>
-                    <div className="col-start-2 font-bold tabular-nums text-sky-700 md:col-start-auto md:text-center">
+                    <div className="col-start-2 font-bold tabular-nums text-sky-700 lg:col-start-auto lg:text-center">
                       {formatVnd(itemPrice * item.quantity)}
                     </div>
                     <button
                       type="button"
                       onClick={() => removeFromCart(item.id)}
-                      className="col-start-2 justify-self-start text-slate-700 hover:text-rose-600 md:col-start-auto md:justify-self-center"
+                      className="col-start-2 justify-self-start text-slate-700 hover:text-rose-600 lg:col-start-auto lg:justify-self-center"
                     >
                       {cdict.remove}
                     </button>

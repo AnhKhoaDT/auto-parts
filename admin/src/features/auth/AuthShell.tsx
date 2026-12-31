@@ -18,15 +18,17 @@ interface AuthShellProps {
   hint?: string;
   children: ReactNode;
   footer?: ReactNode;
+  // Wide forms drop the side showcase and use the whole page.
+  wide?: boolean;
 }
 
-export default function AuthShell({ portal, title, hint, children, footer }: AuthShellProps) {
+export default function AuthShell({ portal, title, hint, children, footer, wide }: AuthShellProps) {
   const dict = getDictionary("vi");
   return (
     <main className={`flex min-h-screen text-slate-900 ${PORTALS[portal]}`}>
-      {portal === "seller" && <SellerShowcase />}
+      {portal === "seller" && !wide && <SellerShowcase />}
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-10">
-        <div className="w-full max-w-[420px]">
+        <div className={`w-full ${wide ? "max-w-3xl" : "max-w-[420px]"}`}>
           <p className="mb-4 flex items-center gap-2.5 text-base font-bold text-white">
             <span className="flex h-9 w-9 items-center justify-center rounded bg-white text-sky-700">KV</span>
             {portal === "admin" ? dict.auth.portalName : dict.auth.sellerPortalName}
@@ -71,7 +73,16 @@ function SellerShowcase() {
   );
 }
 
-export function Field({ label, note, ...input }: InputHTMLAttributes<HTMLInputElement> & { label: string; note?: string }) {
+type InputProps = InputHTMLAttributes<HTMLInputElement> & { label: string; note?: string; error?: string };
+
+const errorProps = (id: string, error?: string) => (error ? { "aria-invalid": true, "aria-describedby": `${id}-error` } : {});
+
+export function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return <p id={`${id}-error`} className="mt-1 text-xs text-red-600">{message}</p>;
+}
+
+export function Field({ label, note, error, ...input }: InputProps) {
   const id = useId();
   return (
     <div>
@@ -79,12 +90,13 @@ export function Field({ label, note, ...input }: InputHTMLAttributes<HTMLInputEl
         {label}
         {note && <span className="font-normal text-slate-500"> ({note})</span>}
       </label>
-      <input id={id} className={inputClass} {...input} />
+      <input id={id} className={`${inputClass} ${error ? "border-red-500" : ""}`} {...errorProps(id, error)} {...input} />
+      <FieldError id={id} message={error} />
     </div>
   );
 }
 
-export function PasswordField({ label, note, ...input }: InputHTMLAttributes<HTMLInputElement> & { label: string; note?: string }) {
+export function PasswordField({ label, note, error, ...input }: InputProps) {
   const dict = getDictionary("vi");
   const id = useId();
   const [visible, setVisible] = useState(false);
@@ -95,7 +107,7 @@ export function PasswordField({ label, note, ...input }: InputHTMLAttributes<HTM
         {note && <span className="font-normal text-slate-500"> ({note})</span>}
       </label>
       <div className="relative">
-        <input id={id} {...input} type={visible ? "text" : "password"} className={`${inputClass} pr-12`} />
+        <input id={id} {...errorProps(id, error)} {...input} type={visible ? "text" : "password"} className={`${inputClass} pr-12 ${error ? "border-red-500" : ""}`} />
         <button
           type="button"
           onClick={() => setVisible(!visible)}
@@ -105,6 +117,7 @@ export function PasswordField({ label, note, ...input }: InputHTMLAttributes<HTM
           {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
       </div>
+      <FieldError id={id} message={error} />
     </div>
   );
 }

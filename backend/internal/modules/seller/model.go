@@ -67,6 +67,8 @@ type ApplySellerInput struct {
 	BankAccountNumber string `json:"bank_account_number"`
 	BankAccountName   string `json:"bank_account_name"`
 	SupportsCOD       *bool  `json:"supports_cod"`
+	// Legal is set only by registration, so the apply and profile endpoints cannot write it.
+	Legal *Verification `json:"-"`
 }
 
 // UpdateStatusInput carries admin approval decision.

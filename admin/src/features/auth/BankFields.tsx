@@ -3,7 +3,7 @@
 import { Dispatch, SetStateAction, useEffect, useState } from "react";
 import { getDictionary } from "@/lib/i18n";
 import { Field, inputClass } from "./AuthShell";
-import type { SellerApplication } from "./SellerRegisterForm";
+import type { SellerApplication } from "./sellerRegisterRules";
 
 interface Bank {
   code: string;
@@ -58,10 +58,6 @@ export default function BankFields({ form, setForm, bind }: BankFieldsProps) {
       )}
       <Field label={t.bankAccountNumber} inputMode="numeric" {...bind("bank_account_number")} />
       <Field label={t.bankAccountName} {...bind("bank_account_name")} />
-      <label className="flex min-h-[44px] items-center gap-3 text-sm">
-        <input type="checkbox" checked={form.supports_cod} onChange={(e) => setForm((f) => ({ ...f, supports_cod: e.target.checked }))} className="h-4 w-4" />
-        {t.supportsCod}
-      </label>
     </>
   );
 }
