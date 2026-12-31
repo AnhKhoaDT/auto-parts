@@ -1,4 +1,5 @@
 import { MetadataRoute } from "next";
+import { siteUrl } from "@/lib/site";
 
 // robots generates search engine crawler directives adhering to Next.js metadata standards.
 export default function robots(): MetadataRoute.Robots {
@@ -10,6 +11,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/api/", "/ho-so/admin/"],
       },
     ],
-    sitemap: "https://phutungotokv.vn/sitemap.xml",
+    sitemap: `${siteUrl}/sitemap.xml`,
   };
 }
