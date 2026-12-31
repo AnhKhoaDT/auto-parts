@@ -93,7 +93,18 @@
       "invalidName": "Họ tên phải từ 2 đến 100 ký tự",
       "passwordTooLong": "Mật khẩu tối đa 72 ký tự",
       "invalidInput": "Thông tin chưa hợp lệ, vui lòng kiểm tra lại",
-      "tooManyRequests": "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút"
+      "tooManyRequests": "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút",
+      "emailNotVerified": "Email chưa được xác thực. Hãy bấm liên kết trong thư đã gửi cho bạn."
+    },
+    "verify": {
+      "checkTitle": "Kiểm tra email của bạn",
+      "checkBody": "Chúng tôi đã gửi liên kết xác thực tới email bạn vừa nhập. Bấm vào liên kết rồi đăng nhập.",
+      "resend": "Gửi lại liên kết",
+      "resent": "Đã gửi lại, hãy kiểm tra hộp thư (cả mục Spam).",
+      "verifying": "Đang xác thực email...",
+      "done": "Email đã được xác thực. Bạn có thể đăng nhập.",
+      "failed": "Liên kết không hợp lệ hoặc đã hết hạn. Hãy đăng nhập để nhận liên kết mới.",
+      "toLogin": "Đến trang đăng nhập"
     }
   },
   "hero": {
@@ -1211,8 +1222,8 @@
       "commissionLabel": "Chiết khấu sàn"
     },
     "shop": {
-    "legalSeller": "Người bán: {name}. Địa chỉ: {address}",
-    "unverified": "Gian hàng chưa được sàn xác minh danh tính.",
+      "legalSeller": "Người bán: {name}. Địa chỉ: {address}",
+      "unverified": "Gian hàng chưa được sàn xác minh danh tính.",
       "breadcrumb": "Gian hàng",
       "platformBadge": "Gian hàng Chính thức",
       "codBadge": "Hỗ trợ COD",

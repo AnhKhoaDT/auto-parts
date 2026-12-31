@@ -258,7 +258,7 @@ function performSilentRefresh(): Promise<RefreshResult> {
 export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const send = () => fetch(url, { ...init, credentials: "include" });
   const res = await send();
-  if (res.status !== 401 || /\/auth\/(login|register|refresh|logout)/.test(url)) return res;
+  if (res.status !== 401 || /\/auth\/(login|register|refresh|logout|verify-email|resend-verification)/.test(url)) return res;
   const body = await res.clone().json().catch(() => null);
   // INVALID_TOKEN means a cookie was sent; guests get UNAUTHORIZED and have nothing to rotate.
   if (body?.error?.code !== "INVALID_TOKEN" && !sessionFlag.get()) return res;
@@ -382,10 +382,16 @@ export const authApi = {
     role?: string;
     accept_terms: boolean;
   }) =>
-    request<{ user: User }>("/auth/register", {
+    request<{ user: User; verification_required?: boolean }>("/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+
+  verifyEmail: (token: string) =>
+    request<{ verified: boolean }>("/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) }),
+
+  resendVerification: (email: string) =>
+    request<{ sent: boolean }>("/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) }),
 
   // login submits credentials and receives HttpOnly session cookies.
   login: (payload: { email: string; password: string }) =>

@@ -10,6 +10,7 @@ import { useAuth } from "@/features/auth/useAuth";
 import { authErrorMessage } from "@/features/auth/authErrors";
 import { safeRedirect } from "@/features/auth/safeRedirect";
 import AuthShowcase from "@/features/auth/AuthShowcase";
+import VerifyNotice from "@/features/auth/VerifyNotice";
 
 // DangNhapPage serves the primary customer and garage login experience at /dang-nhap.
 export default function DangNhapPage() {
@@ -21,6 +22,7 @@ export default function DangNhapPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [unverified, setUnverified] = useState("");
   const [loading, setLoading] = useState(false);
   const [redirectParam, setRedirectParam] = useState("");
 
@@ -53,6 +55,7 @@ export default function DangNhapPage() {
       const { toast } = await import("@/components/ui/ToastProvider");
       toast.error(dict.toast.loginFailed);
       setErrorMsg(authErrorMessage(err, dict.auth.errors));
+      setUnverified((err as { code?: string } | null)?.code === "EMAIL_NOT_VERIFIED" ? email : "");
     } finally {
       setLoading(false);
     }
@@ -111,6 +114,8 @@ export default function DangNhapPage() {
               <span>{errorMsg}</span>
             </div>
           )}
+
+          {unverified && <VerifyNotice email={unverified} />}
 
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div>

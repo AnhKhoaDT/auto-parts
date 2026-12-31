@@ -37,6 +37,8 @@ type otpEntry struct {
 // Service coordinates authentication rules, password hashing, and token lifecycles.
 type Service struct {
 	sms           SMSSender
+	sendLink      func(to, link string) error
+	webURL        string
 	activated     sync.Map // user ID to the time this positive answer expires
 	deletionRules []DeletionRule
 	erasers       []Eraser
@@ -101,6 +103,13 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*AuthTokens, 
 		return nil, fmt.Errorf("register user: %w", err)
 	}
 
+	required, err := s.RequireVerification(ctx, u.Email)
+	if err != nil {
+		return nil, err
+	}
+	if required {
+		return &AuthTokens{User: *u}, nil
+	}
 	return s.generateTokens(ctx, u, authz.AudienceWeb)
 }
 
@@ -127,6 +136,9 @@ func (s *Service) Authenticate(ctx context.Context, in LoginInput) (*User, error
 
 	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)); err != nil {
 		return nil, ErrInvalidCredentials
+	}
+	if err := s.checkVerified(ctx, u.ID); err != nil {
+		return nil, err
 	}
 
 	return u, nil
@@ -407,6 +419,12 @@ func (s *Service) VerifyAndResetPassword(ctx context.Context, rawEmail, otp, new
 	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), 12)
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
+	}
+	// The reset code went to this mailbox, so it proves ownership too.
+	if store, on := s.verificationStore(); on {
+		if err := store.SetEmailVerified(ctx, u.ID, true); err != nil {
+			return fmt.Errorf("mark email verified: %w", err)
+		}
 	}
 	return s.repo.UpdatePasswordHash(ctx, u.ID, string(hash))
 }

@@ -93,7 +93,18 @@
       "invalidName": "Full name must be 2 to 100 characters",
       "passwordTooLong": "Password must be at most 72 characters",
       "invalidInput": "Some details are invalid, please check again",
-      "tooManyRequests": "Too many attempts, please try again in a few minutes"
+      "tooManyRequests": "Too many attempts, please try again in a few minutes",
+      "emailNotVerified": "Your email is not verified yet. Open the link we sent you."
+    },
+    "verify": {
+      "checkTitle": "Check your email",
+      "checkBody": "We sent a verification link to the address you entered. Open it, then sign in.",
+      "resend": "Send the link again",
+      "resent": "Sent. Check your inbox and spam folder.",
+      "verifying": "Verifying your email...",
+      "done": "Your email is verified. You can sign in now.",
+      "failed": "This link is invalid or has expired. Sign in to get a new one.",
+      "toLogin": "Go to sign in"
     }
   },
   "hero": {
@@ -1200,8 +1211,8 @@
       "commissionLabel": "Commission rate"
     },
     "shop": {
-    "legalSeller": "Seller: {name}. Address: {address}",
-    "unverified": "The marketplace has not verified this shop's identity yet.",
+      "legalSeller": "Seller: {name}. Address: {address}",
+      "unverified": "The marketplace has not verified this shop's identity yet.",
       "breadcrumb": "Shop",
       "platformBadge": "Official Platform Store",
       "codBadge": "COD Available",

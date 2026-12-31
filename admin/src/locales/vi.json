@@ -1354,7 +1354,8 @@
       "rejectedError": "Hồ sơ gian hàng chưa được duyệt. Liên hệ bộ phận hỗ trợ để biết lý do.",
       "suspendedError": "Gian hàng đang tạm khoá. Liên hệ bộ phận hỗ trợ để mở lại.",
       "noShopError": "Tài khoản này chưa đăng ký gian hàng.",
-      "tooManyError": "Bạn thử quá nhiều lần. Đợi một phút rồi thử lại."
+      "tooManyError": "Bạn thử quá nhiều lần. Đợi một phút rồi thử lại.",
+      "unverifiedError": "Email chưa được xác thực. Hãy bấm liên kết trong thư đã gửi cho bạn."
     },
     "loading": "Đang tải dữ liệu...",
     "error": "Không thể tải dữ liệu gian hàng.",
@@ -1533,7 +1534,8 @@
         "regNumber": "Số đăng ký gồm 5 đến 20 ký tự",
         "taxCode": "Mã số thuế gồm 10 hoặc 12 chữ số",
         "tooLong": "Nội dung quá dài"
-      }
+      },
+      "verifyNotice": "Nếu đây là tài khoản mới, hãy bấm liên kết xác thực trong email trước khi đăng nhập."
     },
     "showcase": {
       "heading": "Mở gian hàng phụ tùng trên KV",

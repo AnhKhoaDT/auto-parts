@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"fmt"
+	"html"
 	"mime"
 	"net/mail"
 	"net/smtp"
@@ -82,4 +83,10 @@ func (m *SMTPMailer) SendPasswordResetOTP(toEmail, otp string) error {
 	)
 
 	return m.SendNotification(toEmail, subject, htmlBody)
+}
+
+// SendEmailVerification mails the link that activates a new account.
+func (m *SMTPMailer) SendEmailVerification(toEmail, link string) error {
+	body := fmt.Sprintf(`<p>Bấm vào liên kết dưới đây để xác thực email và kích hoạt tài khoản. Liên kết có hiệu lực 24 giờ.</p><p><a href="%[1]s">%[1]s</a></p>`, html.EscapeString(link))
+	return m.SendNotification(toEmail, "Xác thực email tài khoản", body)
 }

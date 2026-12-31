@@ -199,6 +199,11 @@ func (s *Service) Register(ctx context.Context, in RegisterSellerInput) (*Seller
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
 	created, err := s.repo.RegisterWithAccount(ctx, in, string(hash))
+	if err == nil && s.newAccount != nil {
+		if err := s.newAccount(ctx, in.Email); err != nil {
+			return nil, fmt.Errorf("start email verification: %w", err)
+		}
+	}
 	if errors.Is(err, ErrEmailExists) {
 		created, err = s.applyWithPassword(ctx, in)
 	}
@@ -223,6 +228,11 @@ func (s *Service) Register(ctx context.Context, in RegisterSellerInput) (*Seller
 		s.onEvent(ctx, "APPLIED", created)
 	}
 	return created, nil
+}
+
+// SetNewAccountHook runs only when sign-up created the account, not when it reused one.
+func (s *Service) SetNewAccountHook(fn func(ctx context.Context, email string) error) {
+	s.newAccount = fn
 }
 
 // SetConsentRecorder stores the accepted policy version on the owner's account.

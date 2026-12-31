@@ -41,6 +41,7 @@ export default function SellerLoginPage() {
           ERR_SELLER_SUSPENDED: t.suspendedError,
           ERR_SELLER_NONE: t.noShopError,
           ERR_RATE_LIMIT: t.tooManyError,
+          EMAIL_NOT_VERIFIED: t.unverifiedError,
         };
         setErrorMsg(errors[data?.error?.code] ?? t.networkError);
         return;
