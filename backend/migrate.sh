@@ -7,4 +7,6 @@ if [ -f .env ]; then
 fi
 
 echo "Running migrations with Goose..."
-/home/kai/Personal/auto-parts/auto-parts/.tools/bin/goose -dir db/migrations postgres "$DATABASE_URL" up
+GOOSE="$(dirname "$0")/../.tools/bin/goose"
+[ -x "$GOOSE" ] || GOOSE=goose
+"$GOOSE" -dir db/migrations postgres "$DATABASE_URL" up

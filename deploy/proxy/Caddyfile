@@ -1,0 +1,25 @@
+# One proxy for every app on this server. Unset domains fall back to harmless .localhost names.
+{$AP_WEB_DOMAIN:ap-web.localhost} {
+	encode zstd gzip
+	reverse_proxy ap-web:3000
+}
+
+{$AP_ADMIN_DOMAIN:ap-admin.localhost} {
+	encode zstd gzip
+	reverse_proxy ap-admin:3001
+}
+
+# No compression here, so chat event streams are never buffered.
+{$AP_API_DOMAIN:ap-api.localhost} {
+	reverse_proxy ap-api:8080
+}
+
+{$SC_WEB_DOMAIN:sc-web.localhost} {
+	encode zstd gzip
+	reverse_proxy sc-web:3100
+}
+
+{$SC_ADMIN_DOMAIN:sc-admin.localhost} {
+	encode zstd gzip
+	reverse_proxy sc-admin:3101
+}

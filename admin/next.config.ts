@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
-const apiOrigin = process.env.NEXT_PUBLIC_API_URL ? new URL(process.env.NEXT_PUBLIC_API_URL).origin : "";
+const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "";
+const apiOrigin = apiUrl.startsWith("http") ? new URL(apiUrl).origin : "";
+// Set on Vercel only: proxying /api/v1 keeps the SameSite=Strict cookies first-party.
+const apiProxyTarget = process.env.API_PROXY_TARGET;
 
 // Next needs inline scripts without a nonce setup; dev also needs eval and websockets for reload.
 const csp = [
@@ -28,6 +31,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  output: "standalone",
+  rewrites: async () =>
+    apiProxyTarget ? [{ source: "/api/v1/:path*", destination: `${apiProxyTarget}/api/v1/:path*` }] : [],
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
   devIndicators: false,
   allowedDevOrigins: [

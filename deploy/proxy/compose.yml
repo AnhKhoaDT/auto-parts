@@ -1,0 +1,26 @@
+# Owns ports 80 and 443 for all apps. Set up by hand in ~/proxy; app deploys never touch it.
+name: proxy
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    ports: ["80:80", "443:443", "443:443/udp"]
+    env_file: .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [ap-edge, sc-edge]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  ap-edge: { external: true }
+  sc-edge: { external: true }
+
+volumes:
+  caddy_data:
+  caddy_config:

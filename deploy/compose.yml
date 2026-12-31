@@ -1,0 +1,54 @@
+name: autoparts
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  web:
+    <<: *common
+    mem_limit: 384m
+    networks: { default: {}, edge: { aliases: [ap-web] } }
+    image: ${IMAGE_PREFIX:?set in .env}-web:${IMAGE_TAG:?set in .env}
+
+  admin:
+    <<: *common
+    mem_limit: 384m
+    networks: { default: {}, edge: { aliases: [ap-admin] } }
+    image: ${IMAGE_PREFIX}-admin:${IMAGE_TAG}
+
+  # Keep a single replica: realtime chat subscribers live in process memory.
+  api:
+    <<: *common
+    mem_limit: 384m
+    networks: { default: {}, edge: { aliases: [ap-api] } }
+    image: ${IMAGE_PREFIX}-api:${IMAGE_TAG}
+    env_file: api.env
+    environment:
+      ENVIRONMENT: production
+      REDIS_URL: redis://redis:6379
+      TRUSTED_PROXIES: 172.30.10.0/24
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    <<: *common
+    mem_limit: 320m
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+
+# Created once on the server; the shared proxy reaches the app through it.
+networks:
+  edge:
+    name: ap-edge
+    external: true

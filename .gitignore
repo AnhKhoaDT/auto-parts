@@ -58,3 +58,7 @@ Thumbs.db
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+
+# Server-side secrets and the built API binary
+deploy/api.env
+backend/api

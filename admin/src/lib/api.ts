@@ -1,5 +1,9 @@
 // getApiUrl resolves the backend base URL for SSR, localhost, or LAN IP access.
 export function getApiUrl(): string {
+  // Server rendering cannot fetch a relative URL, so it calls the proxied host directly.
+  if (typeof window === "undefined" && process.env.API_PROXY_TARGET) {
+    return `${process.env.API_PROXY_TARGET}/api/v1`;
+  }
   if (process.env.NEXT_PUBLIC_API_URL) {
     return process.env.NEXT_PUBLIC_API_URL;
   }
